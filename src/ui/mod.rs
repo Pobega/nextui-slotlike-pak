@@ -1,0 +1,972 @@
+pub mod anim;
+pub mod draw;
+
+use std::collections::HashSet;
+use std::fs;
+use std::path::Path;
+
+use crate::art_cache::ArtCache;
+use crate::audio::{SoundBank, SoundEffect};
+use crate::boot_hook;
+use crate::config::{detect_resolution, CliOptions, NextUiPaths, UserConfig};
+use crate::input::{Action, InputFrame, InputManager};
+use crate::library::{
+    add_to_collection, list_rom_systems, load_collection, remove_from_collection,
+    scan_system_games, write_next_launch_cmd, GameEntry, ShelfCollection, SystemFolder,
+};
+use crate::media_style::MediaStyle;
+use crate::preview;
+use crate::sdl::{
+    self, SdlContext, SdlRenderer, SdlWindow, SDL_INIT_AUDIO, SDL_INIT_JOYSTICK, SDL_INIT_VIDEO,
+};
+use crate::text::TextEngine;
+use crate::ui::anim::{BackdropBlend, InsertPhase, LaunchAnimKind, Spring, ToastState};
+use crate::ui::draw::{
+    draw_backdrop, draw_carousel, draw_empty_state, draw_focus_caption, draw_footer_hints,
+    draw_header, draw_menu_overlay, draw_picker_overlay, draw_shelf_ledge, draw_toast,
+    SystemStatus, UiMetrics,
+};
+
+const FRAME_BUDGET_MS: u32 = 16;
+const CART_INSERT_ANIM_DURATION_S: f32 = 0.62;
+const CART_EJECT_ANIM_DURATION_S: f32 = 0.42;
+const CART_CHUNK_TRIGGER: f32 = 0.56;
+const DISC_INSERT_ANIM_DURATION_S: f32 = 0.94;
+const DISC_EJECT_ANIM_DURATION_S: f32 = 0.78;
+const DISC_POP_TRIGGER: f32 = 0.34;
+const DISC_INSERT_TRIGGER: f32 = 0.54;
+const DISC_SNAP_IN_TRIGGER: f32 = 0.50;
+const DISC_CASE_CLOSE_TRIGGER: f32 = 0.84;
+const PREVIEW_HOLD_DURATION_S: f32 = 0.45;
+const PREVIEW_DEFAULT_SIZE: (i32, i32) = (720, 480);
+const SYSTEM_PAGE_STEP: usize = 6;
+const GAME_PAGE_STEP: usize = 8;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MenuPage {
+    Root,
+    ShelfManagement,
+    Settings,
+}
+
+impl MenuPage {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Root => "Slotlike Menu",
+            Self::ShelfManagement => "Shelf Management",
+            Self::Settings => "Settings",
+        }
+    }
+}
+
+enum OverlayMode {
+    None,
+    Menu {
+        page: MenuPage,
+        idx: usize,
+    },
+    PickSystem {
+        systems: Vec<SystemFolder>,
+        idx: usize,
+    },
+    PickGame {
+        systems: Vec<SystemFolder>,
+        sys_idx: usize,
+        games: Vec<GameEntry>,
+        idx: usize,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MenuAction {
+    OpenShelfManagement,
+    OpenSettings,
+    AddGame,
+    RemoveGame,
+    ToggleBootHook,
+    ToggleSfx,
+    ExitToNextUi,
+    PowerOff,
+}
+
+struct AppState {
+    paths: NextUiPaths,
+    opts: CliOptions,
+    cfg: UserConfig,
+    collection: ShelfCollection,
+    game_idx: usize,
+    scroll: Spring,
+    backdrop: BackdropBlend,
+    insert_phase: InsertPhase,
+    overlay: OverlayMode,
+    boot_enabled: bool,
+    toast: ToastState,
+    status: SystemStatus,
+    last_status_poll_ms: u32,
+    pending_launch: Option<GameEntry>,
+    should_exit: bool,
+}
+
+pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
+    let sdl = SdlContext::init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK)?;
+    let _audio_ready = sdl.try_init_subsystem(SDL_INIT_AUDIO);
+    let (win_w, win_h) = if opts.preview {
+        opts.size_override.unwrap_or(PREVIEW_DEFAULT_SIZE)
+    } else {
+        detect_resolution(&paths.device, opts.size_override)
+    };
+    let window = SdlWindow::create("Slotlike", win_w, win_h)?;
+    let renderer = SdlRenderer::create(&window)?;
+    let (out_w, out_h) = renderer.output_size();
+    let mut metrics = UiMetrics::from_size(out_w, out_h);
+
+    let mut text = TextEngine::load(Some(&paths.system_font_path()))?;
+    let mut art_cache = ArtCache::new();
+    let mut input = InputManager::new();
+
+    let (cfg, collection, boot_enabled) = if opts.preview {
+        (UserConfig::default(), preview::build_preview_library(), false)
+    } else {
+        let cfg = UserConfig::load(&paths.config_path());
+        let collection = load_collection(&paths, &cfg.collection, opts.mock_emus);
+        let boot_enabled = boot_hook::is_enabled(&paths);
+        (cfg, collection, boot_enabled)
+    };
+    let mut sfx = SoundBank::new(cfg.sfx_enabled);
+
+    let game_idx = resolve_initial_cursor(&collection, &cfg);
+    let initial_style = active_style(&collection, game_idx);
+
+    let insert_phase = if opts.returned && !opts.preview {
+        if let Some(game) = collection.games.get(game_idx) {
+            let kind = launch_kind_for_game(game);
+            play_eject_open_sfx(kind, &sfx);
+            InsertPhase::Ejecting {
+                kind,
+                elapsed: 0.0,
+                total: eject_duration(kind),
+                audio_stage: 0,
+            }
+        } else {
+            InsertPhase::Idle
+        }
+    } else {
+        InsertPhase::Idle
+    };
+
+    let mut app = AppState {
+        paths,
+        opts,
+        cfg,
+        collection,
+        game_idx,
+        scroll: Spring::new(game_idx as f32, 210.0, 24.0),
+        backdrop: BackdropBlend::new(initial_style.backdrop_color),
+        insert_phase,
+        overlay: OverlayMode::None,
+        boot_enabled,
+        toast: ToastState::new(),
+        status: SystemStatus::read_live(),
+        last_status_poll_ms: sdl::ticks(),
+        pending_launch: None,
+        should_exit: false,
+    };
+
+    let mut prev_ticks = sdl::ticks();
+    while !app.should_exit && app.pending_launch.is_none() {
+        let now = sdl::ticks();
+        let dt = ((now.saturating_sub(prev_ticks)) as f32 / 1000.0).clamp(0.001, 0.05);
+        prev_ticks = now;
+
+        let (rw, rh) = renderer.output_size();
+        if rw != metrics.width || rh != metrics.height {
+            metrics = UiMetrics::from_size(rw, rh);
+        }
+
+        if now.saturating_sub(app.last_status_poll_ms) >= 5000 {
+            app.status = SystemStatus::read_live();
+            app.last_status_poll_ms = now;
+        }
+
+        let frame = input.poll(now);
+        handle_input(&mut app, &frame, &mut sfx);
+        step_animations(&mut app, dt, &mut sfx);
+
+        art_cache.begin_frame();
+        render_frame(&app, &renderer, &mut text, &mut art_cache, &metrics);
+        renderer.present();
+
+        let frame_elapsed = sdl::ticks().saturating_sub(now);
+        if frame_elapsed < FRAME_BUDGET_MS {
+            sdl::delay(FRAME_BUDGET_MS - frame_elapsed);
+        }
+    }
+
+    save_cursor_config(&mut app);
+    sfx.shutdown();
+
+    if !app.opts.preview {
+        if let Some(game) = app.pending_launch.take() {
+            write_next_launch_cmd(&app.paths, &game)
+                .map_err(|e| format!("failed to write /tmp/next: {e}"))?;
+        }
+    }
+
+    Ok(())
+}
+
+fn handle_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank) {
+    if frame.just(Action::Quit) {
+        app.should_exit = true;
+        return;
+    }
+
+    if app.insert_phase.is_busy() {
+        return;
+    }
+
+    match &app.overlay {
+        OverlayMode::Menu { .. } => handle_menu_input(app, frame, sfx),
+        OverlayMode::PickSystem { .. } => handle_pick_system_input(app, frame, sfx),
+        OverlayMode::PickGame { .. } => handle_pick_game_input(app, frame, sfx),
+        OverlayMode::None => handle_shelf_input(app, frame, sfx),
+    }
+}
+
+fn handle_shelf_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank) {
+    if frame.just(Action::Menu) {
+        app.overlay = OverlayMode::Menu {
+            page: MenuPage::Root,
+            idx: 0,
+        };
+        sfx.play(SoundEffect::Toggle);
+        return;
+    }
+
+    if frame.just(Action::Back) {
+        sfx.play(SoundEffect::Back);
+        app.should_exit = true;
+        return;
+    }
+
+    if app.collection.games.is_empty() {
+        return;
+    }
+
+    if frame.triggered(Action::Left) {
+        move_game(app, -1, sfx);
+    } else if frame.triggered(Action::Right) {
+        move_game(app, 1, sfx);
+    } else if frame.just(Action::Confirm) {
+        begin_insert_animation(app, sfx);
+    }
+}
+
+fn handle_menu_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank) {
+    let OverlayMode::Menu { page, idx } = app.overlay else {
+        return;
+    };
+    if frame.just(Action::Menu) {
+        app.overlay = OverlayMode::None;
+        sfx.play(SoundEffect::Back);
+        return;
+    }
+    if frame.just(Action::Back) {
+        app.overlay = match page {
+            MenuPage::Root => OverlayMode::None,
+            MenuPage::ShelfManagement => OverlayMode::Menu {
+                page: MenuPage::Root,
+                idx: root_menu_index_for(app, MenuAction::OpenShelfManagement),
+            },
+            MenuPage::Settings => OverlayMode::Menu {
+                page: MenuPage::Root,
+                idx: root_menu_index_for(app, MenuAction::OpenSettings),
+            },
+        };
+        sfx.play(SoundEffect::Back);
+        return;
+    }
+
+    let entries = build_menu_entries(app, page);
+    if entries.is_empty() {
+        return;
+    }
+    let cur = idx.min(entries.len() - 1);
+    if frame.triggered(Action::Up) {
+        let next = if cur == 0 { entries.len() - 1 } else { cur - 1 };
+        app.overlay = OverlayMode::Menu { page, idx: next };
+        sfx.play(SoundEffect::Tick);
+    } else if frame.triggered(Action::Down) {
+        let next = (cur + 1) % entries.len();
+        app.overlay = OverlayMode::Menu { page, idx: next };
+        sfx.play(SoundEffect::Tick);
+    } else if frame.just(Action::Confirm) {
+        let (_, action) = entries[cur];
+        execute_menu_action(app, action, sfx);
+    }
+}
+
+fn handle_pick_system_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank) {
+    if frame.just(Action::Menu) {
+        app.overlay = OverlayMode::None;
+        sfx.play(SoundEffect::Back);
+        return;
+    }
+    if frame.just(Action::Back) {
+        app.overlay = OverlayMode::Menu {
+            page: MenuPage::ShelfManagement,
+            idx: 0,
+        };
+        sfx.play(SoundEffect::Back);
+        return;
+    }
+
+    let OverlayMode::PickSystem { systems, idx } = &mut app.overlay else {
+        return;
+    };
+    if systems.is_empty() {
+        return;
+    }
+
+    let len = systems.len();
+    if let Some(next) = step_list_cursor(*idx, len, frame, SYSTEM_PAGE_STEP) {
+        *idx = next;
+        sfx.play(SoundEffect::Tick);
+        return;
+    }
+
+    if frame.just(Action::Confirm) {
+        let sys_idx = *idx;
+        let games = scan_system_games(&app.paths, &systems[sys_idx]);
+        let OverlayMode::PickSystem { systems, .. } =
+            std::mem::replace(&mut app.overlay, OverlayMode::None)
+        else {
+            return;
+        };
+        sfx.play(SoundEffect::Toggle);
+        app.overlay = OverlayMode::PickGame {
+            systems,
+            sys_idx,
+            games,
+            idx: 0,
+        };
+    }
+}
+
+fn handle_pick_game_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank) {
+    if frame.just(Action::Menu) {
+        app.overlay = OverlayMode::None;
+        sfx.play(SoundEffect::Back);
+        return;
+    }
+    if frame.just(Action::Back) {
+        let OverlayMode::PickGame {
+            systems, sys_idx, ..
+        } = std::mem::replace(&mut app.overlay, OverlayMode::None)
+        else {
+            return;
+        };
+        sfx.play(SoundEffect::Back);
+        app.overlay = OverlayMode::PickSystem {
+            systems,
+            idx: sys_idx,
+        };
+        return;
+    }
+
+    let (len, cur_idx) = match &app.overlay {
+        OverlayMode::PickGame { games, idx, .. } => (games.len(), *idx),
+        _ => return,
+    };
+    if len == 0 {
+        return;
+    }
+
+    if let Some(next) = step_list_cursor(cur_idx, len, frame, GAME_PAGE_STEP) {
+        if let OverlayMode::PickGame { idx, .. } = &mut app.overlay {
+            *idx = next;
+        }
+        sfx.play(SoundEffect::Tick);
+        return;
+    }
+
+    if frame.just(Action::Confirm) {
+        let chosen_rel = match &app.overlay {
+            OverlayMode::PickGame { games, idx, .. } => games[*idx].rel_path.clone(),
+            _ => return,
+        };
+        toggle_game_in_collection(app, &chosen_rel, sfx);
+    }
+}
+
+fn step_list_cursor(cur: usize, len: usize, frame: &InputFrame, page_step: usize) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    let next = if frame.triggered(Action::Up) {
+        if cur == 0 {
+            len - 1
+        } else {
+            cur - 1
+        }
+    } else if frame.triggered(Action::Down) {
+        (cur + 1) % len
+    } else if frame.triggered(Action::ShelfPrev) {
+        cur.saturating_sub(page_step)
+    } else if frame.triggered(Action::ShelfNext) {
+        (cur + page_step).min(len - 1)
+    } else {
+        return None;
+    };
+    (next != cur).then_some(next)
+}
+
+fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBank) {
+    match action {
+        MenuAction::OpenShelfManagement => {
+            sfx.play(SoundEffect::Toggle);
+            app.overlay = OverlayMode::Menu {
+                page: MenuPage::ShelfManagement,
+                idx: 0,
+            };
+        }
+        MenuAction::OpenSettings => {
+            sfx.play(SoundEffect::Toggle);
+            app.overlay = OverlayMode::Menu {
+                page: MenuPage::Settings,
+                idx: 0,
+            };
+        }
+        MenuAction::AddGame => {
+            if app.opts.preview {
+                sfx.play(SoundEffect::Toggle);
+                app.toast.show("Preview mode (collection unchanged)");
+                return;
+            }
+            let systems = list_rom_systems(&app.paths, app.opts.mock_emus);
+            sfx.play(SoundEffect::Toggle);
+            app.overlay = OverlayMode::PickSystem { systems, idx: 0 };
+        }
+        MenuAction::RemoveGame => {
+            remove_current_from_shelf(app, sfx);
+            app.overlay = OverlayMode::None;
+        }
+        MenuAction::ToggleBootHook => {
+            if app.opts.preview {
+                sfx.play(SoundEffect::Toggle);
+                app.toast.show("Preview mode (boot hook unchanged)");
+                return;
+            }
+            let next = !app.boot_enabled;
+            match boot_hook::set_enabled(&app.paths, &app.paths.pak_dir, next) {
+                Ok(()) => {
+                    app.boot_enabled = next;
+                    sfx.play(SoundEffect::Toggle);
+                    app.toast.show(if next {
+                        "Boot into Slotlike enabled"
+                    } else {
+                        "Boot into Slotlike disabled"
+                    });
+                }
+                Err(e) => {
+                    app.toast.show(format!("Hook error: {e}"));
+                }
+            }
+        }
+        MenuAction::ToggleSfx => {
+            app.cfg.sfx_enabled = !app.cfg.sfx_enabled;
+            sfx.set_enabled(app.cfg.sfx_enabled);
+            if app.cfg.sfx_enabled {
+                sfx.play(SoundEffect::Toggle);
+            }
+            if !app.opts.preview {
+                let _ = app.cfg.save(&app.paths.config_path());
+            }
+        }
+        MenuAction::ExitToNextUi => {
+            sfx.play(SoundEffect::Back);
+            app.should_exit = true;
+        }
+        MenuAction::PowerOff => {
+            sfx.play(SoundEffect::Back);
+            let _ = fs::write(Path::new("/tmp/poweroff"), b"1\n");
+            app.should_exit = true;
+        }
+    }
+}
+
+fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction)> {
+    let mut items = Vec::new();
+    match page {
+        MenuPage::Root => {
+            items.push((
+                "Shelf Management >".to_string(),
+                MenuAction::OpenShelfManagement,
+            ));
+            items.push(("Settings >".to_string(), MenuAction::OpenSettings));
+            items.push(("Exit to NextUI".to_string(), MenuAction::ExitToNextUi));
+            items.push(("Power Off".to_string(), MenuAction::PowerOff));
+        }
+        MenuPage::ShelfManagement => {
+            items.push(("Add Game".to_string(), MenuAction::AddGame));
+            if app.current_game().is_some() {
+                items.push(("Remove Game".to_string(), MenuAction::RemoveGame));
+            }
+        }
+        MenuPage::Settings => {
+            items.push((
+                format!(
+                    "Boot into Slotlike: {}",
+                    if app.boot_enabled { "ON" } else { "OFF" }
+                ),
+                MenuAction::ToggleBootHook,
+            ));
+            items.push((
+                format!(
+                    "Sound Effects: {}",
+                    if app.cfg.sfx_enabled { "ON" } else { "OFF" }
+                ),
+                MenuAction::ToggleSfx,
+            ));
+        }
+    }
+    items
+}
+
+fn root_menu_index_for(app: &AppState, target: MenuAction) -> usize {
+    build_menu_entries(app, MenuPage::Root)
+        .iter()
+        .position(|(_, action)| *action == target)
+        .unwrap_or(0)
+}
+
+fn toggle_game_in_collection(app: &mut AppState, rel_path: &str, sfx: &SoundBank) {
+    let col_path = app.paths.collection_path(&app.cfg.collection);
+    let already_on_shelf = app
+        .collection
+        .games
+        .iter()
+        .any(|g| g.rel_path == rel_path);
+
+    let res = if already_on_shelf {
+        remove_from_collection(&col_path, rel_path)
+    } else {
+        add_to_collection(&col_path, rel_path)
+    };
+
+    match res {
+        Ok(changed) => {
+            if !changed {
+                return;
+            }
+            reload_collection_preserving_cursor(
+                app,
+                if already_on_shelf { None } else { Some(rel_path) },
+            );
+            sfx.play(SoundEffect::Toggle);
+            app.toast.show(if already_on_shelf {
+                "Removed from shelf"
+            } else {
+                "Added to shelf"
+            });
+        }
+        Err(e) => {
+            app.toast.show(format!("Collection error: {e}"));
+        }
+    }
+}
+
+fn remove_current_from_shelf(app: &mut AppState, sfx: &SoundBank) {
+    let Some(game) = app.current_game().cloned() else {
+        return;
+    };
+
+    if app.opts.preview {
+        if app.game_idx < app.collection.games.len() {
+            app.collection.games.remove(app.game_idx);
+        }
+        clamp_cursor_and_snap(app);
+        sfx.play(SoundEffect::Toggle);
+        app.toast.show("Removed from shelf");
+        return;
+    }
+
+    let col_path = app.paths.collection_path(&app.cfg.collection);
+    match remove_from_collection(&col_path, &game.rel_path) {
+        Ok(_) => {
+            reload_collection_preserving_cursor(app, None);
+            sfx.play(SoundEffect::Toggle);
+            app.toast.show("Removed from shelf");
+        }
+        Err(e) => {
+            app.toast.show(format!("Collection error: {e}"));
+        }
+    }
+}
+
+fn reload_collection_preserving_cursor(app: &mut AppState, focus_rel_path: Option<&str>) {
+    let prev_rel = app.current_game().map(|g| g.rel_path.clone());
+    app.collection = load_collection(&app.paths, &app.cfg.collection, app.opts.mock_emus);
+
+    let target_rel = focus_rel_path.or(prev_rel.as_deref());
+    if let Some(target) = target_rel {
+        if let Some(pos) = app
+            .collection
+            .games
+            .iter()
+            .position(|g| g.rel_path == target)
+        {
+            app.game_idx = pos;
+        }
+    }
+    clamp_cursor_and_snap(app);
+}
+
+fn clamp_cursor_and_snap(app: &mut AppState) {
+    let max_idx = app.collection.games.len().saturating_sub(1);
+    app.game_idx = app.game_idx.min(max_idx);
+    app.scroll.snap(app.game_idx as f32);
+    update_backdrop_target(app);
+}
+
+fn move_game(app: &mut AppState, delta: isize, sfx: &SoundBank) {
+    if app.collection.games.is_empty() {
+        return;
+    }
+    let len = app.collection.games.len() as isize;
+    let next = (app.game_idx as isize + delta).clamp(0, len - 1) as usize;
+    if next != app.game_idx {
+        app.game_idx = next;
+        app.scroll.target = next as f32;
+        update_backdrop_target(app);
+        sfx.play(SoundEffect::Tick);
+    }
+}
+
+fn launch_kind_for_game(game: &GameEntry) -> LaunchAnimKind {
+    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    if style.shape.is_disc_based() {
+        LaunchAnimKind::Disc
+    } else {
+        LaunchAnimKind::Cartridge
+    }
+}
+
+fn eject_duration(kind: LaunchAnimKind) -> f32 {
+    match kind {
+        LaunchAnimKind::Cartridge => CART_EJECT_ANIM_DURATION_S,
+        LaunchAnimKind::Disc => DISC_EJECT_ANIM_DURATION_S,
+    }
+}
+
+fn play_eject_open_sfx(kind: LaunchAnimKind, sfx: &SoundBank) {
+    match kind {
+        LaunchAnimKind::Cartridge => sfx.play(SoundEffect::Eject),
+        LaunchAnimKind::Disc => sfx.play(SoundEffect::DiscEject),
+    }
+}
+
+fn begin_insert_animation(app: &mut AppState, sfx: &SoundBank) {
+    let Some(game) = app.current_game() else {
+        return;
+    };
+    let kind = launch_kind_for_game(game);
+    let total = match kind {
+        LaunchAnimKind::Cartridge => {
+            sfx.play(SoundEffect::InsertLift);
+            CART_INSERT_ANIM_DURATION_S
+        }
+        LaunchAnimKind::Disc => {
+            sfx.play(SoundEffect::DiscCaseOpen);
+            DISC_INSERT_ANIM_DURATION_S
+        }
+    };
+    app.insert_phase = InsertPhase::Inserting {
+        kind,
+        elapsed: 0.0,
+        total,
+        audio_stage: 0,
+    };
+}
+
+fn step_animations(app: &mut AppState, dt: f32, sfx: &SoundBank) {
+    app.scroll.step(dt);
+    app.backdrop.step(dt);
+    app.toast.step(dt);
+
+    match app.insert_phase {
+        InsertPhase::Idle => {}
+        InsertPhase::Inserting {
+            kind,
+            elapsed,
+            total,
+            mut audio_stage,
+        } => {
+            let next_elapsed = elapsed + dt;
+            let p = (next_elapsed / total).clamp(0.0, 1.0);
+            match kind {
+                LaunchAnimKind::Cartridge => {
+                    if audio_stage == 0 && p >= CART_CHUNK_TRIGGER {
+                        sfx.play(SoundEffect::InsertChunk);
+                        audio_stage = 1;
+                    }
+                }
+                LaunchAnimKind::Disc => {
+                    if audio_stage == 0 && p >= DISC_POP_TRIGGER {
+                        sfx.play(SoundEffect::DiscPop);
+                        audio_stage = 1;
+                    }
+                    if audio_stage == 1 && p >= DISC_INSERT_TRIGGER {
+                        sfx.play(SoundEffect::DiscInsert);
+                        audio_stage = 2;
+                    }
+                }
+            }
+            if next_elapsed >= total {
+                if app.opts.preview {
+                    app.insert_phase = InsertPhase::PreviewHold {
+                        kind,
+                        elapsed: 0.0,
+                        total: PREVIEW_HOLD_DURATION_S,
+                    };
+                } else {
+                    app.insert_phase = InsertPhase::Inserting {
+                        kind,
+                        elapsed: total,
+                        total,
+                        audio_stage,
+                    };
+                    app.pending_launch = app.current_game().cloned();
+                }
+            } else {
+                app.insert_phase = InsertPhase::Inserting {
+                    kind,
+                    elapsed: next_elapsed,
+                    total,
+                    audio_stage,
+                };
+            }
+        }
+        InsertPhase::PreviewHold {
+            kind,
+            elapsed,
+            total,
+        } => {
+            let next_elapsed = elapsed + dt;
+            if next_elapsed >= total {
+                play_eject_open_sfx(kind, sfx);
+                app.insert_phase = InsertPhase::Ejecting {
+                    kind,
+                    elapsed: 0.0,
+                    total: eject_duration(kind),
+                    audio_stage: 0,
+                };
+            } else {
+                app.insert_phase = InsertPhase::PreviewHold {
+                    kind,
+                    elapsed: next_elapsed,
+                    total,
+                };
+            }
+        }
+        InsertPhase::Ejecting {
+            kind,
+            elapsed,
+            total,
+            mut audio_stage,
+        } => {
+            let next_elapsed = elapsed + dt;
+            let p = (next_elapsed / total).clamp(0.0, 1.0);
+            if kind == LaunchAnimKind::Disc {
+                if audio_stage == 0 && p >= DISC_SNAP_IN_TRIGGER {
+                    sfx.play(SoundEffect::DiscSnapIn);
+                    audio_stage = 1;
+                }
+                if audio_stage == 1 && p >= DISC_CASE_CLOSE_TRIGGER {
+                    sfx.play(SoundEffect::DiscCaseClose);
+                    audio_stage = 2;
+                }
+            }
+            if next_elapsed >= total {
+                app.insert_phase = InsertPhase::Idle;
+            } else {
+                app.insert_phase = InsertPhase::Ejecting {
+                    kind,
+                    elapsed: next_elapsed,
+                    total,
+                    audio_stage,
+                };
+            }
+        }
+    }
+}
+
+fn render_frame(
+    app: &AppState,
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    art_cache: &mut ArtCache,
+    m: &UiMetrics,
+) {
+    let style = active_style(&app.collection, app.game_idx);
+    draw_backdrop(renderer, m, app.backdrop.current, style.accent_color);
+
+    draw_header(
+        renderer,
+        text,
+        m,
+        &app.collection.name,
+        app.game_idx,
+        app.collection.games.len(),
+        &app.status,
+    );
+
+    draw_shelf_ledge(renderer, m);
+
+    if !app.collection.games.is_empty() {
+        draw_carousel(
+            renderer,
+            text,
+            art_cache,
+            m,
+            &app.collection.games,
+            app.game_idx,
+            app.scroll.pos,
+            app.scroll.vel,
+            app.insert_phase,
+        );
+        if let Some(game) = app.collection.games.get(app.game_idx) {
+            draw_focus_caption(renderer, text, m, game, app.insert_phase);
+        }
+    } else {
+        draw_empty_state(renderer, text, m, &app.cfg.collection);
+    }
+
+    draw_toast(renderer, text, m, &app.toast.text, app.toast.alpha());
+
+    let hints = match &app.overlay {
+        OverlayMode::None => "A Insert   Menu Options   B Exit",
+        OverlayMode::Menu {
+            page: MenuPage::Root,
+            ..
+        } => "Up/Down Select   A Confirm   B Close",
+        OverlayMode::Menu { .. } => "Up/Down Select   A Confirm   B Back",
+        OverlayMode::PickSystem { .. } | OverlayMode::PickGame { .. } => {
+            "Up/Down Browse   L/R Page   A Toggle   B Back"
+        }
+    };
+    draw_footer_hints(renderer, text, m, hints);
+
+    match &app.overlay {
+        OverlayMode::None => {}
+        OverlayMode::Menu { page, idx } => {
+            let items: Vec<String> = build_menu_entries(app, *page)
+                .into_iter()
+                .map(|(label, _)| label)
+                .collect();
+            let sel = (*idx).min(items.len().saturating_sub(1));
+            draw_menu_overlay(
+                renderer,
+                text,
+                m,
+                page.title(),
+                &items,
+                sel,
+                style.accent_color,
+            );
+        }
+        OverlayMode::PickSystem { systems, idx } => {
+            let items: Vec<String> = systems
+                .iter()
+                .map(|s| format!("{} ({})", s.name, s.tag))
+                .collect();
+            draw_picker_overlay(
+                renderer,
+                text,
+                m,
+                "Add Game to Shelf - System",
+                &items,
+                *idx,
+                "No ROM folders with emulators found",
+                style.accent_color,
+            );
+        }
+        OverlayMode::PickGame {
+            systems,
+            sys_idx,
+            games,
+            idx,
+        } => {
+            let on_shelf: HashSet<&str> = app
+                .collection
+                .games
+                .iter()
+                .map(|g| g.rel_path.as_str())
+                .collect();
+            let items: Vec<String> = games
+                .iter()
+                .map(|g| {
+                    if on_shelf.contains(g.rel_path.as_str()) {
+                        format!("[+] {}", g.title)
+                    } else {
+                        format!("    {}", g.title)
+                    }
+                })
+                .collect();
+            let sys_name = systems
+                .get(*sys_idx)
+                .map(|s| s.name.as_str())
+                .unwrap_or("Games");
+            draw_picker_overlay(
+                renderer,
+                text,
+                m,
+                sys_name,
+                &items,
+                *idx,
+                "No games found in this folder",
+                style.accent_color,
+            );
+        }
+    }
+}
+
+impl AppState {
+    fn current_game(&self) -> Option<&GameEntry> {
+        self.collection.games.get(self.game_idx)
+    }
+}
+
+fn active_style(collection: &ShelfCollection, game_idx: usize) -> MediaStyle {
+    if let Some(game) = collection.games.get(game_idx) {
+        return MediaStyle::for_system(&game.system_tag, &game.title);
+    }
+    MediaStyle::for_system("GBA", "")
+}
+
+fn update_backdrop_target(app: &mut AppState) {
+    app.backdrop.target = active_style(&app.collection, app.game_idx).backdrop_color;
+}
+
+fn resolve_initial_cursor(collection: &ShelfCollection, cfg: &UserConfig) -> usize {
+    if collection.games.is_empty() || cfg.last_game.is_empty() {
+        return 0;
+    }
+    collection
+        .games
+        .iter()
+        .position(|g| g.rel_path == cfg.last_game)
+        .unwrap_or(0)
+}
+
+fn save_cursor_config(app: &mut AppState) {
+    if app.opts.preview {
+        return;
+    }
+    if let Some(game) = app.current_game() {
+        app.cfg.last_game = game.rel_path.clone();
+    } else {
+        app.cfg.last_game.clear();
+    }
+    let _ = app.cfg.save(&app.paths.config_path());
+}
