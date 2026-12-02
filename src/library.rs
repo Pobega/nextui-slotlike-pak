@@ -1,0 +1,782 @@
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::config::NextUiPaths;
+
+pub const MAX_RECENTS: usize = 24;
+const DEFAULT_NEXT_PATH: &str = "/tmp/next";
+
+const IGNORED_ASSET_EXTENSIONS: &[&str] = &[
+    "txt", "png", "jpg", "jpeg", "bmp", "webp", "xml", "db", "bak", "md", "log", "cfg",
+];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GameEntry {
+    pub id: String,
+    pub title: String,
+    pub raw_name: String,
+    pub system_tag: String,
+    pub system_name: String,
+    pub rom_path: PathBuf,
+    pub emu_path: PathBuf,
+    pub boxart_path: Option<PathBuf>,
+    pub rel_path: String,
+    pub alias: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ShelfCollection {
+    pub name: String,
+    pub games: Vec<GameEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SystemFolder {
+    pub name: String,
+    pub tag: String,
+    pub dir: PathBuf,
+    pub emu_path: PathBuf,
+}
+
+pub fn load_collection(
+    paths: &NextUiPaths,
+    collection_name: &str,
+    mock_emus: bool,
+) -> ShelfCollection {
+    let trimmed_name = collection_name.trim();
+    let name = if trimmed_name.is_empty() {
+        "Slotlike".to_string()
+    } else {
+        trimmed_name.to_string()
+    };
+
+    let mut games = Vec::new();
+    let Ok(raw) = fs::read_to_string(paths.collection_path(&name)) else {
+        return ShelfCollection { name, games };
+    };
+
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut sys_map_cache: HashMap<PathBuf, HashMap<String, String>> = HashMap::new();
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let (path_part, line_alias) = match trimmed.split_once('\t') {
+            Some((p, a)) => {
+                let a_trimmed = a.trim();
+                let alias = if a_trimmed.is_empty() {
+                    None
+                } else {
+                    Some(a_trimmed)
+                };
+                (p.trim(), alias)
+            }
+            None => (trimmed, None),
+        };
+        if path_part.is_empty() {
+            continue;
+        }
+
+        let resolved = resolve_rel_path(&paths.sdcard, path_part);
+        let rom_path = if resolved.is_dir() {
+            let Some(m3u) = find_subfolder_m3u(&resolved) else {
+                continue;
+            };
+            m3u
+        } else if resolved.is_file() {
+            resolved
+        } else {
+            continue;
+        };
+
+        let Some((sys_dir, system_name, tag, subfolder_name)) = find_system_parent(&rom_path) else {
+            continue;
+        };
+        let Some(emu_path) = resolve_emulator_path(paths, &tag, mock_emus) else {
+            continue;
+        };
+
+        let dir_map = sys_map_cache
+            .entry(sys_dir.clone())
+            .or_insert_with(|| parse_map_txt(&sys_dir.join("map.txt")));
+
+        let Some(entry) = build_game_entry(
+            paths,
+            &rom_path,
+            &sys_dir,
+            &system_name,
+            &tag,
+            &emu_path,
+            dir_map,
+            subfolder_name.as_deref(),
+            line_alias,
+        ) else {
+            continue;
+        };
+
+        if seen.insert(entry.rel_path.clone()) {
+            games.push(entry);
+        }
+    }
+
+    ShelfCollection { name, games }
+}
+
+pub fn add_to_collection(path: &Path, rel_path: &str) -> io::Result<bool> {
+    let target = rel_path.trim();
+    if target.is_empty() {
+        return Ok(false);
+    }
+
+    let mut lines: Vec<String> = match fs::read_to_string(path) {
+        Ok(raw) => raw.lines().map(str::to_string).collect(),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(err) => return Err(err),
+    };
+
+    let already_present = lines
+        .iter()
+        .any(|line| collection_line_matches(line, target));
+    if already_present {
+        return Ok(false);
+    }
+
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    lines.push(target.to_string());
+    write_lines(path, &lines)?;
+    Ok(true)
+}
+
+pub fn remove_from_collection(path: &Path, rel_path: &str) -> io::Result<bool> {
+    let target = rel_path.trim();
+    if target.is_empty() {
+        return Ok(false);
+    }
+
+    let raw = match fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(err),
+    };
+
+    let mut kept = Vec::new();
+    let mut removed = false;
+    for line in raw.lines() {
+        if collection_line_matches(line, target) {
+            removed = true;
+            continue;
+        }
+        kept.push(line.to_string());
+    }
+
+    if !removed {
+        return Ok(false);
+    }
+
+    write_lines(path, &kept)?;
+    Ok(true)
+}
+
+pub fn list_rom_systems(paths: &NextUiPaths, mock_emus: bool) -> Vec<SystemFolder> {
+    let Ok(entries) = fs::read_dir(&paths.roms) else {
+        return Vec::new();
+    };
+
+    let mut systems = Vec::new();
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let folder_name = entry.file_name().to_string_lossy().into_owned();
+        if is_hidden_name(&folder_name) {
+            continue;
+        }
+        let Some((name, tag)) = parse_system_folder(&folder_name) else {
+            continue;
+        };
+        let Some(emu_path) = resolve_emulator_path(paths, &tag, mock_emus) else {
+            continue;
+        };
+        systems.push(SystemFolder {
+            name,
+            tag,
+            dir,
+            emu_path,
+        });
+    }
+    systems.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+    systems
+}
+
+pub fn scan_system_games(paths: &NextUiPaths, system: &SystemFolder) -> Vec<GameEntry> {
+    let dir_map = parse_map_txt(&system.dir.join("map.txt"));
+    let mut candidate_paths = Vec::new();
+    let mut hidden_disc_paths: HashSet<PathBuf> = HashSet::new();
+    let mut cue_files: Vec<PathBuf> = Vec::new();
+
+    let Ok(entries) = fs::read_dir(&system.dir) else {
+        return Vec::new();
+    };
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_hidden_name(&name) {
+            continue;
+        }
+        if path.is_dir() {
+            if let Some(m3u_path) = find_subfolder_m3u(&path) {
+                collect_m3u_discs(&m3u_path, &mut hidden_disc_paths);
+                candidate_paths.push((m3u_path, Some(name)));
+            }
+            continue;
+        }
+        if !path.is_file() || is_ignored_asset(&name) {
+            continue;
+        }
+        let ext = extension_lower(&path);
+        if ext == "m3u" {
+            collect_m3u_discs(&path, &mut hidden_disc_paths);
+        } else if ext == "cue" {
+            cue_files.push(path.clone());
+        }
+        candidate_paths.push((path, None));
+    }
+
+    for cue in &cue_files {
+        collect_cue_discs(cue, &mut hidden_disc_paths);
+    }
+
+    let mut games = Vec::new();
+    for (rom_path, subfolder_name) in candidate_paths {
+        if hidden_disc_paths.contains(&rom_path) {
+            continue;
+        }
+        if let Some(entry) = build_game_entry(
+            paths,
+            &rom_path,
+            &system.dir,
+            &system.name,
+            &system.tag,
+            &system.emu_path,
+            &dir_map,
+            subfolder_name.as_deref(),
+            None,
+        ) {
+            games.push(entry);
+        }
+    }
+
+    games.sort_by(|a, b| natural_cmp(&a.title, &b.title));
+    games
+}
+
+fn collection_line_matches(line: &str, target_rel: &str) -> bool {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return false;
+    }
+    let path_part = trimmed.split('\t').next().unwrap_or(trimmed).trim();
+    path_part == target_rel
+}
+
+fn write_lines(path: &Path, lines: &[String]) -> io::Result<()> {
+    let mut body = lines.join("\n");
+    if !body.is_empty() {
+        body.push('\n');
+    }
+    fs::write(path, body)
+}
+
+fn find_system_parent(rom_path: &Path) -> Option<(PathBuf, String, String, Option<String>)> {
+    let parent = rom_path.parent()?;
+    if let Some((sys_name, tag)) = parent
+        .file_name()
+        .and_then(|s| s.to_str())
+        .and_then(parse_system_folder)
+    {
+        return Some((parent.to_path_buf(), sys_name, tag, None));
+    }
+    let grand = parent.parent()?;
+    let (sys_name, tag) = grand
+        .file_name()
+        .and_then(|s| s.to_str())
+        .and_then(parse_system_folder)?;
+    let subfolder = parent
+        .file_name()
+        .and_then(|s| s.to_str())
+        .map(str::to_string);
+    Some((grand.to_path_buf(), sys_name, tag, subfolder))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_game_entry(
+    paths: &NextUiPaths,
+    rom_path: &Path,
+    sys_dir: &Path,
+    system_name: &str,
+    tag: &str,
+    emu_path: &Path,
+    dir_map: &HashMap<String, String>,
+    subfolder_name: Option<&str>,
+    fallback_alias: Option<&str>,
+) -> Option<GameEntry> {
+    let file_name = rom_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_string();
+
+    let local_map = if subfolder_name.is_some() {
+        rom_path.parent().map(|d| parse_map_txt(&d.join("map.txt")))
+    } else {
+        None
+    };
+
+    let mapped_alias = local_map
+        .as_ref()
+        .and_then(|m| m.get(&file_name))
+        .or_else(|| dir_map.get(&file_name))
+        .or_else(|| subfolder_name.and_then(|sf| dir_map.get(sf)))
+        .cloned()
+        .or_else(|| fallback_alias.map(str::to_string));
+
+    if let Some(alias) = &mapped_alias {
+        if alias.starts_with('.') {
+            return None;
+        }
+    }
+
+    let title = mapped_alias
+        .clone()
+        .unwrap_or_else(|| clean_display_title(&file_name));
+    let rel_path = make_rel_path(&paths.sdcard, rom_path);
+    let boxart_path = resolve_boxart(rom_path, Some(sys_dir));
+
+    Some(GameEntry {
+        id: rel_path.clone(),
+        title,
+        raw_name: file_name,
+        system_tag: tag.to_string(),
+        system_name: system_name.to_string(),
+        rom_path: rom_path.to_path_buf(),
+        emu_path: emu_path.to_path_buf(),
+        boxart_path,
+        rel_path,
+        alias: mapped_alias,
+    })
+}
+
+pub fn parse_system_folder(folder_name: &str) -> Option<(String, String)> {
+    let open = folder_name.rfind('(')?;
+    let close = folder_name[open + 1..].find(')')? + open + 1;
+    let tag = folder_name[open + 1..close].trim();
+    if tag.is_empty() {
+        return None;
+    }
+    let raw_display = folder_name[..open].trim();
+    let display = strip_sort_prefix(raw_display);
+    let clean_name = if display.is_empty() {
+        tag.to_string()
+    } else {
+        display
+    };
+    Some((clean_name, tag.to_ascii_uppercase()))
+}
+
+pub fn strip_sort_prefix(name: &str) -> String {
+    let trimmed = name.trim();
+    let bytes = trimmed.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i > 0 && i + 1 < bytes.len() && bytes[i] == b')' {
+        return trimmed[i + 1..].trim().to_string();
+    }
+    trimmed.to_string()
+}
+
+pub fn clean_display_title(filename: &str) -> String {
+    let stem = Path::new(filename)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(filename);
+    let mut out = stem.trim().to_string();
+    loop {
+        let trimmed = out.trim_end();
+        if trimmed.ends_with(')') {
+            if let Some(open) = trimmed.rfind('(') {
+                let candidate = trimmed[..open].trim_end();
+                if !candidate.is_empty() {
+                    out = candidate.to_string();
+                    continue;
+                }
+            }
+        }
+        if trimmed.ends_with(']') {
+            if let Some(open) = trimmed.rfind('[') {
+                let candidate = trimmed[..open].trim_end();
+                if !candidate.is_empty() {
+                    out = candidate.to_string();
+                    continue;
+                }
+            }
+        }
+        break;
+    }
+    out.trim().to_string()
+}
+
+pub fn resolve_emulator_path(
+    paths: &NextUiPaths,
+    tag: &str,
+    mock_emus: bool,
+) -> Option<PathBuf> {
+    let pak_name = format!("{tag}.pak");
+    let sd_emu = paths
+        .sdcard
+        .join("Emus")
+        .join(&paths.platform)
+        .join(&pak_name)
+        .join("launch.sh");
+    if sd_emu.is_file() {
+        return Some(sd_emu);
+    }
+    let sys_emu = paths
+        .system
+        .join("paks")
+        .join("Emus")
+        .join(&pak_name)
+        .join("launch.sh");
+    if sys_emu.is_file() {
+        return Some(sys_emu);
+    }
+    if mock_emus {
+        return Some(sd_emu);
+    }
+    None
+}
+
+pub fn resolve_boxart(rom_path: &Path, system_dir: Option<&Path>) -> Option<PathBuf> {
+    let rom_dir = rom_path.parent()?;
+    let filename = rom_path.file_name()?.to_string_lossy();
+    let stem = rom_path.file_stem()?.to_string_lossy();
+
+    if let Some(found) = probe_media_dir(rom_dir, &stem, &filename) {
+        return Some(found);
+    }
+    if let Some(sys_dir) = system_dir {
+        if sys_dir != rom_dir {
+            return probe_media_dir(sys_dir, &stem, &filename);
+        }
+    }
+    None
+}
+
+fn probe_media_dir(base_dir: &Path, stem: &str, filename: &str) -> Option<PathBuf> {
+    let media_dir = base_dir.join(".media");
+    let candidates = [
+        media_dir.join(format!("{stem}.png")),
+        media_dir.join(format!("{stem}.jpg")),
+        media_dir.join(format!("{stem}.jpeg")),
+        media_dir.join(format!("{filename}.png")),
+        base_dir.join("Imgs").join(format!("{stem}.png")),
+    ];
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+pub fn make_rel_path(sdcard: &Path, full_path: &Path) -> String {
+    if let Ok(rel) = full_path.strip_prefix(sdcard) {
+        let s = rel.to_string_lossy();
+        if s.starts_with('/') {
+            s.into_owned()
+        } else {
+            format!("/{s}")
+        }
+    } else {
+        full_path.to_string_lossy().into_owned()
+    }
+}
+
+pub fn resolve_rel_path(sdcard: &Path, rel_path: &str) -> PathBuf {
+    let trimmed = rel_path.trim_start_matches('/');
+    sdcard.join(trimmed)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecentRecord {
+    pub rel_path: String,
+    pub alias: Option<String>,
+}
+
+pub fn load_recents(recent_path: &Path) -> Vec<RecentRecord> {
+    let Ok(raw) = fs::read_to_string(recent_path) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim_end_matches(&['\r', '\n'][..]);
+        if trimmed.is_empty() {
+            continue;
+        }
+        let (path_part, alias) = match trimmed.split_once('\t') {
+            Some((p, a)) if !a.is_empty() => (p, Some(a.to_string())),
+            Some((p, _)) => (p, None),
+            None => (trimmed, None),
+        };
+        if !path_part.is_empty() {
+            out.push(RecentRecord {
+                rel_path: path_part.to_string(),
+                alias,
+            });
+        }
+        if out.len() >= MAX_RECENTS {
+            break;
+        }
+    }
+    out
+}
+
+pub fn save_recents(recent_path: &Path, records: &[RecentRecord]) -> io::Result<()> {
+    if let Some(parent) = recent_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut body = String::new();
+    for rec in records.iter().take(MAX_RECENTS) {
+        body.push_str(&rec.rel_path);
+        if let Some(alias) = &rec.alias {
+            body.push('\t');
+            body.push_str(alias);
+        }
+        body.push('\n');
+    }
+    fs::write(recent_path, body)
+}
+
+pub fn bump_recent(
+    recent_path: &Path,
+    rel_path: &str,
+    alias: Option<&str>,
+) -> io::Result<()> {
+    let mut records = load_recents(recent_path);
+    records.retain(|r| r.rel_path != rel_path);
+    records.insert(
+        0,
+        RecentRecord {
+            rel_path: rel_path.to_string(),
+            alias: alias.map(str::to_string),
+        },
+    );
+    records.truncate(MAX_RECENTS);
+    save_recents(recent_path, &records)
+}
+
+pub fn resolve_launch_rom_path(rom_path: &Path) -> PathBuf {
+    if extension_lower(rom_path) != "m3u" {
+        return rom_path.to_path_buf();
+    }
+    let Ok(raw) = fs::read_to_string(rom_path) else {
+        return rom_path.to_path_buf();
+    };
+    let parent = rom_path.parent();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let entry_path = Path::new(trimmed);
+        let candidate = if entry_path.is_relative() {
+            match parent {
+                Some(dir) => dir.join(entry_path),
+                None => entry_path.to_path_buf(),
+            }
+        } else {
+            entry_path.to_path_buf()
+        };
+        if candidate.exists() {
+            return candidate;
+        }
+    }
+    rom_path.to_path_buf()
+}
+
+pub fn write_next_launch_cmd(paths: &NextUiPaths, game: &GameEntry) -> io::Result<()> {
+    write_launch_cmd_to(Path::new(DEFAULT_NEXT_PATH), paths, game)
+}
+
+pub fn write_launch_cmd_to(
+    next_path: &Path,
+    paths: &NextUiPaths,
+    game: &GameEntry,
+) -> io::Result<()> {
+    let launch_rom = resolve_launch_rom_path(&game.rom_path);
+    let emu = single_quote_escape(&game.emu_path.to_string_lossy());
+    let rom = single_quote_escape(&launch_rom.to_string_lossy());
+    let cmd = format!("'{emu}' '{rom}'\n");
+    fs::write(next_path, cmd)?;
+    bump_recent(
+        &paths.recent_path(),
+        &game.rel_path,
+        game.alias.as_deref(),
+    )?;
+    Ok(())
+}
+
+fn single_quote_escape(raw: &str) -> String {
+    raw.replace('\'', "'\\''")
+}
+
+fn parse_map_txt(path: &Path) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    let Ok(raw) = fs::read_to_string(path) else {
+        return map;
+    };
+    for line in raw.lines() {
+        let trimmed = line.trim_end_matches(&['\r', '\n'][..]);
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Some((file, alias)) = trimmed.split_once('\t') {
+            if !file.is_empty() {
+                map.insert(file.to_string(), alias.to_string());
+            }
+        }
+    }
+    map
+}
+
+fn find_subfolder_m3u(dir: &Path) -> Option<PathBuf> {
+    let dir_name = dir.file_name()?.to_string_lossy();
+    let preferred = dir.join(format!("{dir_name}.m3u"));
+    if preferred.is_file() {
+        return Some(preferred);
+    }
+    let entries = fs::read_dir(dir).ok()?;
+    let mut m3us: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && extension_lower(p) == "m3u")
+        .collect();
+    m3us.sort();
+    m3us.into_iter().next()
+}
+
+fn collect_m3u_discs(m3u_path: &Path, hidden: &mut HashSet<PathBuf>) {
+    let Some(base_dir) = m3u_path.parent() else {
+        return;
+    };
+    let Ok(raw) = fs::read_to_string(m3u_path) else {
+        return;
+    };
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        hidden.insert(base_dir.join(trimmed));
+    }
+}
+
+fn collect_cue_discs(cue_path: &Path, hidden: &mut HashSet<PathBuf>) {
+    let Some(base_dir) = cue_path.parent() else {
+        return;
+    };
+    let stem = cue_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    if !stem.is_empty() {
+        hidden.insert(base_dir.join(format!("{stem}.bin")));
+        hidden.insert(base_dir.join(format!("{stem}.img")));
+    }
+    if let Ok(raw) = fs::read_to_string(cue_path) {
+        for line in raw.lines() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix("FILE ") {
+                if let Some(start) = rest.find('"') {
+                    if let Some(end) = rest[start + 1..].find('"') {
+                        let disc_file = &rest[start + 1..start + 1 + end];
+                        hidden.insert(base_dir.join(disc_file));
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn is_hidden_name(name: &str) -> bool {
+    name.starts_with('.') || name.eq_ignore_ascii_case("Imgs")
+}
+
+fn is_ignored_asset(name: &str) -> bool {
+    let ext = Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    IGNORED_ASSET_EXTENSIONS.contains(&ext.as_str())
+}
+
+fn extension_lower(path: &Path) -> String {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default()
+}
+
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let mut ai = a.chars().peekable();
+    let mut bi = b.chars().peekable();
+
+    loop {
+        match (ai.peek().copied(), bi.peek().copied()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(ac), Some(bc)) if ac.is_ascii_digit() && bc.is_ascii_digit() => {
+                let mut an = 0u64;
+                while let Some(&c) = ai.peek() {
+                    if let Some(d) = c.to_digit(10) {
+                        an = an.saturating_mul(10).saturating_add(d as u64);
+                        ai.next();
+                    } else {
+                        break;
+                    }
+                }
+                let mut bn = 0u64;
+                while let Some(&c) = bi.peek() {
+                    if let Some(d) = c.to_digit(10) {
+                        bn = bn.saturating_mul(10).saturating_add(d as u64);
+                        bi.next();
+                    } else {
+                        break;
+                    }
+                }
+                match an.cmp(&bn) {
+                    Ordering::Equal => {}
+                    ord => return ord,
+                }
+            }
+            (Some(ac), Some(bc)) => {
+                let al = ac.to_ascii_lowercase();
+                let bl = bc.to_ascii_lowercase();
+                match al.cmp(&bl) {
+                    Ordering::Equal => {
+                        ai.next();
+                        bi.next();
+                    }
+                    ord => return ord,
+                }
+            }
+        }
+    }
+}

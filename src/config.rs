@@ -1,0 +1,248 @@
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const DEFAULT_SDCARD: &str = "/mnt/SDCARD";
+const DEFAULT_PLATFORM: &str = "h700";
+const DEFAULT_WIDTH: i32 = 640;
+const DEFAULT_HEIGHT: i32 = 480;
+const WIDE_HANDHELD_WIDTH: i32 = 720;
+const SQUARE_HANDHELD_SIZE: i32 = 720;
+const CONFIG_FILENAME: &str = "slotlike.cfg";
+
+#[derive(Clone, Debug)]
+pub struct NextUiPaths {
+    pub sdcard: PathBuf,
+    pub roms: PathBuf,
+    pub system: PathBuf,
+    pub userdata: PathBuf,
+    pub shared_userdata: PathBuf,
+    pub platform: String,
+    pub device: String,
+    pub pak_dir: PathBuf,
+}
+
+impl NextUiPaths {
+    pub fn from_env(sdcard_override: Option<PathBuf>, pak_dir_override: Option<PathBuf>) -> Self {
+        let sdcard = sdcard_override
+            .or_else(|| env_path("SDCARD_PATH"))
+            .unwrap_or_else(|| PathBuf::from(DEFAULT_SDCARD));
+        let platform = env_nonempty("PLATFORM").unwrap_or_else(|| DEFAULT_PLATFORM.to_string());
+        let device = env_nonempty("DEVICE").unwrap_or_default();
+
+        let roms = env_path("ROMS_PATH").unwrap_or_else(|| sdcard.join("Roms"));
+        let system = env_path("SYSTEM_PATH")
+            .unwrap_or_else(|| sdcard.join(".system").join(&platform));
+        let userdata = env_path("USERDATA_PATH")
+            .unwrap_or_else(|| sdcard.join(".userdata").join(&platform));
+        let shared_userdata = env_path("SHARED_USERDATA_PATH")
+            .unwrap_or_else(|| sdcard.join(".userdata").join("shared"));
+        let pak_dir = pak_dir_override.unwrap_or_else(|| {
+            env::current_exe()
+                .ok()
+                .and_then(|exe| exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).map(Path::to_path_buf))
+                .unwrap_or_else(|| sdcard.join("Tools").join(&platform).join("Slotlike.pak"))
+        });
+
+        Self {
+            sdcard,
+            roms,
+            system,
+            userdata,
+            shared_userdata,
+            platform,
+            device,
+            pak_dir,
+        }
+    }
+
+    pub fn config_path(&self) -> PathBuf {
+        self.userdata.join(CONFIG_FILENAME)
+    }
+
+    pub fn recent_path(&self) -> PathBuf {
+        self.shared_userdata.join(".minui").join("recent.txt")
+    }
+
+    pub fn collection_path(&self, collection_name: &str) -> PathBuf {
+        let trimmed = collection_name.trim();
+        let name = if trimmed.is_empty() {
+            "Slotlike"
+        } else {
+            trimmed
+        };
+        self.sdcard.join("Collections").join(format!("{name}.txt"))
+    }
+
+    pub fn system_font_path(&self) -> PathBuf {
+        self.sdcard.join(".system").join("res").join("font1.ttf")
+    }
+
+    pub fn boot_hook_path(&self) -> PathBuf {
+        self.userdata
+            .join(".hooks")
+            .join("boot.d")
+            .join("99-slotlike.sync.sh")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UserConfig {
+    pub collection: String,
+    pub last_game: String,
+    pub sfx_enabled: bool,
+}
+
+impl Default for UserConfig {
+    fn default() -> Self {
+        Self {
+            collection: "Slotlike".to_string(),
+            last_game: String::new(),
+            sfx_enabled: true,
+        }
+    }
+}
+
+impl UserConfig {
+    pub fn load(path: &Path) -> Self {
+        let Ok(raw) = fs::read_to_string(path) else {
+            return Self::default();
+        };
+        let mut cfg = Self::default();
+        for line in raw.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            if let Some((key, val)) = trimmed.split_once('=') {
+                let k = key.trim();
+                let v = val.trim();
+                match k {
+                    "collection" if !v.is_empty() => cfg.collection = v.to_string(),
+                    "last_game" => cfg.last_game = v.to_string(),
+                    "sfx_enabled" => cfg.sfx_enabled = parse_bool(v, true),
+                    _ => {}
+                }
+            }
+        }
+        cfg
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let body = format!(
+            "collection={}\nlast_game={}\nsfx_enabled={}\n",
+            sanitize_cfg_value(&self.collection),
+            sanitize_cfg_value(&self.last_game),
+            if self.sfx_enabled { "1" } else { "0" }
+        );
+        fs::write(path, body)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct CliOptions {
+    pub sdcard_override: Option<PathBuf>,
+    pub pak_dir_override: Option<PathBuf>,
+    pub size_override: Option<(i32, i32)>,
+    pub returned: bool,
+    pub check_failsafe: bool,
+    pub mock_emus: bool,
+    pub preview: bool,
+    pub render_samples: Option<PathBuf>,
+}
+
+impl CliOptions {
+    pub fn parse<I>(args: I) -> Result<Self, String>
+    where
+        I: IntoIterator<Item = String>,
+    {
+        let mut opts = Self {
+            sdcard_override: None,
+            pak_dir_override: None,
+            size_override: None,
+            returned: false,
+            check_failsafe: false,
+            mock_emus: false,
+            preview: false,
+            render_samples: None,
+        };
+        let mut iter = args.into_iter().skip(1);
+        while let Some(arg) = iter.next() {
+            match arg.as_str() {
+                "--sdcard" => {
+                    let val = iter.next().ok_or("--sdcard requires a path")?;
+                    opts.sdcard_override = Some(PathBuf::from(val));
+                }
+                "--pak-dir" => {
+                    let val = iter.next().ok_or("--pak-dir requires a path")?;
+                    opts.pak_dir_override = Some(PathBuf::from(val));
+                }
+                "--size" => {
+                    let val = iter.next().ok_or("--size requires WxH")?;
+                    opts.size_override = Some(parse_size(&val)?);
+                }
+                "--returned" => opts.returned = true,
+                "--check-failsafe" => opts.check_failsafe = true,
+                "--mock-emus" => opts.mock_emus = true,
+                "--preview" => opts.preview = true,
+                "--render-samples" => {
+                    let val = iter.next().ok_or("--render-samples requires a directory")?;
+                    opts.render_samples = Some(PathBuf::from(val));
+                }
+                other => return Err(format!("unknown argument: {other}")),
+            }
+        }
+        Ok(opts)
+    }
+}
+
+pub fn detect_resolution(device: &str, override_size: Option<(i32, i32)>) -> (i32, i32) {
+    if let Some((w, h)) = override_size {
+        return (w.max(320), h.max(240));
+    }
+    match device {
+        "rg34xx" | "rg34xxsp" | "rgsp" => (WIDE_HANDHELD_WIDTH, DEFAULT_HEIGHT),
+        "rgcubexx" => (SQUARE_HANDHELD_SIZE, SQUARE_HANDHELD_SIZE),
+        _ => (DEFAULT_WIDTH, DEFAULT_HEIGHT),
+    }
+}
+
+fn env_nonempty(name: &str) -> Option<String> {
+    env::var(name).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+fn env_path(name: &str) -> Option<PathBuf> {
+    env_nonempty(name).map(PathBuf::from)
+}
+
+fn parse_bool(raw: &str, default: bool) -> bool {
+    match raw.to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => true,
+        "0" | "false" | "no" | "off" => false,
+        _ => default,
+    }
+}
+
+fn sanitize_cfg_value(val: &str) -> String {
+    val.replace(['\r', '\n'], " ")
+}
+
+fn parse_size(raw: &str) -> Result<(i32, i32), String> {
+    let lower = raw.to_ascii_lowercase();
+    let (w_str, h_str) = lower
+        .split_once('x')
+        .ok_or_else(|| format!("invalid --size '{raw}', expected WxH"))?;
+    let w: i32 = w_str
+        .parse()
+        .map_err(|_| format!("invalid width in --size '{raw}'"))?;
+    let h: i32 = h_str
+        .parse()
+        .map_err(|_| format!("invalid height in --size '{raw}'"))?;
+    if w <= 0 || h <= 0 {
+        return Err(format!("--size dimensions must be positive: '{raw}'"));
+    }
+    Ok((w, h))
+}
