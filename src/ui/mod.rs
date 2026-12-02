@@ -3,7 +3,7 @@ pub mod draw;
 
 use std::collections::HashSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::art_cache::ArtCache;
 use crate::audio::{SoundBank, SoundEffect};
@@ -20,11 +20,12 @@ use crate::sdl::{
     self, SdlContext, SdlRenderer, SdlWindow, SDL_INIT_AUDIO, SDL_INIT_JOYSTICK, SDL_INIT_VIDEO,
 };
 use crate::text::TextEngine;
+use crate::theme::{Theme, ThemeRegistry};
 use crate::ui::anim::{BackdropBlend, InsertPhase, LaunchAnimKind, Spring, ToastState};
 use crate::ui::draw::{
-    draw_backdrop, draw_carousel, draw_empty_state, draw_focus_caption, draw_footer_hints,
-    draw_header, draw_menu_overlay, draw_picker_overlay, draw_shelf_ledge, draw_toast,
-    SystemStatus, UiMetrics,
+    draw_backdrop, draw_carousel, draw_console_back, draw_console_front, draw_empty_state,
+    draw_focus_caption, draw_header, draw_menu_overlay, draw_overlay_footer_hints,
+    draw_picker_overlay, draw_toast, SystemStatus, UiMetrics,
 };
 
 const FRAME_BUDGET_MS: u32 = 16;
@@ -83,6 +84,7 @@ enum MenuAction {
     OpenSettings,
     AddGame,
     RemoveGame,
+    CycleTheme,
     ToggleBootHook,
     ToggleSfx,
     ExitToNextUi,
@@ -93,6 +95,9 @@ struct AppState {
     paths: NextUiPaths,
     opts: CliOptions,
     cfg: UserConfig,
+    themes: ThemeRegistry,
+    theme_idx: usize,
+    loaded_theme_font: Option<PathBuf>,
     collection: ShelfCollection,
     game_idx: usize,
     scroll: Spring,
@@ -120,10 +125,6 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
     let (out_w, out_h) = renderer.output_size();
     let mut metrics = UiMetrics::from_size(out_w, out_h);
 
-    let mut text = TextEngine::load(Some(&paths.system_font_path()))?;
-    let mut art_cache = ArtCache::new();
-    let mut input = InputManager::new();
-
     let (cfg, collection, boot_enabled) = if opts.preview {
         (UserConfig::default(), preview::build_preview_library(), false)
     } else {
@@ -132,6 +133,15 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         let boot_enabled = boot_hook::is_enabled(&paths);
         (cfg, collection, boot_enabled)
     };
+    let themes = ThemeRegistry::load(&paths);
+    let theme_idx = themes.find_index(&cfg.theme);
+    let initial_theme_font = themes.get(theme_idx).font_path();
+    let mut text = TextEngine::load_with_fallback(
+        initial_theme_font.as_deref(),
+        Some(&paths.system_font_path()),
+    )?;
+    let mut art_cache = ArtCache::new();
+    let mut input = InputManager::new();
     let mut sfx = SoundBank::new(cfg.sfx_enabled);
 
     let game_idx = resolve_initial_cursor(&collection, &cfg);
@@ -158,6 +168,9 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         paths,
         opts,
         cfg,
+        themes,
+        theme_idx,
+        loaded_theme_font: initial_theme_font,
         collection,
         game_idx,
         scroll: Spring::new(game_idx as f32, 210.0, 24.0),
@@ -191,6 +204,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         let frame = input.poll(now);
         handle_input(&mut app, &frame, &mut sfx);
         step_animations(&mut app, dt, &mut sfx);
+        sync_theme_font(&mut app, &mut text);
 
         art_cache.begin_frame();
         render_frame(&app, &renderer, &mut text, &mut art_cache, &metrics);
@@ -249,6 +263,18 @@ fn handle_shelf_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBan
         return;
     }
 
+    if app.opts.preview {
+        if frame.just(Action::ShelfNext) {
+            cycle_theme(app, 1, sfx);
+            app.toast.show(format!("Theme: {}", app.current_theme().name));
+            return;
+        } else if frame.just(Action::ShelfPrev) {
+            cycle_theme(app, -1, sfx);
+            app.toast.show(format!("Theme: {}", app.current_theme().name));
+            return;
+        }
+    }
+
     if app.collection.games.is_empty() {
         return;
     }
@@ -292,6 +318,8 @@ fn handle_menu_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank
         return;
     }
     let cur = idx.min(entries.len() - 1);
+    let (_, cur_action) = entries[cur];
+
     if frame.triggered(Action::Up) {
         let next = if cur == 0 { entries.len() - 1 } else { cur - 1 };
         app.overlay = OverlayMode::Menu { page, idx: next };
@@ -300,9 +328,12 @@ fn handle_menu_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank
         let next = (cur + 1) % entries.len();
         app.overlay = OverlayMode::Menu { page, idx: next };
         sfx.play(SoundEffect::Tick);
+    } else if cur_action == MenuAction::CycleTheme && frame.triggered(Action::Left) {
+        cycle_theme(app, -1, sfx);
+    } else if cur_action == MenuAction::CycleTheme && frame.triggered(Action::Right) {
+        cycle_theme(app, 1, sfx);
     } else if frame.just(Action::Confirm) {
-        let (_, action) = entries[cur];
-        execute_menu_action(app, action, sfx);
+        execute_menu_action(app, cur_action, sfx);
     }
 }
 
@@ -451,6 +482,9 @@ fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBa
             remove_current_from_shelf(app, sfx);
             app.overlay = OverlayMode::None;
         }
+        MenuAction::CycleTheme => {
+            cycle_theme(app, 1, sfx);
+        }
         MenuAction::ToggleBootHook => {
             if app.opts.preview {
                 sfx.play(SoundEffect::Toggle);
@@ -495,6 +529,19 @@ fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBa
     }
 }
 
+fn cycle_theme(app: &mut AppState, delta: isize, sfx: &SoundBank) {
+    let count = app.themes.len();
+    if count == 0 {
+        return;
+    }
+    app.theme_idx = ((app.theme_idx as isize + delta).rem_euclid(count as isize)) as usize;
+    app.cfg.theme = app.current_theme().id.clone();
+    sfx.play(SoundEffect::Toggle);
+    if !app.opts.preview {
+        let _ = app.cfg.save(&app.paths.config_path());
+    }
+}
+
 fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction)> {
     let mut items = Vec::new();
     match page {
@@ -514,6 +561,10 @@ fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction
             }
         }
         MenuPage::Settings => {
+            items.push((
+                format!("Theme: {}", app.current_theme().name),
+                MenuAction::CycleTheme,
+            ));
             items.push((
                 format!(
                     "Boot into Slotlike: {}",
@@ -801,6 +852,14 @@ fn step_animations(app: &mut AppState, dt: f32, sfx: &SoundBank) {
     }
 }
 
+fn sync_theme_font(app: &mut AppState, text: &mut TextEngine) {
+    let desired = app.current_theme().font_path();
+    if desired != app.loaded_theme_font {
+        text.reload_font(desired.as_deref(), Some(&app.paths.system_font_path()));
+        app.loaded_theme_font = desired;
+    }
+}
+
 fn render_frame(
     app: &AppState,
     renderer: &SdlRenderer,
@@ -809,19 +868,22 @@ fn render_frame(
     m: &UiMetrics,
 ) {
     let style = active_style(&app.collection, app.game_idx);
-    draw_backdrop(renderer, m, app.backdrop.current, style.accent_color);
+    let theme = app.current_theme();
+    let led_active = matches!(app.insert_phase, InsertPhase::PreviewHold { .. })
+        || matches!(app.insert_phase, InsertPhase::Inserting { elapsed, total, .. } if total > 0.0 && elapsed / total >= 0.52)
+        || matches!(app.insert_phase, InsertPhase::Ejecting { elapsed, total, .. } if total > 0.0 && elapsed / total < 0.35);
 
-    draw_header(
+    draw_backdrop(
         renderer,
-        text,
+        art_cache,
         m,
-        &app.collection.name,
-        app.game_idx,
-        app.collection.games.len(),
-        &app.status,
+        theme,
+        app.backdrop.current,
+        style.accent_color,
     );
 
-    draw_shelf_ledge(renderer, m);
+    draw_header(renderer, text, m, &app.status, theme);
+    draw_console_back(renderer, art_cache, m, theme);
 
     if !app.collection.games.is_empty() {
         draw_carousel(
@@ -834,28 +896,40 @@ fn render_frame(
             app.scroll.pos,
             app.scroll.vel,
             app.insert_phase,
+            theme,
         );
-        if let Some(game) = app.collection.games.get(app.game_idx) {
-            draw_focus_caption(renderer, text, m, game, app.insert_phase);
-        }
     } else {
-        draw_empty_state(renderer, text, m, &app.cfg.collection);
+        draw_empty_state(renderer, text, m, &app.cfg.collection, theme);
     }
 
-    draw_toast(renderer, text, m, &app.toast.text, app.toast.alpha());
+    draw_console_front(renderer, art_cache, m, theme, led_active);
+
+    if let Some(game) = app.collection.games.get(app.game_idx) {
+        draw_focus_caption(
+            renderer,
+            text,
+            m,
+            game,
+            app.game_idx,
+            app.collection.games.len(),
+            app.insert_phase,
+            theme,
+        );
+    }
+
+    draw_toast(renderer, text, m, &app.toast.text, app.toast.alpha(), theme);
 
     let hints = match &app.overlay {
-        OverlayMode::None => "A Insert   Menu Options   B Exit",
+        OverlayMode::None => None,
         OverlayMode::Menu {
             page: MenuPage::Root,
             ..
-        } => "Up/Down Select   A Confirm   B Close",
-        OverlayMode::Menu { .. } => "Up/Down Select   A Confirm   B Back",
+        } => Some("Up/Down Select   A Confirm   B Close"),
+        OverlayMode::Menu { .. } => Some("Up/Down Select   A Confirm   B Back"),
         OverlayMode::PickSystem { .. } | OverlayMode::PickGame { .. } => {
-            "Up/Down Browse   L/R Page   A Toggle   B Back"
+            Some("Up/Down Browse   L/R Page   A Toggle   B Back")
         }
     };
-    draw_footer_hints(renderer, text, m, hints);
 
     match &app.overlay {
         OverlayMode::None => {}
@@ -872,6 +946,7 @@ fn render_frame(
                 page.title(),
                 &items,
                 sel,
+                theme,
                 style.accent_color,
             );
         }
@@ -888,6 +963,7 @@ fn render_frame(
                 &items,
                 *idx,
                 "No ROM folders with emulators found",
+                theme,
                 style.accent_color,
             );
         }
@@ -925,15 +1001,24 @@ fn render_frame(
                 &items,
                 *idx,
                 "No games found in this folder",
+                theme,
                 style.accent_color,
             );
         }
+    }
+
+    if let Some(hint_str) = hints {
+        draw_overlay_footer_hints(renderer, text, m, hint_str, theme);
     }
 }
 
 impl AppState {
     fn current_game(&self) -> Option<&GameEntry> {
         self.collection.games.get(self.game_idx)
+    }
+
+    fn current_theme(&self) -> &Theme {
+        self.themes.get(self.theme_idx)
     }
 }
 

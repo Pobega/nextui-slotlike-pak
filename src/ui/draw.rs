@@ -1,28 +1,19 @@
 use std::fs;
 
 use crate::art_cache::ArtCache;
-use crate::cart_renderer::disc_well_layout;
+use crate::cart_renderer::{disc_well_layout, MediaRenderVariant};
 use crate::library::GameEntry;
 use crate::media_style::MediaStyle;
 use crate::sdl::{Color, SdlFPoint, SdlFRect, SdlRect, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
+use crate::theme::{LayoutGeometry, LayoutMode, Theme};
 use crate::ui::anim::{ease_in_cubic, ease_out_cubic, InsertPhase, LaunchAnimKind};
-
-const SHELF_WOOD_TOP: Color = Color::rgb(78, 63, 52);
-const SHELF_WOOD_FACE: Color = Color::rgb(52, 41, 34);
-const SHELF_WOOD_EDGE: Color = Color::rgb(31, 24, 20);
-const UI_TEXT_PRIMARY: Color = Color::rgb(245, 244, 238);
-const UI_TEXT_MUTED: Color = Color::rgb(176, 178, 184);
 
 #[derive(Clone, Copy, Debug)]
 pub struct UiMetrics {
     pub width: i32,
     pub height: i32,
     pub pad_x: i32,
-    pub header_h: i32,
-    pub shelf_y: i32,
-    pub cart_h: i32,
-    pub cart_spacing: f32,
     pub title_size: f32,
     pub sub_size: f32,
     pub hint_size: f32,
@@ -30,26 +21,19 @@ pub struct UiMetrics {
 
 impl UiMetrics {
     pub fn from_size(width: i32, height: i32) -> Self {
-        let pad_x = (width as f32 * 0.038).round() as i32;
-        let header_h = (height as f32 * 0.12).round() as i32;
-        let shelf_y = (height as f32 * 0.67).round() as i32;
-        let cart_h = (height as f32 * 0.42).round().clamp(160.0, 310.0) as i32;
-        let cart_spacing = (width as f32 * 0.29).clamp(165.0, 290.0);
-        let title_size = (height as f32 * 0.046).clamp(18.0, 30.0);
-        let sub_size = (height as f32 * 0.031).clamp(13.0, 20.0);
-        let hint_size = (height as f32 * 0.027).clamp(12.0, 17.0);
+        let g = LayoutGeometry::new(width, height, LayoutMode::SingleHero);
         Self {
-            width,
-            height,
-            pad_x,
-            header_h,
-            shelf_y,
-            cart_h,
-            cart_spacing,
-            title_size,
-            sub_size,
-            hint_size,
+            width: g.width,
+            height: g.height,
+            pad_x: g.pad_x,
+            title_size: g.title_size,
+            sub_size: g.sub_size,
+            hint_size: g.hint_size,
         }
+    }
+
+    pub fn layout(&self, theme: &Theme) -> LayoutGeometry {
+        LayoutGeometry::new(self.width, self.height, theme.layout)
     }
 }
 
@@ -70,146 +54,321 @@ impl SystemStatus {
             charging,
         }
     }
+
+    pub fn format_label(&self) -> String {
+        match (self.battery_pct, self.charging) {
+            (Some(pct), true) => format!("{}  {}%+", self.time_str, pct),
+            (Some(pct), false) => format!("{}  {}%", self.time_str, pct),
+            (None, _) => self.time_str.clone(),
+        }
+    }
 }
 
-pub fn draw_backdrop(renderer: &SdlRenderer, m: &UiMetrics, bg: Color, accent: Color) {
-    renderer.clear(bg);
+#[derive(Clone, Copy, Debug)]
+pub struct CarouselCardPose {
+    pub idx: usize,
+    pub variant: MediaRenderVariant,
+    pub cx: f32,
+    pub bottom_y: f32,
+    pub draw_w: f32,
+    pub draw_h: f32,
+    pub angle_deg: f32,
+    pub alpha: f32,
+    pub tint: f32,
+    pub shadow_alpha: f32,
+}
 
-    let band_count = 6;
-    let band_h = m.shelf_y / band_count;
-    for i in 0..band_count {
-        let t = 1.0 - (i as f32 / band_count as f32);
-        let glow = Color::rgba(accent.r, accent.g, accent.b, (t * 20.0) as u8);
-        renderer.fill_rect(
-            SdlRect {
-                x: 0,
-                y: i * band_h,
-                w: m.width,
-                h: band_h + 1,
-            },
-            glow,
-        );
+pub fn compute_idle_carousel_poses(
+    g: &LayoutGeometry,
+    games: &[GameEntry],
+    focused_idx: usize,
+    scroll_pos: f32,
+    scroll_vel: f32,
+    theme: &Theme,
+) -> Vec<CarouselCardPose> {
+    if games.is_empty() {
+        return Vec::new();
     }
 
-    renderer.fill_rect(
-        SdlRect {
-            x: 0,
-            y: m.shelf_y,
-            w: m.width,
-            h: m.height - m.shelf_y,
-        },
-        Color::rgba(8, 9, 12, 85),
-    );
+    let max_dist = match theme.layout {
+        LayoutMode::SingleHero => 1.15,
+        LayoutMode::EditorialInk | LayoutMode::HifiGeometric => 1.65,
+        LayoutMode::CardFan => 2.35,
+    };
+
+    let mut indices: Vec<usize> = (0..games.len())
+        .filter(|&i| (i as f32 - scroll_pos).abs() <= max_dist)
+        .collect();
+    indices.sort_by(|&a, &b| {
+        let da = (a as f32 - scroll_pos).abs();
+        let db = (b as f32 - scroll_pos).abs();
+        db.partial_cmp(&da).unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    let center_x = g.width as f32 * 0.5;
+    let gap_frac = theme.card_spacing.unwrap_or(match theme.layout {
+        LayoutMode::SingleHero => 0.14,
+        LayoutMode::EditorialInk => 0.21,
+        LayoutMode::HifiGeometric => 0.205,
+        LayoutMode::CardFan => 0.195,
+    });
+    let gap_px = g.width as f32 * gap_frac;
+    let card_centers = compute_edge_spaced_centers(games, scroll_pos, g, theme, center_x, gap_px);
+    let mut poses = Vec::with_capacity(indices.len());
+
+    for idx in indices {
+        let game = &games[idx];
+        let style = MediaStyle::for_system(&game.system_tag, &game.title);
+        let dist = idx as f32 - scroll_pos;
+        let abs_dist = dist.abs();
+        let focus_t = (1.0 - abs_dist).clamp(0.0, 1.0);
+        let is_focused = idx == focused_idx;
+        let cx = card_centers[idx];
+        let scale = layout_card_scale(theme, abs_dist, focus_t);
+
+        let (variant, bottom_y, angle_deg, alpha, tint, shadow_alpha) = match theme.layout {
+            LayoutMode::SingleHero => {
+                let a = (1.0 - abs_dist * 1.05).clamp(0.0, 1.0);
+                let ang = if is_focused {
+                    (scroll_vel * -0.45).clamp(-5.0, 5.0)
+                } else {
+                    0.0
+                };
+                (
+                    MediaRenderVariant::Standard,
+                    g.hero_resting_bottom,
+                    ang,
+                    a,
+                    1.0,
+                    a * 0.85 * theme.shadow_strength,
+                )
+            }
+            LayoutMode::EditorialInk => {
+                let variant = if abs_dist < 0.45 {
+                    MediaRenderVariant::InkColor
+                } else {
+                    MediaRenderVariant::InkMono
+                };
+                let by = g.hero_resting_bottom - 10.0 * focus_t;
+                let a = (1.0 - (abs_dist - 1.0).max(0.0) * 1.4).clamp(0.0, 1.0);
+                (variant, by, 0.0, a, 1.0, 0.0)
+            }
+            LayoutMode::HifiGeometric => {
+                let by = g.hero_resting_bottom - 8.0 * focus_t;
+                let a = if abs_dist <= 1.0 {
+                    0.18 + 0.82 * focus_t * focus_t
+                } else {
+                    (0.18 * (1.0 - (abs_dist - 1.0) / 0.65)).clamp(0.0, 0.18)
+                };
+                (
+                    MediaRenderVariant::Standard,
+                    by,
+                    0.0,
+                    a,
+                    1.0,
+                    focus_t * 0.70 * theme.shadow_strength,
+                )
+            }
+            LayoutMode::CardFan => {
+                let drop = theme.fan_arc_drop;
+                let y_off = interp3(abs_dist, -12.0, drop, drop * 2.15);
+                let base_ang = theme.fan_angle_deg;
+                let ang = if dist < 0.0 {
+                    -interp3(abs_dist, 0.0, base_ang, base_ang * 1.75)
+                } else {
+                    interp3(abs_dist, 0.0, base_ang, base_ang * 1.75)
+                };
+                let a = if abs_dist <= 2.0 {
+                    1.0
+                } else {
+                    (1.0 - (abs_dist - 2.0) / 0.35).clamp(0.0, 1.0)
+                };
+                let t = if theme.is_light {
+                    1.0
+                } else {
+                    0.78 + 0.22 * (1.0 - (abs_dist * 0.45).clamp(0.0, 1.0))
+                };
+                let sh = (0.72 + 0.28 * focus_t) * a * theme.shadow_strength;
+                (
+                    MediaRenderVariant::Standard,
+                    g.hero_resting_bottom + y_off,
+                    ang,
+                    a,
+                    t,
+                    sh,
+                )
+            }
+        };
+
+        if alpha <= 0.02 {
+            continue;
+        }
+        let draw_h = (g.hero_h as f32) * scale;
+        let draw_w = draw_h * style.aspect_ratio;
+        poses.push(CarouselCardPose {
+            idx,
+            variant,
+            cx,
+            bottom_y,
+            draw_w,
+            draw_h,
+            angle_deg,
+            alpha,
+            tint,
+            shadow_alpha,
+        });
+    }
+
+    poses
+}
+
+fn layout_card_scale(theme: &Theme, abs_dist: f32, focus_t: f32) -> f32 {
+    let base = match theme.layout {
+        LayoutMode::SingleHero => 0.92 + 0.08 * focus_t,
+        LayoutMode::EditorialInk => 0.68 + 0.32 * focus_t,
+        LayoutMode::HifiGeometric => 0.76 + 0.24 * focus_t,
+        LayoutMode::CardFan => interp3(abs_dist, 1.0, 0.78, 0.68),
+    };
+    base * theme.cart_scale_boost
+}
+
+fn compute_edge_spaced_centers(
+    games: &[GameEntry],
+    scroll_pos: f32,
+    g: &LayoutGeometry,
+    theme: &Theme,
+    center_x: f32,
+    gap_px: f32,
+) -> Vec<f32> {
+    let widths: Vec<f32> = games
+        .iter()
+        .enumerate()
+        .map(|(idx, game)| {
+            let abs_dist = (idx as f32 - scroll_pos).abs();
+            let focus_t = (1.0 - abs_dist).clamp(0.0, 1.0);
+            let scale = layout_card_scale(theme, abs_dist, focus_t);
+            let style = MediaStyle::for_system(&game.system_tag, &game.title);
+            (g.hero_h as f32) * scale * style.aspect_ratio
+        })
+        .collect();
+
+    let mut ribbon = vec![0.0f32; games.len()];
+    for i in 1..games.len() {
+        ribbon[i] = ribbon[i - 1] + 0.5 * widths[i - 1] + gap_px + 0.5 * widths[i];
+    }
+
+    let max_idx = games.len().saturating_sub(1);
+    let clamped = scroll_pos.clamp(0.0, max_idx as f32);
+    let lo = clamped.floor() as usize;
+    let hi = (lo + 1).min(max_idx);
+    let frac = clamped - lo as f32;
+    let scroll_x = ribbon[lo] + (ribbon[hi] - ribbon[lo]) * frac;
+
+    ribbon.into_iter().map(|rx| center_x + (rx - scroll_x)).collect()
+}
+
+fn interp3(t_abs: f32, v0: f32, v1: f32, v2: f32) -> f32 {
+    if t_abs <= 1.0 {
+        v0 + (v1 - v0) * t_abs
+    } else {
+        let k = (t_abs - 1.0).clamp(0.0, 1.0);
+        v1 + (v2 - v1) * k
+    }
+}
+
+pub fn draw_backdrop(
+    renderer: &SdlRenderer,
+    cache: &mut ArtCache,
+    m: &UiMetrics,
+    theme: &Theme,
+    system_bg: Color,
+    system_accent: Color,
+) {
+    if let Some(tex) =
+        cache.get_or_render_backdrop(renderer, m.width, m.height, theme, system_bg, system_accent)
+    {
+        renderer.copy(tex, None, None);
+    } else {
+        renderer.clear(theme.backdrop_top);
+    }
+}
+
+pub fn draw_console_back(
+    renderer: &SdlRenderer,
+    cache: &mut ArtCache,
+    m: &UiMetrics,
+    theme: &Theme,
+) {
+    let g = m.layout(theme);
+    if let Some(tex) = cache.get_or_render_console_back(renderer, m.width, m.height, theme) {
+        renderer.copy(
+            tex,
+            None,
+            Some(SdlRect {
+                x: 0,
+                y: g.console_y,
+                w: g.width,
+                h: g.console_h,
+            }),
+        );
+    }
+}
+
+pub fn draw_console_front(
+    renderer: &SdlRenderer,
+    cache: &mut ArtCache,
+    m: &UiMetrics,
+    theme: &Theme,
+    led_active: bool,
+) {
+    let g = m.layout(theme);
+    if let Some(tex) =
+        cache.get_or_render_console_front(renderer, m.width, m.height, theme, led_active)
+    {
+        renderer.copy(
+            tex,
+            None,
+            Some(SdlRect {
+                x: 0,
+                y: g.console_y,
+                w: g.width,
+                h: g.console_h,
+            }),
+        );
+    }
 }
 
 pub fn draw_header(
     renderer: &SdlRenderer,
     text: &mut TextEngine,
     m: &UiMetrics,
-    collection_name: &str,
-    game_idx: usize,
-    game_count: usize,
     status: &SystemStatus,
+    theme: &Theme,
 ) {
-    let top_y = (m.header_h / 2) - 12;
-    let label = if collection_name.trim().is_empty() {
-        "Slotlike"
-    } else {
-        collection_name.trim()
-    };
+    let g = m.layout(theme);
+    let top_y = ((g.header_h - text.line_height(g.hint_size)) / 2).max(10);
 
-    let pill_w = text.measure_width(label, m.sub_size) + 24;
-    let pill_h = (m.sub_size * 1.65).round() as i32;
-    renderer.fill_rect(
-        SdlRect {
-            x: m.pad_x,
-            y: top_y - 3,
-            w: pill_w,
-            h: pill_h,
-        },
-        Color::rgba(255, 255, 255, 22),
-    );
-    renderer.draw_rect(
-        SdlRect {
-            x: m.pad_x,
-            y: top_y - 3,
-            w: pill_w,
-            h: pill_h,
-        },
-        Color::rgba(255, 255, 255, 44),
-    );
-    text.draw_ui(
-        renderer,
-        label,
-        m.pad_x + 12,
-        top_y + 1,
-        m.sub_size,
-        UI_TEXT_PRIMARY,
-    );
-
-    if game_count > 0 {
-        let counter = format!("{} / {}", game_idx + 1, game_count);
+    if theme.layout == LayoutMode::HifiGeometric {
+        let brand_y = ((g.header_h - text.line_height(g.sub_size)) / 2).max(10);
         text.draw_ui(
             renderer,
-            &counter,
-            m.pad_x + pill_w + 14,
-            top_y + 2,
-            m.hint_size,
-            UI_TEXT_MUTED,
+            "SLOTLIKE",
+            g.pad_x,
+            brand_y,
+            g.sub_size,
+            theme.text_primary,
         );
     }
 
-    let bat_text = match (status.battery_pct, status.charging) {
-        (Some(pct), true) => format!("{}  {}%+", status.time_str, pct),
-        (Some(pct), false) => format!("{}  {}%", status.time_str, pct),
-        (None, _) => status.time_str.clone(),
-    };
-    let bw = text.measure_width(&bat_text, m.hint_size);
+    let status_text = status.format_label();
+    let sw = text.measure_width(&status_text, g.hint_size);
     text.draw_ui(
         renderer,
-        &bat_text,
-        m.width - m.pad_x - bw,
-        top_y + 2,
-        m.hint_size,
-        UI_TEXT_MUTED,
-    );
-}
-
-pub fn draw_shelf_ledge(renderer: &SdlRenderer, m: &UiMetrics) {
-    let ledge_h = 18;
-    renderer.fill_rect(
-        SdlRect {
-            x: 0,
-            y: m.shelf_y,
-            w: m.width,
-            h: 4,
-        },
-        SHELF_WOOD_TOP,
-    );
-    renderer.fill_rect(
-        SdlRect {
-            x: 0,
-            y: m.shelf_y + 4,
-            w: m.width,
-            h: ledge_h - 4,
-        },
-        SHELF_WOOD_FACE,
-    );
-    renderer.fill_rect(
-        SdlRect {
-            x: 0,
-            y: m.shelf_y + ledge_h,
-            w: m.width,
-            h: 5,
-        },
-        SHELF_WOOD_EDGE,
-    );
-    renderer.draw_line(
-        0,
-        m.shelf_y,
-        m.width,
-        m.shelf_y,
-        Color::rgba(255, 240, 220, 48),
+        &status_text,
+        g.width - g.pad_x - sw,
+        top_y,
+        g.hint_size,
+        theme.text_muted,
     );
 }
 
@@ -224,25 +383,18 @@ pub fn draw_carousel(
     scroll_pos: f32,
     scroll_vel: f32,
     insert_phase: InsertPhase,
+    theme: &Theme,
 ) {
     if games.is_empty() {
         return;
     }
 
-    let center_x = m.width as f32 * 0.5;
-    let mut indices: Vec<usize> = (0..games.len())
-        .filter(|&i| (i as f32 - scroll_pos).abs() <= 3.6)
-        .collect();
-    indices.sort_by(|&a, &b| {
-        let da = (a as f32 - scroll_pos).abs();
-        let db = (b as f32 - scroll_pos).abs();
-        db.partial_cmp(&da).unwrap_or(std::cmp::Ordering::Equal)
-    });
+    let g = m.layout(theme);
+    let poses = compute_idle_carousel_poses(&g, games, focused_idx, scroll_pos, scroll_vel, theme);
+    let focused_pose = poses.iter().find(|p| p.idx == focused_idx).copied();
 
-    let disc_pose = compute_disc_anim_pose(insert_phase, m.height as f32 * 0.50);
-
-    let (neighbor_alpha, focus_lift_extra, focus_drop_y, bezel_progress) = match insert_phase {
-        InsertPhase::Idle => (1.0f32, 0.0f32, 0.0f32, 0.0f32),
+    let (neighbor_alpha, focus_lift_extra, focus_drop_y, disc_pose) = match insert_phase {
+        InsertPhase::Idle => (1.0f32, 0.0f32, 0.0f32, None),
         InsertPhase::Inserting {
             kind: LaunchAnimKind::Cartridge,
             elapsed,
@@ -250,19 +402,27 @@ pub fn draw_carousel(
             ..
         } => {
             let p = (elapsed / total).clamp(0.0, 1.0);
-            let n_alpha = (1.0 - p * 3.0).clamp(0.0, 1.0);
+            let n_alpha = (1.0 - p * 3.2).clamp(0.0, 1.0);
+            let drop_target = focused_pose.map_or(g.height as f32 * 0.48, |fp| {
+                (g.console_slot_y as f32 + 6.0) - (fp.bottom_y - fp.draw_h - 22.0)
+            });
             if p < 0.32 {
                 let k = ease_out_cubic(p / 0.32);
-                (n_alpha, -22.0 * k, 0.0, k)
+                (n_alpha, -22.0 * k, 0.0, None)
             } else {
-                let k = ease_in_cubic(((p - 0.32) / 0.40).clamp(0.0, 1.0));
-                (n_alpha, -22.0, k * (m.height as f32 * 0.48), 1.0)
+                let k = ease_in_cubic(((p - 0.32) / 0.42).clamp(0.0, 1.0));
+                (n_alpha, -22.0, k * drop_target.max(120.0), None)
             }
         }
         InsertPhase::PreviewHold {
             kind: LaunchAnimKind::Cartridge,
             ..
-        } => (0.0, -22.0, m.height as f32 * 0.48, 1.0),
+        } => {
+            let drop_target = focused_pose.map_or(g.height as f32 * 0.48, |fp| {
+                (g.console_slot_y as f32 + 6.0) - (fp.bottom_y - fp.draw_h - 22.0)
+            });
+            (0.0, -22.0, drop_target.max(120.0), None)
+        }
         InsertPhase::Ejecting {
             kind: LaunchAnimKind::Cartridge,
             elapsed,
@@ -271,9 +431,10 @@ pub fn draw_carousel(
         } => {
             let p = (elapsed / total).clamp(0.0, 1.0);
             let k = ease_out_cubic(p);
-            let n_alpha = p;
-            let drop = (1.0 - k) * (m.height as f32 * 0.42);
-            (n_alpha, 0.0, drop, 1.0 - k)
+            let drop_target = focused_pose.map_or(g.height as f32 * 0.46, |fp| {
+                (g.console_slot_y as f32 + 6.0) - (fp.bottom_y - fp.draw_h)
+            });
+            (p, 0.0, (1.0 - k) * drop_target.max(120.0), None)
         }
         InsertPhase::Inserting {
             kind: LaunchAnimKind::Disc,
@@ -287,105 +448,140 @@ pub fn draw_carousel(
             kind: LaunchAnimKind::Disc,
             ..
         } => {
-            let pose = disc_pose.as_ref().expect("disc pose present");
-            (pose.neighbor_alpha, 0.0, 0.0, pose.bezel_progress)
+            let drop_dist = compute_focused_disc_drop_dist(&g, games, focused_idx, focused_pose);
+            let pose = compute_disc_anim_pose(insert_phase, drop_dist);
+            let n_alpha = pose.as_ref().map_or(1.0, |d| d.neighbor_alpha);
+            (n_alpha, 0.0, 0.0, pose)
         }
     };
 
-    for idx in indices {
-        let game = &games[idx];
-        let dist = idx as f32 - scroll_pos;
-        let abs_dist = dist.abs();
-        let focus_t = (1.0 - abs_dist).clamp(0.0, 1.0);
-        let is_focused = idx == focused_idx;
+    for pose in poses {
+        let game = &games[pose.idx];
+        let is_focused = pose.idx == focused_idx;
 
         if is_focused {
-            if let Some(pose) = &disc_pose {
-                let cx = center_x + dist * m.cart_spacing;
-                draw_focused_disc_case(renderer, text, cache, m, game, cx, focus_t, pose);
+            if let Some(dpose) = &disc_pose {
+                draw_focused_disc_case(renderer, text, cache, &g, game, &pose, dpose, theme);
                 continue;
             }
         }
 
         let alpha_f = if is_focused {
-            1.0
+            pose.alpha
         } else {
-            (1.0 - abs_dist * 0.24).clamp(0.25, 0.92) * neighbor_alpha
+            pose.alpha * neighbor_alpha
         };
         if alpha_f <= 0.02 {
             continue;
         }
 
-        let scale = 0.78 + 0.32 * focus_t;
-        let lift_y = -18.0 * focus_t + if is_focused { focus_lift_extra } else { 0.0 };
+        let lift_y = if is_focused { focus_lift_extra } else { 0.0 };
         let drop_y = if is_focused { focus_drop_y } else { 0.0 };
+        let dst_y = pose.bottom_y - pose.draw_h + lift_y + drop_y;
+        let dst_x = pose.cx - pose.draw_w * 0.5;
 
-        let style = MediaStyle::for_system(&game.system_tag, &game.title);
-        let draw_h = (m.cart_h as f32) * scale;
-        let draw_w = draw_h * style.aspect_ratio;
-        let cx = center_x + dist * m.cart_spacing;
-        let resting_bottom = m.shelf_y as f32 - 2.0;
-        let dst_y = resting_bottom - draw_h + lift_y + drop_y;
-        let dst_x = cx - draw_w * 0.5;
-
-        if drop_y <= 6.0 {
+        if drop_y <= 6.0 && pose.shadow_alpha > 0.01 && (theme.layout != LayoutMode::CardFan || is_focused) {
             draw_contact_shadow(
                 renderer,
-                cx as i32,
-                m.shelf_y - 1,
-                (draw_w * 0.84) as i32,
-                focus_t,
-                alpha_f,
+                pose.cx as i32,
+                pose.bottom_y as i32 + 1,
+                (pose.draw_w * 0.84) as i32,
+                pose.shadow_alpha,
             );
         }
 
-        let angle_deg = if is_focused && !insert_phase.is_busy() {
-            (scroll_vel * -0.55).clamp(-6.5, 6.5) as f64
-        } else {
-            (dist * 1.4).clamp(-4.0, 4.0) as f64
-        };
+        let slot_clip = is_focused && drop_y > 4.0;
+        if slot_clip {
+            renderer.set_clip_rect(Some(SdlRect {
+                x: 0,
+                y: 0,
+                w: g.width,
+                h: g.console_slot_y + 4,
+            }));
+        }
 
-        let priority = abs_dist < 1.5;
-        if let Some(tex) = cache.get_or_render(renderer, text, game, priority) {
-            let alpha_u8 = (alpha_f * 255.0).round() as u8;
-            tex.set_alpha(alpha_u8);
-            let tint = (195.0 + 60.0 * focus_t).round() as u8;
+        let priority = (pose.idx as f32 - scroll_pos).abs() < 1.5;
+        if let Some(tex) = cache.get_or_render(renderer, text, game, theme, pose.variant, priority)
+        {
+            tex.set_alpha((alpha_f * 255.0).round() as u8);
+            let tint = (pose.tint * 255.0).round().clamp(0.0, 255.0) as u8;
             tex.set_color_mod(tint, tint, tint);
             let dst = SdlFRect {
                 x: dst_x,
                 y: dst_y,
-                w: draw_w,
-                h: draw_h,
+                w: pose.draw_w,
+                h: pose.draw_h,
             };
             let center = SdlFPoint {
-                x: draw_w * 0.5,
-                y: draw_h * 0.5,
+                x: pose.draw_w * 0.5,
+                y: pose.draw_h * 0.5,
             };
-            renderer.copy_ex_f(tex, dst, angle_deg, Some(center));
+            renderer.copy_ex_f(tex, dst, pose.angle_deg as f64, Some(center));
         } else {
+            let style = MediaStyle::for_system(&game.system_tag, &game.title);
             renderer.fill_rect(
                 SdlRect {
                     x: dst_x as i32,
                     y: dst_y as i32,
-                    w: draw_w as i32,
-                    h: draw_h as i32,
+                    w: pose.draw_w as i32,
+                    h: pose.draw_h as i32,
                 },
                 style.shell_color.with_alpha((alpha_f * 160.0) as u8),
             );
         }
-    }
 
-    if bezel_progress > 0.01 {
-        let active_style = MediaStyle::for_system(
-            &games[focused_idx].system_tag,
-            &games[focused_idx].title,
-        );
-        if let Some(pose) = &disc_pose {
-            draw_disc_drive_bezel(renderer, m, &active_style, bezel_progress, pose.led_active);
-        } else {
-            draw_console_slot_bezel(renderer, m, &active_style, bezel_progress);
+        if slot_clip {
+            renderer.set_clip_rect(None);
         }
     }
+
+    if theme.layout == LayoutMode::SingleHero && games.len() > 1 && !insert_phase.is_busy() {
+        draw_single_hero_chevrons_sdl(renderer, &g, focused_idx, games.len(), theme);
+    }
+}
+
+fn draw_single_hero_chevrons_sdl(
+    renderer: &SdlRenderer,
+    g: &LayoutGeometry,
+    focused_idx: usize,
+    total: usize,
+    theme: &Theme,
+) {
+    let cy = (g.hero_resting_bottom - g.hero_h as f32 * 0.5).round() as i32;
+    let size = 9;
+    let left_a = if focused_idx > 0 { 96 } else { 32 };
+    let right_a = if focused_idx + 1 < total { 96 } else { 32 };
+    let left_col = theme.text_muted.with_alpha(left_a);
+    let right_col = theme.text_muted.with_alpha(right_a);
+
+    let lx = g.pad_x + 4;
+    renderer.draw_line(lx + size, cy - size, lx, cy, left_col);
+    renderer.draw_line(lx, cy, lx + size, cy + size, left_col);
+
+    let rx = g.width - g.pad_x - 4;
+    renderer.draw_line(rx - size, cy - size, rx, cy, right_col);
+    renderer.draw_line(rx, cy, rx - size, cy + size, right_col);
+}
+
+fn compute_focused_disc_drop_dist(
+    g: &LayoutGeometry,
+    games: &[GameEntry],
+    focused_idx: usize,
+    focused_pose: Option<CarouselCardPose>,
+) -> f32 {
+    let Some(game) = games.get(focused_idx) else {
+        return g.height as f32 * 0.5;
+    };
+    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let layout = disc_well_layout(&style);
+    let (dst_y, draw_h) = match focused_pose {
+        Some(fp) => (fp.bottom_y - fp.draw_h, fp.draw_h),
+        None => (g.hero_resting_bottom - g.hero_h as f32, g.hero_h as f32),
+    };
+    let disc_size = draw_h * layout.disc_size_norm * 1.08;
+    let base_disc_cy = dst_y - 18.0 + draw_h * layout.cy_norm - 10.0;
+    let target_disc_cy = g.console_slot_y as f32 + disc_size * 0.5 + 8.0;
+    (target_disc_cy - base_disc_cy).max(150.0)
 }
 
 struct DiscAnimPose {
@@ -397,8 +593,7 @@ struct DiscAnimPose {
     disc_lift_y: f32,
     disc_drop_y: f32,
     disc_rot_deg: f32,
-    bezel_progress: f32,
-    led_active: bool,
+    clip_to_slot: bool,
 }
 
 fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<DiscAnimPose> {
@@ -424,7 +619,6 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
             let open_k = ease_out_cubic((p / 0.34).clamp(0.0, 1.0));
             let case_lift_extra = -18.0 * open_k;
             let cover_angle_deg = 118.0 * open_k;
-            let bezel_progress = open_k;
 
             let case_alpha = if p < 0.34 {
                 1.0
@@ -468,8 +662,7 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                 disc_lift_y,
                 disc_drop_y,
                 disc_rot_deg,
-                bezel_progress,
-                led_active: p >= 0.54,
+                clip_to_slot: p >= 0.54,
             })
         }
         InsertPhase::Ejecting {
@@ -492,8 +685,7 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_lift_y: -10.0,
                     disc_drop_y: (1.0 - k) * drop_dist,
                     disc_rot_deg: 420.0 - 335.0 * k,
-                    bezel_progress: 1.0 - ease_in_cubic(p / 0.36),
-                    led_active: p < 0.30,
+                    clip_to_slot: true,
                 })
             } else if p < 0.58 {
                 let k = ease_out_cubic((p - 0.36) / 0.22);
@@ -506,8 +698,7 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_lift_y: -10.0 * (1.0 - k),
                     disc_drop_y: 0.0,
                     disc_rot_deg: 85.0 * (1.0 - k),
-                    bezel_progress: 0.0,
-                    led_active: false,
+                    clip_to_slot: false,
                 })
             } else if p < 0.90 {
                 let k = ease_out_cubic((p - 0.58) / 0.32);
@@ -520,8 +711,7 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_lift_y: 0.0,
                     disc_drop_y: 0.0,
                     disc_rot_deg: 0.0,
-                    bezel_progress: 0.0,
-                    led_active: false,
+                    clip_to_slot: false,
                 })
             } else {
                 let k = ease_out_cubic((p - 0.90) / 0.10);
@@ -534,8 +724,7 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_lift_y: 0.0,
                     disc_drop_y: 0.0,
                     disc_rot_deg: 0.0,
-                    bezel_progress: 0.0,
-                    led_active: false,
+                    clip_to_slot: false,
                 })
             }
         }
@@ -548,29 +737,25 @@ fn draw_focused_disc_case(
     renderer: &SdlRenderer,
     text: &mut TextEngine,
     cache: &mut ArtCache,
-    m: &UiMetrics,
+    g: &LayoutGeometry,
     game: &GameEntry,
-    cx: f32,
-    focus_t: f32,
+    card: &CarouselCardPose,
     pose: &DiscAnimPose,
+    theme: &Theme,
 ) {
     let style = MediaStyle::for_system(&game.system_tag, &game.title);
-    let scale = 0.78 + 0.32 * focus_t;
-    let draw_h = (m.cart_h as f32) * scale;
-    let draw_w = draw_h * style.aspect_ratio;
-    let resting_bottom = m.shelf_y as f32 - 2.0;
-    let lift_y = -18.0 * focus_t + pose.case_lift_extra;
-    let dst_y = resting_bottom - draw_h + lift_y;
-    let dst_x = cx - draw_w * 0.5;
+    let draw_h = card.draw_h;
+    let draw_w = card.draw_w;
+    let dst_y = card.bottom_y - draw_h + pose.case_lift_extra;
+    let dst_x = card.cx - draw_w * 0.5;
 
-    if pose.case_alpha > 0.12 {
+    if pose.case_alpha > 0.12 && card.shadow_alpha > 0.01 {
         draw_contact_shadow(
             renderer,
-            cx as i32,
-            m.shelf_y - 1,
+            card.cx as i32,
+            card.bottom_y as i32 + 1,
             (draw_w * 0.84) as i32,
-            focus_t,
-            pose.case_alpha,
+            pose.case_alpha * card.shadow_alpha,
         );
     }
 
@@ -580,7 +765,8 @@ fn draw_focused_disc_case(
     let disc_size = draw_h * layout.disc_size_norm * pose.disc_scale;
     let case_alpha_u8 = (pose.case_alpha * 255.0).round() as u8;
 
-    if let Some((tray_tex, disc_tex)) = cache.get_or_render_disc_assets(renderer, text, game) {
+    if let Some((tray_tex, disc_tex)) = cache.get_or_render_disc_assets(renderer, text, game, theme)
+    {
         if pose.case_alpha > 0.02 {
             tray_tex.set_alpha(case_alpha_u8);
             tray_tex.set_color_mod(255, 255, 255);
@@ -609,6 +795,15 @@ fn draw_focused_disc_case(
             );
         }
 
+        if pose.clip_to_slot {
+            renderer.set_clip_rect(Some(SdlRect {
+                x: 0,
+                y: 0,
+                w: g.width,
+                h: g.console_slot_y + 4,
+            }));
+        }
+
         draw_disc_sprite(
             renderer,
             disc_tex,
@@ -618,10 +813,16 @@ fn draw_focused_disc_case(
             pose.disc_rot_deg,
             pose.disc_scale > 1.01 && pose.disc_drop_y < 24.0,
         );
+
+        if pose.clip_to_slot {
+            renderer.set_clip_rect(None);
+        }
     }
 
     if pose.cover_angle_deg < 90.0 && pose.case_alpha > 0.02 {
-        if let Some(cover_tex) = cache.get_or_render(renderer, text, game, true) {
+        if let Some(cover_tex) =
+            cache.get_or_render(renderer, text, game, theme, card.variant, true)
+        {
             draw_swinging_front_cover(
                 renderer,
                 cover_tex,
@@ -647,13 +848,12 @@ fn draw_disc_sprite(
 ) {
     if draw_pop_shadow {
         let shadow_w = (size * 0.78).round() as i32;
-        let shadow_h = 10;
         renderer.fill_rect(
             SdlRect {
                 x: cx as i32 - shadow_w / 2,
                 y: (cy + size * 0.45) as i32,
                 w: shadow_w,
-                h: shadow_h,
+                h: 10,
             },
             Color::rgba(0, 0, 0, 56),
         );
@@ -794,225 +994,326 @@ fn draw_contact_shadow(
     cx: i32,
     y: i32,
     w: i32,
-    focus_t: f32,
-    alpha_f: f32,
+    shadow_alpha: f32,
 ) {
-    let base_alpha = (110.0 - 45.0 * focus_t) * alpha_f;
-    let sw = (w as f32 * (1.0 - 0.14 * focus_t)) as i32;
+    let base_alpha = (shadow_alpha * 64.0).clamp(0.0, 160.0);
+    if base_alpha < 1.0 {
+        return;
+    }
     renderer.fill_rect(
         SdlRect {
-            x: cx - sw / 2,
-            y: y - 3,
-            w: sw,
+            x: cx - w / 2,
+            y: y - 2,
+            w,
             h: 6,
         },
-        Color::rgba(0, 0, 0, (base_alpha * 0.55) as u8),
+        Color::rgba(0, 0, 0, (base_alpha * 0.45) as u8),
     );
     renderer.fill_rect(
         SdlRect {
-            x: cx - (sw * 3) / 8,
-            y: y - 2,
-            w: (sw * 3) / 4,
+            x: cx - (w * 3) / 8,
+            y: y - 1,
+            w: (w * 3) / 4,
             h: 4,
         },
         Color::rgba(0, 0, 0, base_alpha as u8),
     );
 }
 
-fn draw_console_slot_bezel(
-    renderer: &SdlRenderer,
-    m: &UiMetrics,
-    style: &MediaStyle,
-    progress: f32,
-) {
-    let bezel_h = (m.height as f32 * 0.34).round() as i32;
-    let bezel_y = m.height - (bezel_h as f32 * progress).round() as i32;
-    let bezel_w = (m.width as f32 * 0.72).round() as i32;
-    let bezel_x = (m.width - bezel_w) / 2;
-
-    renderer.fill_rect(
-        SdlRect {
-            x: bezel_x,
-            y: bezel_y,
-            w: bezel_w,
-            h: bezel_h + 10,
-        },
-        style.slot_bezel_color,
-    );
-    renderer.draw_rect(
-        SdlRect {
-            x: bezel_x,
-            y: bezel_y,
-            w: bezel_w,
-            h: bezel_h + 10,
-        },
-        Color::rgba(255, 255, 255, 38),
-    );
-
-    let mouth_w = (bezel_w as f32 * 0.68).round() as i32;
-    let mouth_x = (m.width - mouth_w) / 2;
-    renderer.fill_rect(
-        SdlRect {
-            x: mouth_x,
-            y: bezel_y + 10,
-            w: mouth_w,
-            h: 18,
-        },
-        Color::rgb(10, 11, 14),
-    );
-    renderer.fill_rect(
-        SdlRect {
-            x: bezel_x + 20,
-            y: bezel_y + 15,
-            w: 8,
-            h: 8,
-        },
-        style.accent_color,
-    );
-}
-
-fn draw_disc_drive_bezel(
-    renderer: &SdlRenderer,
-    m: &UiMetrics,
-    style: &MediaStyle,
-    progress: f32,
-    led_active: bool,
-) {
-    let bezel_h = (m.height as f32 * 0.34).round() as i32;
-    let bezel_y = m.height - (bezel_h as f32 * progress).round() as i32;
-    let bezel_w = (m.width as f32 * 0.76).round() as i32;
-    let bezel_x = (m.width - bezel_w) / 2;
-
-    renderer.fill_rect(
-        SdlRect {
-            x: bezel_x,
-            y: bezel_y,
-            w: bezel_w,
-            h: bezel_h + 10,
-        },
-        style.slot_bezel_color,
-    );
-    renderer.fill_rect(
-        SdlRect {
-            x: bezel_x,
-            y: bezel_y,
-            w: bezel_w,
-            h: 3,
-        },
-        Color::rgba(255, 255, 255, 42),
-    );
-    renderer.draw_rect(
-        SdlRect {
-            x: bezel_x,
-            y: bezel_y,
-            w: bezel_w,
-            h: bezel_h + 10,
-        },
-        Color::rgba(255, 255, 255, 32),
-    );
-
-    let mouth_w = (bezel_w as f32 * 0.74).round() as i32;
-    let mouth_x = (m.width - mouth_w) / 2;
-    let mouth_y = bezel_y + 14;
-    renderer.fill_rect(
-        SdlRect {
-            x: mouth_x - 3,
-            y: mouth_y - 2,
-            w: mouth_w + 6,
-            h: 13,
-        },
-        Color::rgba(200, 210, 224, 34),
-    );
-    renderer.fill_rect(
-        SdlRect {
-            x: mouth_x,
-            y: mouth_y,
-            w: mouth_w,
-            h: 9,
-        },
-        Color::rgb(7, 8, 11),
-    );
-    renderer.draw_line(
-        mouth_x,
-        mouth_y + 9,
-        mouth_x + mouth_w,
-        mouth_y + 9,
-        Color::rgba(255, 255, 255, 48),
-    );
-
-    let led_x = bezel_x + 20;
-    let led_y = bezel_y + 15;
-    if led_active {
-        renderer.fill_rect(
-            SdlRect {
-                x: led_x - 3,
-                y: led_y - 3,
-                w: 14,
-                h: 14,
-            },
-            style.accent_color.with_alpha(90),
-        );
-        renderer.fill_rect(
-            SdlRect {
-                x: led_x,
-                y: led_y,
-                w: 8,
-                h: 8,
-            },
-            style.accent_color,
-        );
-    } else {
-        renderer.fill_rect(
-            SdlRect {
-                x: led_x,
-                y: led_y,
-                w: 8,
-                h: 8,
-            },
-            style.accent_color.with_alpha(70),
-        );
-    }
-}
-
+#[allow(clippy::too_many_arguments)]
 pub fn draw_focus_caption(
     renderer: &SdlRenderer,
     text: &mut TextEngine,
     m: &UiMetrics,
     game: &GameEntry,
+    focused_idx: usize,
+    total_games: usize,
     insert_phase: InsertPhase,
+    theme: &Theme,
 ) {
     if insert_phase.is_busy() {
         return;
     }
-    let max_title_w = m.width - m.pad_x * 2;
-    let title = text.truncate_to_width(&game.title, m.title_size, max_title_w);
-    let title_y = m.shelf_y + 30;
-    text.draw_ui_centered(renderer, &title, m.width / 2, title_y, m.title_size, UI_TEXT_PRIMARY);
 
-    let sub = format!("{}  |  {}", game.system_tag, game.system_name);
-    text.draw_ui_centered(
-        renderer,
-        &sub,
-        m.width / 2,
-        title_y + text.line_height(m.title_size) + 4,
-        m.sub_size,
-        UI_TEXT_MUTED,
-    );
+    let g = m.layout(theme);
+    let tag_size = (g.sub_size * 0.78).clamp(11.0, 14.0);
+    let tag_text = game.system_tag.as_str();
+    let tag_tw = text.measure_width(tag_text, tag_size);
+    let pill_w = tag_tw + 16;
+    let pill_h = (text.line_height(tag_size) + 6).max(20);
+    let pill_y = g.caption_y + (text.line_height(g.title_size) - pill_h) / 2;
+
+    match theme.layout {
+        LayoutMode::SingleHero | LayoutMode::CardFan => {
+            let max_title_w = g.width - g.pad_x * 2 - pill_w - 14;
+            let title = text.truncate_to_width(&game.title, g.title_size, max_title_w);
+            let title_w = text.measure_width(&title, g.title_size);
+            let total_w = title_w + 12 + pill_w;
+            let start_x = (g.width - total_w) / 2;
+
+            text.draw_ui(
+                renderer,
+                &title,
+                start_x,
+                g.caption_y,
+                g.title_size,
+                theme.text_primary,
+            );
+
+            let pill_x = start_x + title_w + 12;
+            fill_rounded_pill_sdl(renderer, pill_x, pill_y, pill_w, pill_h, 6, theme.pill_bg);
+            text.draw_ui_centered(
+                renderer,
+                tag_text,
+                pill_x + pill_w / 2,
+                pill_y + (pill_h - text.line_height(tag_size)) / 2,
+                tag_size,
+                theme.pill_text,
+            );
+
+            if total_games > 1 {
+                if theme.layout == LayoutMode::CardFan {
+                    draw_pill_pagination_sdl(renderer, &g, focused_idx, total_games, theme);
+                } else {
+                    draw_dot_pagination_sdl(renderer, &g, focused_idx, total_games, theme);
+                }
+            }
+        }
+        LayoutMode::EditorialInk => {
+            let counter = format!("{:02}/{:02}", focused_idx + 1, total_games.max(1));
+            let cw = text.measure_width(&counter, g.sub_size);
+            let max_title_w = g.width - g.pad_x * 2 - cw - pill_w - 28;
+            let upper_title = game.title.to_ascii_uppercase();
+            let title = text.truncate_to_width(&upper_title, g.title_size, max_title_w);
+            let title_w = text.measure_width(&title, g.title_size);
+
+            text.draw_ui(
+                renderer,
+                &title,
+                g.pad_x,
+                g.caption_y,
+                g.title_size,
+                theme.text_primary,
+            );
+
+            let pill_x = g.pad_x + title_w + 12;
+            renderer.fill_rect(
+                SdlRect {
+                    x: pill_x,
+                    y: pill_y,
+                    w: pill_w,
+                    h: pill_h,
+                },
+                theme.pill_bg,
+            );
+            renderer.draw_rect(
+                SdlRect {
+                    x: pill_x,
+                    y: pill_y,
+                    w: pill_w,
+                    h: pill_h,
+                },
+                theme.rule_color,
+            );
+            text.draw_ui_centered(
+                renderer,
+                tag_text,
+                pill_x + pill_w / 2,
+                pill_y + (pill_h - text.line_height(tag_size)) / 2,
+                tag_size,
+                theme.pill_text,
+            );
+
+            let counter_y = g.caption_y + (text.line_height(g.title_size) - text.line_height(g.sub_size)) / 2;
+            text.draw_ui(
+                renderer,
+                &counter,
+                g.width - g.pad_x - cw,
+                counter_y,
+                g.sub_size,
+                theme.text_primary,
+            );
+        }
+        LayoutMode::HifiGeometric => {
+            let counter = format!("{:02} / {:02}", focused_idx + 1, total_games.max(1));
+            let cw = text.measure_width(&counter, g.sub_size);
+            let max_title_w = g.width - g.pad_x * 2 - cw - pill_w - 28;
+            let title = text.truncate_to_width(&game.title, g.title_size, max_title_w);
+            let title_w = text.measure_width(&title, g.title_size);
+
+            text.draw_ui(
+                renderer,
+                &title,
+                g.pad_x,
+                g.caption_y,
+                g.title_size,
+                theme.text_primary,
+            );
+
+            let pill_x = g.pad_x + title_w + 12;
+            fill_rounded_pill_sdl(renderer, pill_x, pill_y, pill_w, pill_h, 6, theme.pill_bg);
+            text.draw_ui_centered(
+                renderer,
+                tag_text,
+                pill_x + pill_w / 2,
+                pill_y + (pill_h - text.line_height(tag_size)) / 2,
+                tag_size,
+                theme.pill_text,
+            );
+
+            let counter_y = g.caption_y + (text.line_height(g.title_size) - text.line_height(g.sub_size)) / 2;
+            text.draw_ui(
+                renderer,
+                &counter,
+                g.width - g.pad_x - cw,
+                counter_y,
+                g.sub_size,
+                theme.text_muted,
+            );
+        }
+    }
 }
 
-pub fn draw_footer_hints(renderer: &SdlRenderer, text: &mut TextEngine, m: &UiMetrics, hints: &str) {
-    let y = m.height - text.line_height(m.hint_size) - 12;
+fn draw_dot_pagination_sdl(
+    renderer: &SdlRenderer,
+    g: &LayoutGeometry,
+    focused_idx: usize,
+    total: usize,
+    theme: &Theme,
+) {
+    let spacing = 16;
+    let total_w = (total as i32 - 1) * spacing;
+    let start_x = g.width / 2 - total_w / 2;
+    for i in 0..total {
+        let cx = start_x + i as i32 * spacing;
+        if i == focused_idx {
+            fill_circle_sdl(renderer, cx, g.dots_y, 4, theme.text_primary);
+        } else {
+            fill_circle_sdl(renderer, cx, g.dots_y, 3, theme.text_muted.with_alpha(110));
+        }
+    }
+}
+
+fn draw_pill_pagination_sdl(
+    renderer: &SdlRenderer,
+    g: &LayoutGeometry,
+    focused_idx: usize,
+    total: usize,
+    theme: &Theme,
+) {
+    let active_w = 22;
+    let dot_d = 6;
+    let gap = 10;
+    let total_w = active_w + (total as i32 - 1) * dot_d + (total as i32 - 1) * gap;
+    let mut x = g.width / 2 - total_w / 2;
+    let active_col = theme.accent_override.unwrap_or(theme.text_primary);
+
+    for i in 0..total {
+        if i == focused_idx {
+            fill_rounded_pill_sdl(renderer, x, g.dots_y - 3, active_w, 6, 3, active_col);
+            x += active_w + gap;
+        } else {
+            fill_circle_sdl(
+                renderer,
+                x + dot_d / 2,
+                g.dots_y,
+                dot_d / 2,
+                theme.text_muted.with_alpha(115),
+            );
+            x += dot_d + gap;
+        }
+    }
+}
+
+fn fill_rounded_pill_sdl(
+    renderer: &SdlRenderer,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    radius: i32,
+    col: Color,
+) {
+    if w <= 0 || h <= 0 || col.a == 0 {
+        return;
+    }
+    let r = radius.min(w / 2).min(h / 2).max(0);
+    if r == 0 {
+        renderer.fill_rect(SdlRect { x, y, w, h }, col);
+        return;
+    }
     renderer.fill_rect(
         SdlRect {
-            x: 0,
-            y: y - 8,
-            w: m.width,
-            h: m.height - (y - 8),
+            x,
+            y: y + r,
+            w,
+            h: (h - r * 2).max(0),
         },
-        Color::rgba(10, 11, 14, 150),
+        col,
     );
+    for dy in 0..r {
+        let off = r - (((r * r - (r - dy) * (r - dy)) as f32).sqrt().round() as i32);
+        let span_w = (w - off * 2).max(0);
+        renderer.fill_rect(
+            SdlRect {
+                x: x + off,
+                y: y + dy,
+                w: span_w,
+                h: 1,
+            },
+            col,
+        );
+        renderer.fill_rect(
+            SdlRect {
+                x: x + off,
+                y: y + h - 1 - dy,
+                w: span_w,
+                h: 1,
+            },
+            col,
+        );
+    }
+}
+
+fn fill_circle_sdl(renderer: &SdlRenderer, cx: i32, cy: i32, r: i32, col: Color) {
+    if r <= 0 || col.a == 0 {
+        return;
+    }
+    for dy in -r..=r {
+        let dx = ((r * r - dy * dy) as f32).sqrt().round() as i32;
+        if dx > 0 {
+            renderer.fill_rect(
+                SdlRect {
+                    x: cx - dx,
+                    y: cy + dy,
+                    w: dx * 2,
+                    h: 1,
+                },
+                col,
+            );
+        }
+    }
+}
+
+fn contrast_text_for(fill: Color) -> Color {
+    if fill.luminance() > 0.56 {
+        Color::rgb(22, 24, 28)
+    } else {
+        Color::rgb(255, 255, 255)
+    }
+}
+
+pub fn draw_overlay_footer_hints(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    m: &UiMetrics,
+    hints: &str,
+    theme: &Theme,
+) {
+    let y = m.height - text.line_height(m.hint_size) - 12;
     let clipped = text.truncate_to_width(hints, m.hint_size, m.width - m.pad_x * 2);
-    text.draw_ui_centered(renderer, &clipped, m.width / 2, y, m.hint_size, UI_TEXT_MUTED);
+    let hint_col = contrast_text_for(theme.overlay_scrim).with_alpha(205);
+    text.draw_ui_centered(renderer, &clipped, m.width / 2, y, m.hint_size, hint_col);
 }
 
 pub fn draw_toast(
@@ -1021,6 +1322,7 @@ pub fn draw_toast(
     m: &UiMetrics,
     msg: &str,
     alpha: u8,
+    theme: &Theme,
 ) {
     if alpha == 0 || msg.is_empty() {
         return;
@@ -1028,14 +1330,13 @@ pub fn draw_toast(
     let tw = text.measure_width(msg, m.hint_size) + 28;
     let th = text.line_height(m.hint_size) + 12;
     let x = (m.width - tw) / 2;
-    let y = m.height - th - 46;
-    renderer.fill_rect(
-        SdlRect { x, y, w: tw, h: th },
-        Color::rgba(18, 20, 26, ((alpha as u32 * 225) / 255) as u8),
-    );
+    let y = 16;
+    let bg_a = ((alpha as u32 * 238) / 255) as u8;
+    let border_a = ((alpha as u32 * theme.overlay_border.a as u32) / 255) as u8;
+    renderer.fill_rect(SdlRect { x, y, w: tw, h: th }, theme.overlay_bg.with_alpha(bg_a));
     renderer.draw_rect(
         SdlRect { x, y, w: tw, h: th },
-        Color::rgba(255, 255, 255, ((alpha as u32 * 80) / 255) as u8),
+        theme.overlay_border.with_alpha(border_a),
     );
     text.draw_ui_centered(
         renderer,
@@ -1043,10 +1344,11 @@ pub fn draw_toast(
         m.width / 2,
         y + 6,
         m.hint_size,
-        UI_TEXT_PRIMARY.with_alpha(alpha),
+        theme.text_primary.with_alpha(alpha),
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn draw_menu_overlay(
     renderer: &SdlRenderer,
     text: &mut TextEngine,
@@ -1054,7 +1356,8 @@ pub fn draw_menu_overlay(
     title: &str,
     items: &[String],
     selected: usize,
-    accent: Color,
+    theme: &Theme,
+    system_accent: Color,
 ) {
     renderer.fill_rect(
         SdlRect {
@@ -1063,11 +1366,11 @@ pub fn draw_menu_overlay(
             w: m.width,
             h: m.height,
         },
-        Color::rgba(8, 10, 14, 182),
+        theme.overlay_scrim,
     );
 
     let row_h = (text.line_height(m.sub_size) + 14).max(32);
-    let card_w = (m.width as f32 * 0.66).clamp(320.0, 480.0) as i32;
+    let card_w = (m.width as f32 * 0.68).clamp(330.0, 500.0) as i32;
     let card_h = 62 + (items.len() as i32) * row_h + 24;
     let card_x = (m.width - card_w) / 2;
     let card_y = (m.height - card_h) / 2;
@@ -1079,7 +1382,7 @@ pub fn draw_menu_overlay(
             w: card_w,
             h: card_h,
         },
-        Color::rgb(24, 27, 34),
+        theme.overlay_bg,
     );
     renderer.draw_rect(
         SdlRect {
@@ -1088,7 +1391,7 @@ pub fn draw_menu_overlay(
             w: card_w,
             h: card_h,
         },
-        Color::rgba(255, 255, 255, 65),
+        theme.overlay_border,
     );
 
     text.draw_ui_centered(
@@ -1097,10 +1400,13 @@ pub fn draw_menu_overlay(
         m.width / 2,
         card_y + 16,
         m.title_size,
-        UI_TEXT_PRIMARY,
+        theme.text_primary,
     );
 
+    let sel_fill = theme.resolved_accent(system_accent).with_alpha(225);
+    let sel_text = contrast_text_for(sel_fill);
     let list_y = card_y + 56;
+
     for (idx, item) in items.iter().enumerate() {
         let ry = list_y + (idx as i32) * row_h;
         let is_sel = idx == selected;
@@ -1112,17 +1418,14 @@ pub fn draw_menu_overlay(
                     w: card_w - 28,
                     h: row_h - 4,
                 },
-                accent.with_alpha(210),
+                sel_fill,
             );
         }
-        let col = if is_sel {
-            Color::rgb(255, 255, 255)
-        } else {
-            UI_TEXT_PRIMARY
-        };
+        let col = if is_sel { sel_text } else { theme.text_primary };
+        let clipped = text.truncate_to_width(item, m.sub_size, card_w - 52);
         text.draw_ui(
             renderer,
-            item,
+            &clipped,
             card_x + 26,
             ry + (row_h - 4 - text.line_height(m.sub_size)) / 2,
             m.sub_size,
@@ -1140,7 +1443,8 @@ pub fn draw_picker_overlay(
     items: &[String],
     selected: usize,
     empty_msg: &str,
-    accent: Color,
+    theme: &Theme,
+    system_accent: Color,
 ) {
     const VISIBLE_ROWS: usize = 9;
 
@@ -1151,7 +1455,7 @@ pub fn draw_picker_overlay(
             w: m.width,
             h: m.height,
         },
-        Color::rgba(8, 10, 14, 188),
+        theme.overlay_scrim,
     );
 
     let row_h = (text.line_height(m.sub_size) + 12).max(28);
@@ -1168,7 +1472,7 @@ pub fn draw_picker_overlay(
             w: card_w,
             h: card_h,
         },
-        Color::rgb(24, 27, 34),
+        theme.overlay_bg,
     );
     renderer.draw_rect(
         SdlRect {
@@ -1177,7 +1481,7 @@ pub fn draw_picker_overlay(
             w: card_w,
             h: card_h,
         },
-        Color::rgba(255, 255, 255, 65),
+        theme.overlay_border,
     );
 
     let header_title = text.truncate_to_width(title, m.title_size, card_w - 110);
@@ -1187,7 +1491,7 @@ pub fn draw_picker_overlay(
         card_x + 20,
         card_y + 14,
         m.title_size,
-        UI_TEXT_PRIMARY,
+        theme.text_primary,
     );
 
     if !items.is_empty() {
@@ -1199,7 +1503,7 @@ pub fn draw_picker_overlay(
             card_x + card_w - pw - 20,
             card_y + 20,
             m.hint_size,
-            UI_TEXT_MUTED,
+            theme.text_muted,
         );
     }
 
@@ -1215,7 +1519,7 @@ pub fn draw_picker_overlay(
             m.width / 2,
             list_y + list_h / 2 - text.line_height(m.sub_size) / 2,
             m.sub_size,
-            UI_TEXT_MUTED,
+            theme.text_muted,
         );
         return;
     }
@@ -1225,6 +1529,9 @@ pub fn draw_picker_overlay(
     let end = (scroll_top + visible).min(items.len());
     let has_scrollbar = items.len() > visible;
     let row_w = card_w - if has_scrollbar { 36 } else { 28 };
+
+    let sel_fill = theme.resolved_accent(system_accent).with_alpha(225);
+    let sel_text = contrast_text_for(sel_fill);
 
     for (vis_i, idx) in (scroll_top..end).enumerate() {
         let ry = list_y + (vis_i as i32) * row_h;
@@ -1237,14 +1544,10 @@ pub fn draw_picker_overlay(
                     w: row_w,
                     h: row_h - 4,
                 },
-                accent.with_alpha(210),
+                sel_fill,
             );
         }
-        let col = if is_sel {
-            Color::rgb(255, 255, 255)
-        } else {
-            UI_TEXT_PRIMARY
-        };
+        let col = if is_sel { sel_text } else { theme.text_primary };
         let clipped = text.truncate_to_width(&items[idx], m.sub_size, row_w - 20);
         text.draw_ui(
             renderer,
@@ -1266,15 +1569,16 @@ pub fn draw_picker_overlay(
                 w: 4,
                 h: track_h,
             },
-            Color::rgba(255, 255, 255, 28),
+            theme.overlay_border.with_alpha(55),
         );
         let thumb_h = ((track_h * visible as i32) / items.len() as i32).max(16);
         let travel = (track_h - thumb_h).max(0);
-        let thumb_y = list_y + if max_top > 0 {
-            (travel * scroll_top as i32) / max_top as i32
-        } else {
-            0
-        };
+        let thumb_y = list_y
+            + if max_top > 0 {
+                (travel * scroll_top as i32) / max_top as i32
+            } else {
+                0
+            };
         renderer.fill_rect(
             SdlRect {
                 x: track_x,
@@ -1282,7 +1586,7 @@ pub fn draw_picker_overlay(
                 w: 4,
                 h: thumb_h,
             },
-            accent.with_alpha(220),
+            sel_fill,
         );
     }
 }
@@ -1292,6 +1596,7 @@ pub fn draw_empty_state(
     text: &mut TextEngine,
     m: &UiMetrics,
     collection_name: &str,
+    theme: &Theme,
 ) {
     let col_file = if collection_name.trim().is_empty() {
         "Slotlike"
@@ -1302,16 +1607,23 @@ pub fn draw_empty_state(
         renderer,
         "Your shelf is empty",
         m.width / 2,
-        m.height / 2 - 36,
+        m.height / 2 - 48,
         m.title_size,
-        UI_TEXT_PRIMARY,
+        theme.text_primary,
     );
     let hint = text.truncate_to_width(
         &format!("Press Menu -> Shelf Management -> Add Game (or edit Collections/{col_file}.txt)"),
         m.sub_size,
         m.width - m.pad_x * 2,
     );
-    text.draw_ui_centered(renderer, &hint, m.width / 2, m.height / 2 + 8, m.sub_size, UI_TEXT_MUTED);
+    text.draw_ui_centered(
+        renderer,
+        &hint,
+        m.width / 2,
+        m.height / 2 - 4,
+        m.sub_size,
+        theme.text_muted,
+    );
 }
 
 fn current_local_hhmm() -> String {

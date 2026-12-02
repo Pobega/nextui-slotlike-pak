@@ -4,6 +4,7 @@ use std::process::ExitCode;
 use nextui_slotlike::cart_renderer;
 use nextui_slotlike::config::{CliOptions, NextUiPaths};
 use nextui_slotlike::input;
+use nextui_slotlike::theme_preview;
 use nextui_slotlike::ui;
 
 fn main() -> ExitCode {
@@ -24,6 +25,14 @@ fn main() -> ExitCode {
 
     if let Some(dir) = &opts.render_samples {
         if let Err(err) = cart_renderer::render_sample_pack(dir) {
+            eprintln!("slotlike: {err}");
+            return ExitCode::from(1);
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    if let Some(dir) = &opts.render_themes {
+        if let Err(err) = theme_preview::render_all_theme_screenshots(dir) {
             eprintln!("slotlike: {err}");
             return ExitCode::from(1);
         }

@@ -9,4 +9,6 @@ pub mod media_style;
 pub mod preview;
 pub mod sdl;
 pub mod text;
+pub mod theme;
+pub mod theme_preview;
 pub mod ui;
