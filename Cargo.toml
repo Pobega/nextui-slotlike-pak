@@ -1,0 +1,21 @@
+[package]
+name = "nextui-slotlike"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Tactile physical-media shelf launcher UI for NextUI on h700 handhelds"
+
+[[bin]]
+name = "slotlike"
+path = "src/main.rs"
+
+[dependencies]
+fontdue = "0.9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
