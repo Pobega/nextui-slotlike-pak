@@ -78,6 +78,10 @@ impl NextUiPaths {
         self.sdcard.join(".system").join("res").join("font1.ttf")
     }
 
+    pub fn user_themes_dir(&self) -> PathBuf {
+        self.userdata.join("slotlike-themes")
+    }
+
     pub fn boot_hook_path(&self) -> PathBuf {
         self.userdata
             .join(".hooks")
@@ -89,6 +93,7 @@ impl NextUiPaths {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserConfig {
     pub collection: String,
+    pub theme: String,
     pub last_game: String,
     pub sfx_enabled: bool,
 }
@@ -97,6 +102,7 @@ impl Default for UserConfig {
     fn default() -> Self {
         Self {
             collection: "Slotlike".to_string(),
+            theme: "single-zen".to_string(),
             last_game: String::new(),
             sfx_enabled: true,
         }
@@ -119,6 +125,7 @@ impl UserConfig {
                 let v = val.trim();
                 match k {
                     "collection" if !v.is_empty() => cfg.collection = v.to_string(),
+                    "theme" if !v.is_empty() => cfg.theme = v.to_string(),
                     "last_game" => cfg.last_game = v.to_string(),
                     "sfx_enabled" => cfg.sfx_enabled = parse_bool(v, true),
                     _ => {}
@@ -133,8 +140,9 @@ impl UserConfig {
             fs::create_dir_all(parent)?;
         }
         let body = format!(
-            "collection={}\nlast_game={}\nsfx_enabled={}\n",
+            "collection={}\ntheme={}\nlast_game={}\nsfx_enabled={}\n",
             sanitize_cfg_value(&self.collection),
+            sanitize_cfg_value(&self.theme),
             sanitize_cfg_value(&self.last_game),
             if self.sfx_enabled { "1" } else { "0" }
         );
@@ -152,6 +160,7 @@ pub struct CliOptions {
     pub mock_emus: bool,
     pub preview: bool,
     pub render_samples: Option<PathBuf>,
+    pub render_themes: Option<PathBuf>,
 }
 
 impl CliOptions {
@@ -168,6 +177,7 @@ impl CliOptions {
             mock_emus: false,
             preview: false,
             render_samples: None,
+            render_themes: None,
         };
         let mut iter = args.into_iter().skip(1);
         while let Some(arg) = iter.next() {
@@ -191,6 +201,10 @@ impl CliOptions {
                 "--render-samples" => {
                     let val = iter.next().ok_or("--render-samples requires a directory")?;
                     opts.render_samples = Some(PathBuf::from(val));
+                }
+                "--render-themes" => {
+                    let val = iter.next().ok_or("--render-themes requires a directory")?;
+                    opts.render_themes = Some(PathBuf::from(val));
                 }
                 other => return Err(format!("unknown argument: {other}")),
             }

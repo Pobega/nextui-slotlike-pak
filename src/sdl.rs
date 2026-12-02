@@ -251,6 +251,7 @@ extern "C" {
         x2: c_int,
         y2: c_int,
     ) -> c_int;
+    fn SDL_RenderSetClipRect(renderer: *mut SdlRendererPtr, rect: *const SdlRect) -> c_int;
     fn SDL_RenderCopy(
         renderer: *mut SdlRendererPtr,
         texture: *mut SdlTexturePtr,
@@ -308,7 +309,7 @@ extern "C" {
     fn SDL_CloseAudioDevice(dev: SdlAudioDeviceId);
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Color {
     pub r: u8,
     pub g: u8,
@@ -342,6 +343,10 @@ impl Color {
 
     pub fn with_alpha(self, a: u8) -> Self {
         Self { a, ..self }
+    }
+
+    pub fn luminance(self) -> f32 {
+        (0.299 * self.r as f32 + 0.587 * self.g as f32 + 0.114 * self.b as f32) / 255.0
     }
 }
 
@@ -491,6 +496,13 @@ impl SdlRenderer {
         self.set_draw_color(c);
         unsafe {
             SDL_RenderDrawLine(self.ptr, x1, y1, x2, y2);
+        }
+    }
+
+    pub fn set_clip_rect(&self, rect: Option<SdlRect>) {
+        let ptr = rect.as_ref().map_or(ptr::null(), |r| r as *const SdlRect);
+        unsafe {
+            SDL_RenderSetClipRect(self.ptr, ptr);
         }
     }
 

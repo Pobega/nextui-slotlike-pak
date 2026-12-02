@@ -29,8 +29,16 @@ pub struct TextEngine {
 
 impl TextEngine {
     pub fn load(system_font_path: Option<&Path>) -> Result<Self, String> {
-        let bytes = system_font_path
+        Self::load_with_fallback(system_font_path, None)
+    }
+
+    pub fn load_with_fallback(
+        primary_font_path: Option<&Path>,
+        fallback_font_path: Option<&Path>,
+    ) -> Result<Self, String> {
+        let bytes = primary_font_path
             .and_then(|p| fs::read(p).ok())
+            .or_else(|| fallback_font_path.and_then(|p| fs::read(p).ok()))
             .unwrap_or_else(|| EMBEDDED_FONT.to_vec());
         let font = Font::from_bytes(bytes, FontSettings::default())
             .map_err(|e| format!("failed to parse font: {e}"))?;
@@ -39,6 +47,21 @@ impl TextEngine {
             cache: HashMap::new(),
             use_counter: 0,
         })
+    }
+
+    pub fn reload_font(
+        &mut self,
+        primary_font_path: Option<&Path>,
+        fallback_font_path: Option<&Path>,
+    ) {
+        let bytes = primary_font_path
+            .and_then(|p| fs::read(p).ok())
+            .or_else(|| fallback_font_path.and_then(|p| fs::read(p).ok()))
+            .unwrap_or_else(|| EMBEDDED_FONT.to_vec());
+        if let Ok(font) = Font::from_bytes(bytes, FontSettings::default()) {
+            self.font = font;
+            self.cache.clear();
+        }
     }
 
     pub fn measure_width(&self, text: &str, size_px: f32) -> i32 {
@@ -256,6 +279,40 @@ impl TextEngine {
             pen_x += metrics.advance_width;
             prev = Some(ch);
         }
+    }
+
+    pub fn draw_on_canvas(
+        &self,
+        canvas: &mut crate::cart_renderer::PixelCanvas,
+        text: &str,
+        x: i32,
+        y: i32,
+        size_px: f32,
+        color: Color,
+    ) {
+        self.draw_into_rgba(
+            &mut canvas.data,
+            canvas.width,
+            canvas.height,
+            text,
+            x,
+            y,
+            size_px,
+            color,
+        );
+    }
+
+    pub fn draw_on_canvas_centered(
+        &self,
+        canvas: &mut crate::cart_renderer::PixelCanvas,
+        text: &str,
+        center_x: i32,
+        y: i32,
+        size_px: f32,
+        color: Color,
+    ) {
+        let w = self.measure_width(text, size_px);
+        self.draw_on_canvas(canvas, text, center_x - w / 2, y, size_px, color);
     }
 
     fn rasterize_to_texture(

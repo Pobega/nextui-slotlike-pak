@@ -7,11 +7,21 @@ use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
 use crate::sdl::Color;
 use crate::text::TextEngine;
+use crate::theme::{LayoutMode, Theme};
 
 const BASE_CART_HEIGHT: i32 = 220;
 const LABEL_PAPER_COLOR: Color = Color::rgb(242, 237, 224);
 const LABEL_INK_COLOR: Color = Color::rgb(28, 30, 34);
 const LABEL_MUTED_INK: Color = Color::rgb(96, 98, 104);
+const EDITORIAL_PAPER: Color = Color::rgb(244, 241, 234);
+const EDITORIAL_INK: Color = Color::rgb(23, 23, 23);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MediaRenderVariant {
+    Standard,
+    InkColor,
+    InkMono,
+}
 
 pub struct RenderedCart {
     pub width: i32,
@@ -281,6 +291,200 @@ impl PixelCanvas {
             }
         }
     }
+
+    pub fn fill_rect_blend(&mut self, x: i32, y: i32, w: i32, h: i32, col: Color) {
+        if col.a == 0 || w <= 0 || h <= 0 {
+            return;
+        }
+        let x0 = x.max(0);
+        let y0 = y.max(0);
+        let x1 = (x + w).min(self.width);
+        let y1 = (y + h).min(self.height);
+        for py in y0..y1 {
+            for px in x0..x1 {
+                self.blend_px(px, py, col);
+            }
+        }
+    }
+
+    pub fn fill_circle(&mut self, cx: f32, cy: f32, radius: f32, c: Color) {
+        if c.a == 0 || radius <= 0.0 {
+            return;
+        }
+        let x0 = ((cx - radius - 1.0).floor() as i32).max(0);
+        let y0 = ((cy - radius - 1.0).floor() as i32).max(0);
+        let x1 = ((cx + radius + 1.0).ceil() as i32).min(self.width);
+        let y1 = ((cy + radius + 1.0).ceil() as i32).min(self.height);
+        for py in y0..y1 {
+            for px in x0..x1 {
+                let dx = px as f32 + 0.5 - cx;
+                let dy = py as f32 + 0.5 - cy;
+                let dist = (dx * dx + dy * dy).sqrt();
+                let cov = circle_coverage(dist, radius);
+                if cov > 0.0 {
+                    let a = ((c.a as f32) * cov).round() as u8;
+                    self.blend_px(px, py, c.with_alpha(a));
+                }
+            }
+        }
+    }
+
+    pub fn stroke_circle(&mut self, cx: f32, cy: f32, radius: f32, thickness: f32, c: Color) {
+        if c.a == 0 || radius <= 0.0 || thickness <= 0.0 {
+            return;
+        }
+        let r_in = (radius - thickness * 0.5).max(0.0);
+        let r_out = radius + thickness * 0.5;
+        let x0 = ((cx - r_out - 1.0).floor() as i32).max(0);
+        let y0 = ((cy - r_out - 1.0).floor() as i32).max(0);
+        let x1 = ((cx + r_out + 1.0).ceil() as i32).min(self.width);
+        let y1 = ((cy + r_out + 1.0).ceil() as i32).min(self.height);
+        for py in y0..y1 {
+            for px in x0..x1 {
+                let dx = px as f32 + 0.5 - cx;
+                let dy = py as f32 + 0.5 - cy;
+                let dist = (dx * dx + dy * dy).sqrt();
+                let cov = annulus_coverage(dist, r_in, r_out);
+                if cov > 0.0 {
+                    let a = ((c.a as f32) * cov).round() as u8;
+                    self.blend_px(px, py, c.with_alpha(a));
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn fill_stroke_rounded_rect(
+        &mut self,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        radius: f32,
+        stroke_w: f32,
+        fill: Color,
+        stroke: Color,
+    ) {
+        let x0 = x.max(0);
+        let y0 = y.max(0);
+        let x1 = (x + w).min(self.width);
+        let y1 = (y + h).min(self.height);
+        for py in y0..y1 {
+            for px in x0..x1 {
+                let d = rounded_rect_sdf(
+                    px as f32 + 0.5,
+                    py as f32 + 0.5,
+                    x as f32,
+                    y as f32,
+                    w as f32,
+                    h as f32,
+                    radius,
+                );
+                let cov = (0.5 - d).clamp(0.0, 1.0);
+                if cov <= 0.0 {
+                    continue;
+                }
+                if stroke_w > 0.0 && d > -stroke_w - 0.5 {
+                    let stroke_mix = ((d + stroke_w + 0.5).clamp(0.0, 1.0)).min(1.0);
+                    let base = if fill.a == 0 {
+                        stroke.with_alpha(((stroke.a as f32) * stroke_mix).round() as u8)
+                    } else {
+                        fill.lerp(stroke, stroke_mix)
+                    };
+                    let a = ((base.a as f32) * cov).round() as u8;
+                    self.blend_px(px, py, base.with_alpha(a));
+                } else if fill.a > 0 {
+                    let a = ((fill.a as f32) * cov).round() as u8;
+                    self.blend_px(px, py, fill.with_alpha(a));
+                }
+            }
+        }
+    }
+
+    pub fn draw_radial_glow(&mut self, cx: f32, cy: f32, radius: f32, c: Color, max_alpha: u8) {
+        if radius <= 0.0 || max_alpha == 0 {
+            return;
+        }
+        let x0 = ((cx - radius).floor() as i32).max(0);
+        let y0 = ((cy - radius).floor() as i32).max(0);
+        let x1 = ((cx + radius).ceil() as i32).min(self.width);
+        let y1 = ((cy + radius).ceil() as i32).min(self.height);
+        for py in y0..y1 {
+            for px in x0..x1 {
+                let dx = px as f32 + 0.5 - cx;
+                let dy = py as f32 + 0.5 - cy;
+                let norm = ((dx * dx + dy * dy).sqrt() / radius).clamp(0.0, 1.0);
+                if norm < 1.0 {
+                    let falloff = (1.0 - norm * norm).powi(2);
+                    let a = ((max_alpha as f32) * falloff).round() as u8;
+                    self.blend_px(px, py, c.with_alpha(a));
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn blit_stretch(
+        &mut self,
+        src: &[u8],
+        src_w: u32,
+        src_h: u32,
+        dst_x: i32,
+        dst_y: i32,
+        dst_w: i32,
+        dst_h: i32,
+    ) {
+        if src_w == 0 || src_h == 0 || dst_w <= 0 || dst_h <= 0 {
+            return;
+        }
+        for py in dst_y.max(0)..(dst_y + dst_h).min(self.height) {
+            for px in dst_x.max(0)..(dst_x + dst_w).min(self.width) {
+                let u = ((px - dst_x) as f32 + 0.5) / dst_w as f32;
+                let v = ((py - dst_y) as f32 + 0.5) / dst_h as f32;
+                let sx = (u * (src_w - 1) as f32).clamp(0.0, (src_w - 1) as f32);
+                let sy = (v * (src_h - 1) as f32).clamp(0.0, (src_h - 1) as f32);
+                let sampled = sample_bilinear(src, src_w, src_h, sx, sy);
+                self.blend_px(px, py, sampled);
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn blit_cover_canvas(
+        &mut self,
+        src: &[u8],
+        src_w: u32,
+        src_h: u32,
+        dst_x: i32,
+        dst_y: i32,
+        dst_w: i32,
+        dst_h: i32,
+    ) {
+        self.blit_cover_fit(src, src_w, src_h, dst_x, dst_y, dst_w, dst_h, 0.0);
+    }
+
+    pub fn blit_canvas(&mut self, src: &PixelCanvas, dst_x: i32, dst_y: i32) {
+        for py in 0..src.height {
+            let ty = dst_y + py;
+            if ty < 0 || ty >= self.height {
+                continue;
+            }
+            for px in 0..src.width {
+                let tx = dst_x + px;
+                if tx < 0 || tx >= self.width {
+                    continue;
+                }
+                let idx = ((py * src.width + px) * 4) as usize;
+                let col = Color::rgba(
+                    src.data[idx],
+                    src.data[idx + 1],
+                    src.data[idx + 2],
+                    src.data[idx + 3],
+                );
+                self.blend_px(tx, ty, col);
+            }
+        }
+    }
 }
 
 struct LabelRect {
@@ -293,6 +497,53 @@ struct LabelRect {
 
 pub fn render_cartridge(game: &GameEntry, text_engine: &TextEngine) -> RenderedCart {
     let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    render_standard_cartridge(game, text_engine, &style)
+}
+
+pub fn render_cartridge_for_theme(
+    game: &GameEntry,
+    text_engine: &TextEngine,
+    theme: &Theme,
+    variant: MediaRenderVariant,
+) -> RenderedCart {
+    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let height = BASE_CART_HEIGHT;
+    let width = ((height as f32) * style.aspect_ratio).round() as i32;
+
+    if variant != MediaRenderVariant::InkMono {
+        if let Some(shell_path) = theme.media_override_path(&game.system_tag, style.shape) {
+            if let Some((shell_rgba, sw, sh)) = load_image_rgba(&shell_path) {
+                return render_custom_shell_cart(
+                    game,
+                    text_engine,
+                    theme,
+                    &style,
+                    &shell_rgba,
+                    sw,
+                    sh,
+                    width,
+                    height,
+                );
+            }
+        }
+    }
+
+    match variant {
+        MediaRenderVariant::Standard => render_standard_cartridge(game, text_engine, &style),
+        MediaRenderVariant::InkColor => {
+            render_ink_cartridge(game, text_engine, theme, &style, true)
+        }
+        MediaRenderVariant::InkMono => {
+            render_ink_cartridge(game, text_engine, theme, &style, false)
+        }
+    }
+}
+
+fn render_standard_cartridge(
+    game: &GameEntry,
+    text_engine: &TextEngine,
+    style: &MediaStyle,
+) -> RenderedCart {
     let height = BASE_CART_HEIGHT;
     let width = ((height as f32) * style.aspect_ratio).round() as i32;
     let mut canvas = PixelCanvas::new(width, height);
@@ -303,7 +554,7 @@ pub fn render_cartridge(game: &GameEntry, text_engine: &TextEngine) -> RenderedC
     let bw = width - pad * 2;
     let bh = height - pad * 2;
 
-    let label_rect = draw_shell_geometry(&mut canvas, &style, bx, by, bw, bh);
+    let label_rect = draw_shell_geometry(&mut canvas, style, bx, by, bw, bh);
 
     canvas.draw_recessed_well(
         label_rect.x,
@@ -331,7 +582,7 @@ pub fn render_cartridge(game: &GameEntry, text_engine: &TextEngine) -> RenderedC
             label_rect.radius,
         );
     } else {
-        draw_fallback_label(&mut canvas, &label_rect, &style, game, text_engine);
+        draw_fallback_label(&mut canvas, &label_rect, style, game, text_engine);
     }
 
     if matches!(style.shape, MediaShape::JewelCase | MediaShape::UmdCase) {
@@ -348,6 +599,546 @@ pub fn render_cartridge(game: &GameEntry, text_engine: &TextEngine) -> RenderedC
         width,
         height,
         rgba: canvas.data,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_custom_shell_cart(
+    game: &GameEntry,
+    text_engine: &TextEngine,
+    theme: &Theme,
+    style: &MediaStyle,
+    shell_rgba: &[u8],
+    sw: u32,
+    sh: u32,
+    width: i32,
+    height: i32,
+) -> RenderedCart {
+    let mut canvas = PixelCanvas::new(width, height);
+    canvas.blit_stretch(shell_rgba, sw, sh, 0, 0, width, height);
+
+    let label_rect = if let Some(norm) = theme.media_label_rect(&game.system_tag, style.shape) {
+        LabelRect {
+            x: (norm.x * width as f32).round() as i32,
+            y: (norm.y * height as f32).round() as i32,
+            w: (norm.w * width as f32).round().max(12.0) as i32,
+            h: (norm.h * height as f32).round().max(12.0) as i32,
+            radius: 4.0,
+        }
+    } else {
+        default_label_rect(style.shape, 4, 4, width - 8, height - 8)
+    };
+
+    let loaded_art = game.boxart_path.as_deref().and_then(load_image_rgba);
+    if let Some((art_rgba, aw, ah)) = loaded_art {
+        canvas.blit_cover_fit(
+            &art_rgba,
+            aw,
+            ah,
+            label_rect.x,
+            label_rect.y,
+            label_rect.w,
+            label_rect.h,
+            label_rect.radius,
+        );
+    } else {
+        draw_fallback_label(&mut canvas, &label_rect, style, game, text_engine);
+    }
+
+    RenderedCart {
+        width,
+        height,
+        rgba: canvas.data,
+    }
+}
+
+fn render_ink_cartridge(
+    game: &GameEntry,
+    text_engine: &TextEngine,
+    theme: &Theme,
+    style: &MediaStyle,
+    color_pop: bool,
+) -> RenderedCart {
+    let height = BASE_CART_HEIGHT;
+    let width = ((height as f32) * style.aspect_ratio).round() as i32;
+    let mut canvas = PixelCanvas::new(width, height);
+
+    let pad = 4;
+    let bx = pad;
+    let by = pad;
+    let bw = width - pad * 2;
+    let bh = height - pad * 2;
+
+    let paper = if theme.console_body.a > 0 {
+        theme.console_body
+    } else {
+        EDITORIAL_PAPER
+    };
+    let ink = if theme.console_outline.a > 0 {
+        theme.console_outline
+    } else {
+        EDITORIAL_INK
+    };
+
+    let label_rect = draw_ink_shell_geometry(&mut canvas, style.shape, bx, by, bw, bh, paper, ink);
+
+    if color_pop {
+        let loaded_art = game.boxart_path.as_deref().and_then(load_image_rgba);
+        if let Some((art_rgba, aw, ah)) = loaded_art {
+            canvas.blit_cover_fit(
+                &art_rgba,
+                aw,
+                ah,
+                label_rect.x + 2,
+                label_rect.y + 2,
+                label_rect.w - 4,
+                label_rect.h - 4,
+                (label_rect.radius - 1.5).max(1.0),
+            );
+            canvas.fill_stroke_rounded_rect(
+                label_rect.x,
+                label_rect.y,
+                label_rect.w,
+                label_rect.h,
+                label_rect.radius,
+                1.6,
+                Color::rgba(0, 0, 0, 0),
+                ink,
+            );
+        } else {
+            draw_ink_fallback_label(
+                &mut canvas,
+                &label_rect,
+                style,
+                game,
+                text_engine,
+                paper,
+                ink,
+                theme.led_color,
+            );
+        }
+    } else {
+        canvas.fill_stroke_rounded_rect(
+            label_rect.x,
+            label_rect.y,
+            label_rect.w,
+            label_rect.h,
+            label_rect.radius,
+            1.5,
+            paper,
+            ink,
+        );
+        draw_ink_mono_interior(&mut canvas, &label_rect, style.shape, bx, by, bw, bh, ink);
+    }
+
+    RenderedCart {
+        width,
+        height,
+        rgba: canvas.data,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_ink_shell_geometry(
+    canvas: &mut PixelCanvas,
+    shape: MediaShape,
+    bx: i32,
+    by: i32,
+    bw: i32,
+    bh: i32,
+    paper: Color,
+    ink: Color,
+) -> LabelRect {
+    let soft_ink = ink.with_alpha(150);
+    match shape {
+        MediaShape::GameBoy | MediaShape::GameBoyColor => {
+            fill_stroke_gb_notched_shell(canvas, bx, by, bw, bh, paper, ink, 2.0);
+            for i in 0..3 {
+                canvas.fill_rect_blend(bx + 10, by + 11 + i * 5, bw - 38, 1, soft_ink);
+            }
+            canvas.fill_stroke_rounded_rect(bx + 14, by + 29, bw - 28, 13, 6.0, 1.4, paper, ink);
+        }
+        MediaShape::GameBoyAdvance => {
+            canvas.fill_stroke_rounded_rect(bx, by + 16, bw, bh - 16, 8.0, 2.0, paper, ink);
+            canvas.fill_stroke_rounded_rect(bx + 8, by + 4, bw - 16, 22, 6.0, 2.0, paper, ink);
+            canvas.fill_stroke_rounded_rect(
+                bx + bw / 2 - 42,
+                by + 10,
+                84,
+                10,
+                4.0,
+                1.3,
+                paper,
+                soft_ink,
+            );
+        }
+        MediaShape::DsCard => {
+            fill_stroke_ds_notched_shell(canvas, bx, by, bw, bh, paper, ink, 2.0);
+            canvas.fill_rect_blend(bx + 16, by + 11, bw - 32, 2, soft_ink);
+        }
+        MediaShape::JewelCase => {
+            canvas.fill_stroke_rounded_rect(bx, by, bw, bh, 5.0, 2.0, paper, ink);
+            let spine_x = bx + 22;
+            canvas.fill_rect_blend(spine_x, by + 2, 2, bh - 4, ink);
+            for i in 0..((bh - 16) / 7) {
+                canvas.fill_rect_blend(bx + 5, by + 9 + i * 7, 13, 1, soft_ink);
+            }
+        }
+        MediaShape::UmdCase => {
+            canvas.fill_stroke_rounded_rect(bx, by, bw, bh, 12.0, 2.0, paper, ink);
+            canvas.fill_stroke_rounded_rect(
+                bx + 6,
+                by + 6,
+                bw - 12,
+                bh - 12,
+                9.0,
+                1.3,
+                paper,
+                soft_ink,
+            );
+        }
+        MediaShape::N64 | MediaShape::Genesis => {
+            canvas.fill_stroke_rounded_rect(bx, by + 10, bw, bh - 10, 13.0, 2.0, paper, ink);
+            canvas.fill_stroke_rounded_rect(
+                bx + 22,
+                by,
+                bw - 44,
+                22,
+                9.0,
+                2.0,
+                paper,
+                ink,
+            );
+            for i in 0..3 {
+                let gy = by + 32 + i * 6;
+                canvas.fill_rect_blend(bx + 10, gy, 14, 1, soft_ink);
+                canvas.fill_rect_blend(bx + bw - 24, gy, 14, 1, soft_ink);
+            }
+        }
+        MediaShape::Nes => {
+            canvas.fill_stroke_rounded_rect(bx, by, bw, bh, 5.0, 2.0, paper, ink);
+            let grip_w = (bw as f32 * 0.24) as i32;
+            for i in 0..8 {
+                canvas.fill_rect_blend(bx + 8, by + 15 + i * 6, grip_w, 1, soft_ink);
+            }
+            canvas.fill_stroke_rounded_rect(
+                bx + 12,
+                by + bh - 25,
+                bw - 24,
+                11,
+                2.0,
+                1.3,
+                paper,
+                soft_ink,
+            );
+        }
+        MediaShape::HuCard => {
+            canvas.fill_stroke_rounded_rect(bx, by, bw, bh, 6.0, 2.0, paper, ink);
+            let pin_y = by + bh - 15;
+            let pin_count = 12;
+            let step = (bw - 28) / pin_count;
+            for i in 0..pin_count {
+                canvas.fill_rect_blend(bx + 14 + i * step, pin_y, (step - 3).max(2), 9, soft_ink);
+            }
+        }
+        _ => {
+            canvas.fill_stroke_rounded_rect(bx, by, bw, bh, 7.0, 2.0, paper, ink);
+            for i in 0..3 {
+                canvas.fill_rect_blend(bx + 14, by + 11 + i * 5, bw - 28, 1, soft_ink);
+            }
+        }
+    }
+    default_label_rect(shape, bx, by, bw, bh)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_ink_mono_interior(
+    canvas: &mut PixelCanvas,
+    rect: &LabelRect,
+    shape: MediaShape,
+    bx: i32,
+    by: i32,
+    bw: i32,
+    bh: i32,
+    ink: Color,
+) {
+    let faint = ink.with_alpha(70);
+    let mid = ink.with_alpha(130);
+    if matches!(shape, MediaShape::JewelCase | MediaShape::UmdCase) {
+        let cx = rect.x as f32 + rect.w as f32 * 0.5;
+        let cy = rect.y as f32 + rect.h as f32 * 0.5;
+        let r = (rect.w.min(rect.h) as f32 * 0.36).max(16.0);
+        canvas.stroke_circle(cx, cy, r, 1.3, faint);
+        canvas.stroke_circle(cx, cy, (r * 0.24).max(5.0), 1.3, mid);
+    } else {
+        canvas.fill_rect_blend(rect.x + 12, rect.y + 16, rect.w - 24, 1, faint);
+        canvas.fill_rect_blend(rect.x + 12, rect.y + 23, (rect.w - 24) * 2 / 3, 1, faint);
+    }
+
+    // Small downward triangle notch indicating insertion direction
+    let tri_cx = bx + bw / 2;
+    let tri_y = by + bh - 12;
+    for row in 0..5 {
+        let half_w = 5 - row;
+        canvas.fill_rect_blend(tri_cx - half_w, tri_y + row, half_w * 2, 1, mid);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_ink_fallback_label(
+    canvas: &mut PixelCanvas,
+    rect: &LabelRect,
+    style: &MediaStyle,
+    game: &GameEntry,
+    text_engine: &TextEngine,
+    paper: Color,
+    ink: Color,
+    accent: Color,
+) {
+    canvas.fill_stroke_rounded_rect(rect.x, rect.y, rect.w, rect.h, rect.radius, 1.6, paper, ink);
+
+    let band_h = (rect.h / 5).clamp(20, 28);
+    let band_col = accent.lerp(style.accent_color, 0.35);
+    canvas.fill_rounded_rect(
+        rect.x + 2,
+        rect.y + 2,
+        rect.w - 4,
+        band_h,
+        (rect.radius - 1.0).max(1.0),
+        band_col,
+    );
+    canvas.fill_rect_blend(rect.x + 2, rect.y + band_h + 2, rect.w - 4, 1, ink);
+
+    let tag_size = (band_h as f32 * 0.54).clamp(11.0, 15.0);
+    let tag_w = text_engine.measure_width(&game.system_tag, tag_size);
+    let tag_x = rect.x + (rect.w - tag_w) / 2;
+    let tag_y = rect.y + 2 + (band_h - text_engine.line_height(tag_size)) / 2;
+    text_engine.draw_into_rgba(
+        &mut canvas.data,
+        canvas.width,
+        canvas.height,
+        &game.system_tag,
+        tag_x,
+        tag_y,
+        tag_size,
+        Color::rgb(255, 255, 255),
+    );
+
+    let body_w = (rect.w - 18).max(20);
+    let title_size = if rect.w >= 170 { 15.5 } else { 13.0 };
+    let lines = text_engine.wrap_lines(&game.title, title_size, body_w, 4);
+    let lh = text_engine.line_height(title_size) + 2;
+    let total_h = (lines.len() as i32) * lh;
+    let body_top = rect.y + band_h + 6;
+    let body_h = (rect.h - band_h - 24).max(lh);
+    let start_y = body_top + ((body_h - total_h) / 2).max(2);
+
+    for (idx, line) in lines.iter().enumerate() {
+        let lw = text_engine.measure_width(line, title_size);
+        text_engine.draw_into_rgba(
+            &mut canvas.data,
+            canvas.width,
+            canvas.height,
+            line,
+            rect.x + (rect.w - lw) / 2,
+            start_y + idx as i32 * lh,
+            title_size,
+            ink,
+        );
+    }
+
+    let catalog_id = make_catalog_id(&game.system_tag, &game.raw_name);
+    let id_size = 10.0;
+    let id_w = text_engine.measure_width(&catalog_id, id_size);
+    text_engine.draw_into_rgba(
+        &mut canvas.data,
+        canvas.width,
+        canvas.height,
+        &catalog_id,
+        rect.x + (rect.w - id_w) / 2,
+        rect.y + rect.h - 16,
+        id_size,
+        ink.with_alpha(165),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fill_stroke_gb_notched_shell(
+    canvas: &mut PixelCanvas,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    fill: Color,
+    stroke: Color,
+    stroke_w: f32,
+) {
+    let notch_w = (w as f32 * 0.14).round();
+    let notch_h = (h as f32 * 0.11).round();
+    for py in y.max(0)..(y + h).min(canvas.height) {
+        for px in x.max(0)..(x + w).min(canvas.width) {
+            let rx = px as f32 + 0.5 - x as f32;
+            let ry = py as f32 + 0.5 - y as f32;
+            let d_main = rounded_rect_sdf(rx, ry, 0.0, 0.0, w as f32, h as f32, 7.0);
+            let d_notch = (w as f32 - notch_w - rx).max(ry - notch_h);
+            let d = d_main.max(-d_notch);
+            let cov = (0.5 - d).clamp(0.0, 1.0);
+            if cov <= 0.0 {
+                continue;
+            }
+            let base = if d > -stroke_w - 0.5 {
+                let mix = (d + stroke_w + 0.5).clamp(0.0, 1.0);
+                fill.lerp(stroke, mix)
+            } else {
+                fill
+            };
+            let a = ((base.a as f32) * cov).round() as u8;
+            canvas.blend_px(px, py, base.with_alpha(a));
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fill_stroke_ds_notched_shell(
+    canvas: &mut PixelCanvas,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    fill: Color,
+    stroke: Color,
+    stroke_w: f32,
+) {
+    let chamfer = (w as f32 * 0.14).round();
+    for py in y.max(0)..(y + h).min(canvas.height) {
+        for px in x.max(0)..(x + w).min(canvas.width) {
+            let rx = px as f32 + 0.5 - x as f32;
+            let ry = py as f32 + 0.5 - y as f32;
+            let d_main = rounded_rect_sdf(rx, ry, 0.0, 0.0, w as f32, h as f32, 6.0);
+            let diag = (rx - (w as f32 - chamfer)) + (ry - (h as f32 - chamfer)) - chamfer;
+            let d = d_main.max(diag * std::f32::consts::FRAC_1_SQRT_2);
+            let cov = (0.5 - d).clamp(0.0, 1.0);
+            if cov <= 0.0 {
+                continue;
+            }
+            let base = if d > -stroke_w - 0.5 {
+                let mix = (d + stroke_w + 0.5).clamp(0.0, 1.0);
+                fill.lerp(stroke, mix)
+            } else {
+                fill
+            };
+            let a = ((base.a as f32) * cov).round() as u8;
+            canvas.blend_px(px, py, base.with_alpha(a));
+        }
+    }
+}
+
+fn default_label_rect(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i32) -> LabelRect {
+    match shape {
+        MediaShape::GameBoy | MediaShape::GameBoyColor => LabelRect {
+            x: bx + 14,
+            y: by + 50,
+            w: bw - 28,
+            h: bh - 68,
+            radius: 5.0,
+        },
+        MediaShape::GameBoyAdvance => LabelRect {
+            x: bx + 18,
+            y: by + 32,
+            w: bw - 36,
+            h: bh - 50,
+            radius: 6.0,
+        },
+        MediaShape::Nes => {
+            let grip_w = (bw as f32 * 0.24) as i32;
+            LabelRect {
+                x: bx + grip_w + 16,
+                y: by + 14,
+                w: bw - grip_w - 28,
+                h: bh - 48,
+                radius: 4.0,
+            }
+        }
+        MediaShape::Famicom => LabelRect {
+            x: bx + 18,
+            y: by + 28,
+            w: bw - 36,
+            h: bh - 44,
+            radius: 5.0,
+        },
+        MediaShape::Snes => LabelRect {
+            x: bx + 20,
+            y: by + 28,
+            w: bw - 40,
+            h: bh - 56,
+            radius: 6.0,
+        },
+        MediaShape::N64 => LabelRect {
+            x: bx + 42,
+            y: by + 26,
+            w: bw - 84,
+            h: bh - 46,
+            radius: 8.0,
+        },
+        MediaShape::Genesis => LabelRect {
+            x: bx + 28,
+            y: by + 26,
+            w: bw - 56,
+            h: bh - 44,
+            radius: 6.0,
+        },
+        MediaShape::GameGear => LabelRect {
+            x: bx + 16,
+            y: by + 28,
+            w: bw - 32,
+            h: bh - 44,
+            radius: 5.0,
+        },
+        MediaShape::HuCard => LabelRect {
+            x: bx + 12,
+            y: by + 14,
+            w: bw - 24,
+            h: bh - 38,
+            radius: 4.0,
+        },
+        MediaShape::DsCard => LabelRect {
+            x: bx + 16,
+            y: by + 22,
+            w: bw - 32,
+            h: bh - 44,
+            radius: 5.0,
+        },
+        MediaShape::JewelCase => {
+            let spine_w = 20;
+            LabelRect {
+                x: bx + spine_w + 6,
+                y: by + 6,
+                w: bw - spine_w - 12,
+                h: bh - 12,
+                radius: 3.0,
+            }
+        }
+        MediaShape::UmdCase => LabelRect {
+            x: bx + 12,
+            y: by + 12,
+            w: bw - 24,
+            h: bh - 24,
+            radius: 6.0,
+        },
+        MediaShape::ArcadeMvs => LabelRect {
+            x: bx + 16,
+            y: by + 36,
+            w: bw - 32,
+            h: bh - 68,
+            radius: 4.0,
+        },
+        MediaShape::Pico8 | MediaShape::GenericCart => LabelRect {
+            x: bx + 14,
+            y: by + 30,
+            w: bw - 28,
+            h: bh - 46,
+            radius: 5.0,
+        },
     }
 }
 
@@ -672,7 +1463,7 @@ fn make_catalog_id(tag: &str, raw_name: &str) -> String {
     format!("{tag}-{:04X}", hash & 0xFFFF)
 }
 
-fn load_image_rgba(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
+pub fn load_image_rgba(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
     let img = image::open(path).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     Some((img.into_raw(), w, h))
@@ -714,7 +1505,7 @@ fn read_px(src: &[u8], w: u32, x: u32, y: u32) -> Color {
     Color::rgba(src[idx], src[idx + 1], src[idx + 2], src[idx + 3])
 }
 
-fn shift_color(c: Color, delta: i16) -> Color {
+pub fn shift_color(c: Color, delta: i16) -> Color {
     let apply = |v: u8| -> u8 { (v as i16 + delta).clamp(0, 255) as u8 };
     Color::rgba(apply(c.r), apply(c.g), apply(c.b), c.a)
 }
@@ -773,6 +1564,77 @@ fn annulus_coverage(dist: f32, r_inner: f32, r_outer: f32) -> f32 {
     let inner = (dist - r_inner + 0.5).clamp(0.0, 1.0);
     let outer = (r_outer + 0.5 - dist).clamp(0.0, 1.0);
     inner.min(outer)
+}
+
+pub fn render_disc_tray_for_theme(game: &GameEntry, theme: &Theme) -> RenderedCart {
+    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let height = BASE_CART_HEIGHT;
+    let width = ((height as f32) * style.aspect_ratio).round() as i32;
+
+    if let Some(tray_path) = theme.disc_tray_override_path() {
+        if let Some((rgba, sw, sh)) = load_image_rgba(&tray_path) {
+            let mut canvas = PixelCanvas::new(width, height);
+            canvas.blit_stretch(&rgba, sw, sh, 0, 0, width, height);
+            return RenderedCart {
+                width,
+                height,
+                rgba: canvas.data,
+            };
+        }
+    }
+
+    if theme.layout == LayoutMode::EditorialInk {
+        return render_ink_disc_tray(&style, theme, width, height);
+    }
+
+    render_disc_tray(game)
+}
+
+fn render_ink_disc_tray(
+    style: &MediaStyle,
+    theme: &Theme,
+    width: i32,
+    height: i32,
+) -> RenderedCart {
+    let mut canvas = PixelCanvas::new(width, height);
+    let paper = if theme.console_body.a > 0 {
+        theme.console_body
+    } else {
+        EDITORIAL_PAPER
+    };
+    let ink = if theme.console_outline.a > 0 {
+        theme.console_outline
+    } else {
+        EDITORIAL_INK
+    };
+
+    let pad = 4;
+    let bx = pad;
+    let by = pad;
+    let bw = width - pad * 2;
+    let bh = height - pad * 2;
+
+    if style.shape == MediaShape::JewelCase {
+        canvas.fill_stroke_rounded_rect(bx, by, bw, bh, 5.0, 2.0, paper, ink);
+        let spine_x = bx + 22;
+        canvas.fill_rect_blend(spine_x, by + 2, 2, bh - 4, ink);
+        for i in 0..((bh - 16) / 7) {
+            canvas.fill_rect_blend(bx + 5, by + 9 + i * 7, 13, 1, ink.with_alpha(150));
+        }
+    } else {
+        canvas.fill_stroke_rounded_rect(bx, by, bw, bh, 12.0, 2.0, paper, ink);
+    }
+
+    let (well_cx, well_cy, well_r) = compute_well_geometry(style.shape, width, height);
+    canvas.stroke_circle(well_cx, well_cy, well_r, 1.5, ink.with_alpha(175));
+    canvas.stroke_circle(well_cx, well_cy, 18.0, 1.5, ink);
+    canvas.stroke_circle(well_cx, well_cy, 6.0, 1.5, ink);
+
+    RenderedCart {
+        width,
+        height,
+        rgba: canvas.data,
+    }
 }
 
 pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
@@ -909,6 +1771,39 @@ fn draw_disc_well_and_spindle(canvas: &mut PixelCanvas, cx: f32, cy: f32, well_r
                 }
             }
         }
+    }
+}
+
+pub fn render_disc_media_for_theme(
+    game: &GameEntry,
+    text_engine: &TextEngine,
+    theme: &Theme,
+) -> RenderedCart {
+    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let size = DISC_TEXTURE_SIZE;
+    let mut canvas = PixelCanvas::new(size, size);
+    let cx = size as f32 * 0.5;
+    let cy = size as f32 * 0.5;
+
+    let loaded_art = game.boxart_path.as_deref().and_then(load_image_rgba);
+    if let Some((art_rgba, aw, ah)) = loaded_art {
+        draw_disc_art_face(&mut canvas, cx, cy, &art_rgba, aw, ah);
+    } else {
+        draw_disc_fallback_face(&mut canvas, cx, cy, &style, game, text_engine);
+    }
+
+    if let Some(overlay_path) = theme.disc_overlay_path() {
+        if let Some((ov_rgba, ow, oh)) = load_image_rgba(&overlay_path) {
+            canvas.blit_stretch(&ov_rgba, ow, oh, 0, 0, size, size);
+        }
+    }
+
+    draw_disc_rings_and_sheen(&mut canvas, cx, cy);
+
+    RenderedCart {
+        width: size,
+        height: size,
+        rgba: canvas.data,
     }
 }
 
