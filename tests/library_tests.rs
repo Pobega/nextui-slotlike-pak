@@ -1,0 +1,379 @@
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use nextui_slotlike::boot_hook;
+use nextui_slotlike::config::{CliOptions, NextUiPaths, UserConfig};
+use nextui_slotlike::library::{
+    add_to_collection, bump_recent, clean_display_title, list_rom_systems, load_collection,
+    load_recents, parse_system_folder, remove_from_collection, resolve_boxart, scan_system_games,
+    write_launch_cmd_to, MAX_RECENTS,
+};
+use nextui_slotlike::preview;
+
+struct TempSd {
+    root: PathBuf,
+}
+
+impl TempSd {
+    fn new(name: &str) -> Self {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!(
+            "slotlike_test_{name}_{}_{}",
+            std::process::id(),
+            nanos
+        ));
+        fs::create_dir_all(&root).unwrap();
+        Self { root }
+    }
+
+    fn paths(&self) -> NextUiPaths {
+        let sdcard = self.root.clone();
+        NextUiPaths {
+            roms: sdcard.join("Roms"),
+            system: sdcard.join(".system/h700"),
+            userdata: sdcard.join(".userdata/h700"),
+            shared_userdata: sdcard.join(".userdata/shared"),
+            platform: "h700".to_string(),
+            device: "rg35xxplus".to_string(),
+            pak_dir: sdcard.join("Tools/h700/Slotlike.pak"),
+            sdcard,
+        }
+    }
+
+    fn touch(&self, rel: &str, contents: &[u8]) -> PathBuf {
+        let p = self.root.join(rel);
+        if let Some(parent) = p.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(&p, contents).unwrap();
+        p
+    }
+}
+
+impl Drop for TempSd {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+#[test]
+fn parses_tags_and_cleans_titles() {
+    assert_eq!(
+        parse_system_folder("01) Game Boy (GB)"),
+        Some(("Game Boy".to_string(), "GB".to_string()))
+    );
+    assert_eq!(
+        parse_system_folder("Sony PlayStation (PS)"),
+        Some(("Sony PlayStation".to_string(), "PS".to_string()))
+    );
+    assert_eq!(parse_system_folder("NoTagFolder"), None);
+
+    assert_eq!(
+        clean_display_title("Super Metroid (Japan, USA) [!].sfc"),
+        "Super Metroid"
+    );
+    assert_eq!(clean_display_title("Tetris (World).gb"), "Tetris");
+}
+
+#[test]
+fn loads_curated_collection_with_m3u_map_and_boxart() {
+    let sd = TempSd::new("collection");
+    let paths = sd.paths();
+
+    let sd_gb_emu = sd.touch("Emus/h700/GB.pak/launch.sh", b"#!/bin/sh\n");
+    let sys_ps_emu = sd.touch(".system/h700/paks/Emus/PS.pak/launch.sh", b"#!/bin/sh\n");
+
+    sd.touch("Roms/01) Game Boy (GB)/Links Awakening.gb", b"rom");
+    let gb_art = sd.touch("Roms/01) Game Boy (GB)/.media/Links Awakening.png", b"png");
+    sd.touch(
+        "Roms/01) Game Boy (GB)/map.txt",
+        b"Links Awakening.gb\tLink's Awakening DX\n",
+    );
+
+    let m3u_direct = sd.touch("Roms/02) PlayStation (PS)/Tekken 3.m3u", b"Tekken 3.chd\n");
+    sd.touch("Roms/02) PlayStation (PS)/Tekken 3.chd", b"chd");
+
+    let m3u_sub = sd.touch(
+        "Roms/02) PlayStation (PS)/Final Fantasy VII/Final Fantasy VII.m3u",
+        b"Disc 1.chd\nDisc 2.chd\n",
+    );
+    sd.touch(
+        "Roms/02) PlayStation (PS)/Final Fantasy VII/Disc 1.chd",
+        b"chd",
+    );
+    let ff7_art = sd.touch(
+        "Roms/02) PlayStation (PS)/.media/Final Fantasy VII.png",
+        b"png",
+    );
+
+    // Missing ROM and missing emulator entries should be skipped cleanly
+    sd.touch("Roms/03) Atari Lynx (LYNX)/Chips.lnx", b"rom");
+    sd.touch(
+        "Collections/Slotlike.txt",
+        b"# Curated shelf\n\
+          /Roms/02) PlayStation (PS)/Final Fantasy VII\n\
+          /Roms/01) Game Boy (GB)/Links Awakening.gb\n\
+          /Roms/02) PlayStation (PS)/Tekken 3.m3u\n\
+          /Roms/01) Game Boy (GB)/Links Awakening.gb\n\
+          /Roms/01) Game Boy (GB)/DoesNotExist.gb\n\
+          /Roms/03) Atari Lynx (LYNX)/Chips.lnx\n",
+    );
+
+    let shelf = load_collection(&paths, "Slotlike", false);
+    assert_eq!(shelf.name, "Slotlike");
+    assert_eq!(shelf.games.len(), 3);
+
+    assert_eq!(shelf.games[0].title, "Final Fantasy VII");
+    assert_eq!(shelf.games[0].rom_path, m3u_sub);
+    assert_eq!(shelf.games[0].emu_path, sys_ps_emu);
+    assert_eq!(shelf.games[0].boxart_path, Some(ff7_art));
+
+    assert_eq!(shelf.games[1].title, "Link's Awakening DX");
+    assert_eq!(shelf.games[1].emu_path, sd_gb_emu);
+    assert_eq!(shelf.games[1].boxart_path, Some(gb_art));
+
+    assert_eq!(shelf.games[2].title, "Tekken 3");
+    assert_eq!(shelf.games[2].rom_path, m3u_direct);
+}
+
+#[test]
+fn add_and_remove_collection_entries_preserve_order() {
+    let sd = TempSd::new("col_edit");
+    let paths = sd.paths();
+    let col_path = paths.collection_path("Slotlike");
+
+    assert!(add_to_collection(&col_path, "/Roms/GB/Tetris.gb").unwrap());
+    assert!(!add_to_collection(&col_path, "/Roms/GB/Tetris.gb").unwrap());
+    assert!(add_to_collection(&col_path, "/Roms/GBA/Metroid.gba").unwrap());
+
+    let raw = fs::read_to_string(&col_path).unwrap();
+    assert_eq!(raw, "/Roms/GB/Tetris.gb\n/Roms/GBA/Metroid.gba\n");
+
+    assert!(remove_from_collection(&col_path, "/Roms/GB/Tetris.gb").unwrap());
+    assert!(!remove_from_collection(&col_path, "/Roms/GB/Tetris.gb").unwrap());
+
+    let raw_after = fs::read_to_string(&col_path).unwrap();
+    assert_eq!(raw_after, "/Roms/GBA/Metroid.gba\n");
+}
+
+#[test]
+fn lists_rom_systems_and_scans_single_system_on_demand() {
+    let sd = TempSd::new("picker");
+    let paths = sd.paths();
+
+    let sd_gb_emu = sd.touch("Emus/h700/GB.pak/launch.sh", b"#!/bin/sh\n");
+    let sys_ps_emu = sd.touch(".system/h700/paks/Emus/PS.pak/launch.sh", b"#!/bin/sh\n");
+
+    sd.touch("Roms/01) Game Boy (GB)/Tetris (World).gb", b"rom");
+    sd.touch("Roms/01) Game Boy (GB)/Secret Debug.gb", b"rom");
+    sd.touch("Roms/01) Game Boy (GB)/Links Awakening.gb", b"rom");
+    sd.touch("Roms/01) Game Boy (GB)/.hidden.gb", b"rom");
+    sd.touch(
+        "Roms/01) Game Boy (GB)/map.txt",
+        b"Links Awakening.gb\tLink's Awakening DX\nSecret Debug.gb\t.hidden_entry\n",
+    );
+
+    sd.touch(
+        "Roms/02) PlayStation (PS)/Final Fantasy VII/Final Fantasy VII.m3u",
+        b"Disc 1.chd\nDisc 2.chd\n",
+    );
+    sd.touch(
+        "Roms/02) PlayStation (PS)/Final Fantasy VII/Disc 1.chd",
+        b"chd",
+    );
+    sd.touch(
+        "Roms/02) PlayStation (PS)/Final Fantasy VII/Disc 2.chd",
+        b"chd",
+    );
+    sd.touch(
+        "Roms/02) PlayStation (PS)/Ridge Racer.cue",
+        b"FILE \"Ridge Racer.bin\" BINARY\n",
+    );
+    sd.touch("Roms/02) PlayStation (PS)/Ridge Racer.bin", b"bin");
+
+    // No emulator for LYNX -> should be excluded from picker systems
+    sd.touch("Roms/03) Atari Lynx (LYNX)/Chips Challenge.lnx", b"rom");
+
+    let systems = list_rom_systems(&paths, false);
+    assert_eq!(systems.len(), 2);
+    assert_eq!(systems[0].name, "Game Boy");
+    assert_eq!(systems[0].tag, "GB");
+    assert_eq!(systems[0].emu_path, sd_gb_emu);
+    assert_eq!(systems[1].name, "PlayStation");
+    assert_eq!(systems[1].tag, "PS");
+    assert_eq!(systems[1].emu_path, sys_ps_emu);
+
+    let gb_games = scan_system_games(&paths, &systems[0]);
+    assert_eq!(gb_games.len(), 2);
+    assert_eq!(gb_games[0].title, "Link's Awakening DX");
+    assert_eq!(gb_games[1].title, "Tetris");
+
+    let ps_games = scan_system_games(&paths, &systems[1]);
+    assert_eq!(ps_games.len(), 2);
+    assert_eq!(ps_games[0].title, "Final Fantasy VII");
+    assert_eq!(ps_games[1].title, "Ridge Racer");
+}
+
+#[test]
+fn resolves_boxart_in_priority_order() {
+    let sd = TempSd::new("boxart");
+    let rom = sd.touch("Roms/Game Boy (GB)/Mario.gb", b"rom");
+    let imgs = sd.touch("Roms/Game Boy (GB)/Imgs/Mario.png", b"png");
+    assert_eq!(resolve_boxart(&rom, None), Some(imgs));
+
+    let full_png = sd.touch("Roms/Game Boy (GB)/.media/Mario.gb.png", b"png");
+    assert_eq!(resolve_boxart(&rom, None), Some(full_png));
+
+    let jpg = sd.touch("Roms/Game Boy (GB)/.media/Mario.jpg", b"jpg");
+    assert_eq!(resolve_boxart(&rom, None), Some(jpg));
+
+    let png = sd.touch("Roms/Game Boy (GB)/.media/Mario.png", b"png");
+    assert_eq!(resolve_boxart(&rom, None), Some(png));
+}
+
+#[test]
+fn recents_launch_quoting_and_config_roundtrip_work() {
+    let sd = TempSd::new("state");
+    let paths = sd.paths();
+
+    sd.touch("Emus/h700/GBA.pak/launch.sh", b"#!/bin/sh\n");
+    let rom = sd.touch("Roms/Game Boy Advance (GBA)/Kirby's Dream.gba", b"rom");
+    add_to_collection(
+        &paths.collection_path("Slotlike"),
+        "/Roms/Game Boy Advance (GBA)/Kirby's Dream.gba",
+    )
+    .unwrap();
+
+    for i in 0..30 {
+        bump_recent(&paths.recent_path(), &format!("/Roms/GBA/Game{i}.gba"), None).unwrap();
+    }
+    let recents = load_recents(&paths.recent_path());
+    assert_eq!(recents.len(), MAX_RECENTS);
+    assert_eq!(recents[0].rel_path, "/Roms/GBA/Game29.gba");
+
+    fs::remove_file(paths.recent_path()).unwrap();
+    let shelf = load_collection(&paths, "Slotlike", false);
+    assert_eq!(shelf.games.len(), 1);
+    let game = &shelf.games[0];
+    assert_eq!(game.rom_path, rom);
+
+    let next_file = sd.root.join("tmp_next");
+    write_launch_cmd_to(&next_file, &paths, game).unwrap();
+    let cmd = fs::read_to_string(&next_file).unwrap();
+    assert!(cmd.contains("Kirby'\\''s Dream.gba"));
+
+    let recent_after = load_recents(&paths.recent_path());
+    assert_eq!(recent_after.len(), 1);
+    assert_eq!(recent_after[0].rel_path, game.rel_path);
+
+    let cfg = UserConfig {
+        collection: "Favorites".to_string(),
+        last_game: game.rel_path.clone(),
+        sfx_enabled: false,
+    };
+    cfg.save(&paths.config_path()).unwrap();
+    let loaded = UserConfig::load(&paths.config_path());
+    assert_eq!(loaded, cfg);
+}
+
+#[test]
+fn boot_hook_enable_and_disable() {
+    let sd = TempSd::new("hook");
+    let paths = sd.paths();
+    let pak_dir = Path::new("/mnt/SDCARD/Tools/h700/Slotlike.pak");
+
+    assert!(!boot_hook::is_enabled(&paths));
+    boot_hook::set_enabled(&paths, pak_dir, true).unwrap();
+    assert!(boot_hook::is_enabled(&paths));
+
+    let hook_path = paths.boot_hook_path();
+    let content = fs::read_to_string(&hook_path).unwrap();
+    assert_eq!(
+        content,
+        "#!/bin/sh\nexec '/mnt/SDCARD/Tools/h700/Slotlike.pak/launch.sh' --boot\n"
+    );
+    let mode = fs::metadata(&hook_path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o755);
+
+    boot_hook::set_enabled(&paths, pak_dir, false).unwrap();
+    assert!(!boot_hook::is_enabled(&paths));
+    assert!(!paths.system.exists());
+}
+
+#[test]
+fn m3u_launch_resolves_first_disc_and_keeps_m3u_recent() {
+    let sd = TempSd::new("m3u_launch");
+    let paths = sd.paths();
+
+    let ps_emu = sd.touch(".system/h700/paks/Emus/PS.pak/launch.sh", b"#!/bin/sh\n");
+    let m3u = sd.touch(
+        "Roms/02) PlayStation (PS)/Final Fantasy VII/Final Fantasy VII.M3U",
+        b"\r\n  #EXTM3U\r\n  Missing Disc.chd\r\n  Disc 1.chd  \r\nDisc 2.chd\r\n",
+    );
+    let disc1 = sd.touch(
+        "Roms/02) PlayStation (PS)/Final Fantasy VII/Disc 1.chd",
+        b"chd1",
+    );
+    sd.touch(
+        "Roms/02) PlayStation (PS)/Final Fantasy VII/Disc 2.chd",
+        b"chd2",
+    );
+    add_to_collection(
+        &paths.collection_path("Slotlike"),
+        "/Roms/02) PlayStation (PS)/Final Fantasy VII/Final Fantasy VII.M3U",
+    )
+    .unwrap();
+
+    let shelf = load_collection(&paths, "Slotlike", false);
+    assert_eq!(shelf.games.len(), 1);
+    let game = &shelf.games[0];
+    assert_eq!(game.rom_path, m3u);
+    assert_eq!(
+        game.rel_path,
+        "/Roms/02) PlayStation (PS)/Final Fantasy VII/Final Fantasy VII.M3U"
+    );
+
+    let next_file = sd.root.join("tmp_next");
+    write_launch_cmd_to(&next_file, &paths, game).unwrap();
+
+    let cmd = fs::read_to_string(&next_file).unwrap();
+    let expected_cmd = format!("'{}' '{}'\n", ps_emu.display(), disc1.display());
+    assert_eq!(cmd, expected_cmd);
+
+    let recents = load_recents(&paths.recent_path());
+    assert_eq!(recents.len(), 1);
+    assert_eq!(recents[0].rel_path, game.rel_path);
+}
+
+#[test]
+fn preview_cli_and_library_provide_four_showcase_items() {
+    let opts = CliOptions::parse(["slotlike", "--preview"].into_iter().map(String::from)).unwrap();
+    assert!(opts.preview);
+
+    let shelf = preview::build_preview_library();
+    assert_eq!(shelf.name, "Slotlike");
+    assert_eq!(shelf.games.len(), 4);
+
+    assert_eq!(shelf.games[0].system_tag, "GBA");
+    assert_eq!(shelf.games[0].title, "Metroid Fusion");
+    let cart_art = shelf.games[0].boxart_path.as_ref().expect("cart art");
+    assert!(cart_art.is_file());
+
+    assert_eq!(shelf.games[1].system_tag, "PS");
+    assert_eq!(shelf.games[1].title, "Castlevania: Symphony of the Night");
+    let disc_art = shelf.games[1].boxart_path.as_ref().expect("disc art");
+    assert!(disc_art.is_file());
+
+    assert_eq!(shelf.games[2].system_tag, "GB");
+    assert_eq!(shelf.games[2].title, "Tetris");
+    assert!(shelf.games[2].boxart_path.is_none());
+
+    assert_eq!(shelf.games[3].system_tag, "DC");
+    assert_eq!(shelf.games[3].title, "Jet Set Radio");
+    assert!(shelf.games[3].boxart_path.is_none());
+}
