@@ -16,17 +16,40 @@ Slotlike displays a **single curated shelf** backed by a standard NextUI collect
 |---|---|
 | `Left` / `Right` | Scroll cartridges and jewel cases along the shelf |
 | `A` | Insert cartridge or disc into the console & launch emulator |
-| `Start` / `Menu` | Open Slotlike menu (Add Game to Shelf, Remove, Boot hook, SFX, Exit, Power Off) |
-| `B` | Close menu / Exit back to NextUI |
+| `Start` / `Menu` | Open Slotlike menu (`Shelf Management >`, `Settings >`, `Exit to NextUI`, `Power Off`) |
+| `B` | Back / Close menu / Exit back to NextUI |
 
 ## Curating Your Shelf
 
-- **In-app**: Press `Start` or `Menu`, select **Add Game to Shelf**, choose a system folder, and press `A` to toggle games on or off `Collections/Slotlike.txt` (`L`/`R` page through long lists). You can also select **Remove from Shelf** for the currently focused game.
+- **In-app**: Press `Start` or `Menu`, open **Shelf Management → Add Game**, choose a system folder, and press `A` to toggle games on or off `Collections/Slotlike.txt` (`L`/`R` page through long lists). Use **Shelf Management → Remove Game** to remove the focused title.
 - **Manual / custom collection**: Edit `/mnt/SDCARD/Collections/Slotlike.txt` directly, or set `collection=MyCollection` in `$USERDATA_PATH/slotlike.cfg`.
+
+## Themes & Custom Asset Packs
+
+Switch themes live under **Menu → Settings → Theme** (or press `Q`/`E` directly on the shelf in `--preview` mode). Four structural layouts are built in:
+
+- **`single-zen`** *(default)* — Warm ivory single-hero stage with minimal slot lip and emerald LED.
+- **`editorial-ink`** — Archival paper with black-ink line-art flanks, vivid color cover pop on the focused title, and line-art fantasy console deck.
+- **`hifi-geometric`** — Matte light-gray divided by crisp 1px rules with ghosted edge silhouettes and a full-width dark slot bar.
+- **`card-fan`** — Deep sage-charcoal studio with a gentle wide-fanned arc and pill pagination.
+
+To add or override themes without recompiling, drop a theme folder into `$USERDATA_PATH/slotlike-themes/<your-theme>/` (or `<Slotlike.pak>/themes/<your-theme>/`):
+
+```text
+slotlike-themes/<your-theme>/
+├── theme.cfg          # layout=single_hero|editorial_ink|hifi_geometric|card_fan, palette, card_spacing, fan_angle_deg, media.<key>.label=x,y,w,h
+├── backdrop.png       # optional background image
+├── font.ttf           # optional custom TTF font
+├── console_back.png   # optional bottom console back layer (drawn behind inserting media)
+├── console_front.png  # optional bottom console front lip (drawn over inserting media)
+└── media/             # optional custom cartridge/case/disc PNGs (gba.png, gb.png, ps.png, cart_wide.png, cart_tall.png, jewel_case.png, jewel_tray.png, disc_overlay.png)
+```
+
+Every PNG and font is optional — Slotlike falls back to its built-in renderer for omitted assets and automatically composites NextUI `.media/` boxart into custom media label boxes.
 
 ## Boot Directly Into Slotlike & Failsafe
 
-Inside the Slotlike menu (`Start` or `Menu`), toggle **Boot into Slotlike** to `ON`. This writes a composable NextUI boot hook at:
+Inside **Menu → Settings**, toggle **Boot into Slotlike** to `ON`. This writes a composable NextUI boot hook at:
 
 ```
 $USERDATA_PATH/.hooks/boot.d/99-slotlike.sync.sh
@@ -41,8 +64,11 @@ To bypass Slotlike on boot and fall back into stock NextUI, hold **`B`** or **`M
 make desktop
 make test
 
-# Self-contained desktop UI preview (no SD card folder required)
+# Self-contained desktop UI preview (no SD card folder required; Q/E cycles themes)
 ./target/release/slotlike --preview
+
+# Export 720x480 screenshots of all built-in themes
+./target/release/slotlike --render-themes /tmp/slotlike-themes
 
 # Render sample cartridge & disc PNGs for supported systems
 ./target/release/slotlike --render-samples /tmp/slotlike-samples

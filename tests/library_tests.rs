@@ -273,12 +273,14 @@ fn recents_launch_quoting_and_config_roundtrip_work() {
 
     let cfg = UserConfig {
         collection: "Favorites".to_string(),
+        theme: "editorial-ink".to_string(),
         last_game: game.rel_path.clone(),
         sfx_enabled: false,
     };
     cfg.save(&paths.config_path()).unwrap();
     let loaded = UserConfig::load(&paths.config_path());
     assert_eq!(loaded, cfg);
+    assert_eq!(UserConfig::default().theme, "single-zen");
 }
 
 #[test]
@@ -376,4 +378,64 @@ fn preview_cli_and_library_provide_four_showcase_items() {
     assert_eq!(shelf.games[3].system_tag, "DC");
     assert_eq!(shelf.games[3].title, "Jet Set Radio");
     assert!(shelf.games[3].boxart_path.is_none());
+}
+
+#[test]
+fn loads_four_builtin_folder_themes_and_user_asset_packs() {
+    use nextui_slotlike::media_style::MediaShape;
+    use nextui_slotlike::theme::{LayoutMode, ThemeRegistry};
+
+    let sd = TempSd::new("themes");
+    let paths = sd.paths();
+
+    let builtin = ThemeRegistry::load(&paths);
+    assert_eq!(builtin.len(), 4);
+    assert_eq!(builtin.get(0).id, "single-zen");
+    assert_eq!(builtin.get(0).layout, LayoutMode::SingleHero);
+    assert_eq!(builtin.get(1).id, "editorial-ink");
+    assert_eq!(builtin.get(1).layout, LayoutMode::EditorialInk);
+    assert_eq!(builtin.get(2).id, "hifi-geometric");
+    assert_eq!(builtin.get(2).layout, LayoutMode::HifiGeometric);
+    assert_eq!(builtin.get(3).id, "card-fan");
+    assert_eq!(builtin.get(3).layout, LayoutMode::CardFan);
+
+    let pack_backdrop = sd.touch(".userdata/h700/slotlike-themes/my-pack/backdrop.png", b"png");
+    let pack_back = sd.touch(
+        ".userdata/h700/slotlike-themes/my-pack/console_back.png",
+        b"png",
+    );
+    let pack_gba = sd.touch(".userdata/h700/slotlike-themes/my-pack/media/gba.png", b"png");
+    sd.touch(
+        ".userdata/h700/slotlike-themes/my-pack/theme.cfg",
+        b"name=My Pack\nlayout=card_fan\nmedia.gba.label=0.12,0.18,0.76,0.62\n",
+    );
+    sd.touch(
+        ".userdata/h700/slotlike-themes/editorial-ink.cfg",
+        b"name=Editorial Ink Remix\nlayout=editorial_ink\n",
+    );
+
+    let loaded = ThemeRegistry::load(&paths);
+    assert_eq!(loaded.len(), 5);
+
+    let ink_idx = loaded.find_index("editorial-ink");
+    assert_eq!(loaded.get(ink_idx).name, "Editorial Ink Remix");
+
+    let pack_idx = loaded.find_index("my-pack");
+    let pack = loaded.get(pack_idx);
+    assert_eq!(pack.name, "My Pack");
+    assert_eq!(pack.layout, LayoutMode::CardFan);
+    assert_eq!(pack.backdrop_image_path(), Some(pack_backdrop));
+    assert_eq!(pack.console_back_path(), Some(pack_back));
+    assert_eq!(pack.console_front_path(), None);
+    assert_eq!(
+        pack.media_override_path("GBA", MediaShape::GameBoyAdvance),
+        Some(pack_gba)
+    );
+    let rect = pack
+        .media_label_rect("GBA", MediaShape::GameBoyAdvance)
+        .expect("gba label rect");
+    assert!((rect.x - 0.12).abs() < 0.001);
+    assert!((rect.y - 0.18).abs() < 0.001);
+    assert!((rect.w - 0.76).abs() < 0.001);
+    assert!((rect.h - 0.62).abs() < 0.001);
 }
