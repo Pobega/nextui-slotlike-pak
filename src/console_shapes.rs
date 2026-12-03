@@ -34,6 +34,7 @@ const GBA_TRIGGER_GREY: Color = Color::rgb(185, 186, 192);
 const DS_POLAR_WHITE: Color = Color::rgb(236, 238, 242);
 const DS_TRIGGER_GREY: Color = Color::rgb(216, 220, 226);
 const PS1_GREY: Color = Color::rgb(191, 190, 194);
+const SATURN_CHARCOAL: Color = Color::rgb(40, 42, 48);
 const DC_ALABASTER: Color = Color::rgb(229, 228, 222);
 const DC_ORANGE_LED: Color = Color::rgb(240, 100, 24);
 const PSP_BLACK: Color = Color::rgb(27, 29, 34);
@@ -167,6 +168,7 @@ fn authentic_shell_color(shape: MediaShape, theme: &Theme) -> Color {
         MediaShape::GameBoyAdvance => GBA_INDIGO,
         MediaShape::DsCard => DS_POLAR_WHITE,
         MediaShape::JewelCase => PS1_GREY,
+        MediaShape::SaturnLongbox => SATURN_CHARCOAL,
         MediaShape::DreamcastCase => DC_ALABASTER,
         MediaShape::UmdCase => PSP_BLACK,
         MediaShape::HuCard => TG16_CHARCOAL,
@@ -189,7 +191,7 @@ pub fn deck_bounds(screen_w: i32, shape: MediaShape) -> (i32, i32) {
         MediaShape::GenericCart => 0.58,
         MediaShape::GameBoyAdvance | MediaShape::WonderSwan | MediaShape::AtariCart => 0.60,
         MediaShape::Nes => 0.62,
-        MediaShape::JewelCase | MediaShape::DreamcastCase => 0.64,
+        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => 0.64,
         MediaShape::Snes
         | MediaShape::N64
         | MediaShape::Genesis
@@ -211,7 +213,7 @@ pub fn slot_mouth_bounds(deck_x: i32, deck_w: i32, shape: MediaShape) -> (i32, i
         | MediaShape::GameGear
         | MediaShape::Pico8 => 0.60,
         MediaShape::GenericCart => 0.62,
-        MediaShape::JewelCase | MediaShape::DreamcastCase => 0.64,
+        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => 0.64,
         MediaShape::NeoGeoPocket => 0.66,
         MediaShape::ArcadeMvs => 0.68,
         MediaShape::GameBoyAdvance | MediaShape::Genesis | MediaShape::MasterSystem => 0.70,
@@ -268,7 +270,9 @@ pub fn render_console_back_for_shape(
         MediaShape::GameBoyColor => draw_gbc_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::GameBoyAdvance => draw_gba_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::DsCard => draw_ds_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::JewelCase => draw_ps1_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
+        MediaShape::JewelCase | MediaShape::SaturnLongbox => {
+            draw_ps1_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal)
+        }
         MediaShape::DreamcastCase => {
             draw_dreamcast_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal)
         }
@@ -394,7 +398,7 @@ pub fn render_console_front_for_shape(
             led_active,
             &pal,
         ),
-        MediaShape::JewelCase => draw_ps1_front(
+        MediaShape::JewelCase | MediaShape::SaturnLongbox => draw_ps1_front(
             &mut canvas,
             cx,
             front_y,
@@ -1953,12 +1957,17 @@ fn draw_ps1_back(
     draw_deck_back_box(canvas, cx, 5, cw, ch, 6.0, pal);
 
     let lid_r = (mw as f32 * 0.44).min(86.0);
+    let lid_stroke = if color_luma(pal.body) < 110 {
+        shift_color(pal.body, 22)
+    } else {
+        shift_color(pal.body, -46)
+    };
     canvas.stroke_circle(
         cx as f32 + cw as f32 * 0.5,
         slot_y as f32 + 12.0,
         lid_r,
         1.5,
-        pal.detail_stroke(shift_color(PS1_GREY, -46)),
+        pal.detail_stroke(lid_stroke),
     );
     draw_slot_cavity(canvas, mx, slot_y, mw, 4, 2.5, pal);
 }
@@ -1978,20 +1987,15 @@ fn draw_ps1_front(
     draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 5.0, mx, mw, pal);
 
     let btn_y = (front_y + 22) as f32;
-    canvas.fill_circle(
-        (cx + 30) as f32,
-        btn_y,
-        11.0,
-        pal.tint(shift_color(PS1_GREY, -18)),
-    );
+    let btn_fill = pal.tint(if color_luma(pal.body) < 110 {
+        shift_color(pal.body, 16)
+    } else {
+        shift_color(pal.body, -18)
+    });
+    canvas.fill_circle((cx + 30) as f32, btn_y, 11.0, btn_fill);
     canvas.stroke_circle((cx + 30) as f32, btn_y, 11.0, 1.3, pal.outline);
 
-    canvas.fill_circle(
-        (cx + 54) as f32,
-        btn_y + 3.0,
-        6.5,
-        pal.tint(shift_color(PS1_GREY, -18)),
-    );
+    canvas.fill_circle((cx + 54) as f32, btn_y + 3.0, 6.5, btn_fill);
     canvas.stroke_circle((cx + 54) as f32, btn_y + 3.0, 6.5, 1.2, pal.outline);
 
     draw_led_dot(
@@ -2005,7 +2009,7 @@ fn draw_ps1_front(
     );
 
     let open_x = (cx + cw - 30) as f32;
-    canvas.fill_circle(open_x, btn_y, 11.0, pal.tint(shift_color(PS1_GREY, -18)));
+    canvas.fill_circle(open_x, btn_y, 11.0, btn_fill);
     canvas.stroke_circle(open_x, btn_y, 11.0, 1.3, pal.outline);
 }
 

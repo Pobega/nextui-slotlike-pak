@@ -740,6 +740,8 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
     assert_eq!(shape_from_tag("WSC"), MediaShape::WonderSwan);
     assert_eq!(shape_from_tag("A2600"), MediaShape::AtariCart);
     assert_eq!(shape_from_tag("PCSX"), MediaShape::JewelCase);
+    assert_eq!(shape_from_tag("SAT"), MediaShape::SaturnLongbox);
+    assert_eq!(shape_from_tag("SATURN"), MediaShape::SaturnLongbox);
     assert_eq!(shape_from_tag("PPSSPP"), MediaShape::UmdCase);
     assert_eq!(shape_from_tag("DRASTIC"), MediaShape::DsCard);
     assert_eq!(shape_from_tag("MYGBA"), MediaShape::GameBoyAdvance);
@@ -797,6 +799,8 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         "A2600",
         "NDS",
         "PS",
+        "SAT",
+        "DC",
         "PSP",
         "MVS",
         "PICO",
@@ -852,7 +856,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         }
     }
 
-    assert_eq!(seen_shapes.len(), 19);
+    assert_eq!(seen_shapes.len(), 21);
 }
 
 #[test]
@@ -1472,6 +1476,7 @@ fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
         ("SFC", 2.30, 2.40),
         ("NGPC", 1.83, 1.95),
         ("SMS", 5.0, 5.6),
+        ("SATURN", 0.64, 0.72),
     ] {
         let style = MediaStyle::for_system(tag, "");
         let bw = (220.0_f32 * style.aspect_ratio).round() as i32 - 8;

@@ -381,7 +381,10 @@ impl Theme {
 
 fn shape_media_fallback_key(shape: MediaShape) -> &'static str {
     match shape {
-        MediaShape::JewelCase | MediaShape::DreamcastCase | MediaShape::UmdCase => "jewel_case",
+        MediaShape::JewelCase
+        | MediaShape::SaturnLongbox
+        | MediaShape::DreamcastCase
+        | MediaShape::UmdCase => "jewel_case",
         MediaShape::GameBoyAdvance
         | MediaShape::Snes
         | MediaShape::N64

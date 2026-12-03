@@ -720,6 +720,7 @@ fn render_standard_cartridge(
     if matches!(
         style.shape,
         MediaShape::JewelCase
+            | MediaShape::SaturnLongbox
             | MediaShape::DreamcastCase
             | MediaShape::UmdCase
             | MediaShape::MasterSystem
@@ -741,7 +742,10 @@ fn render_standard_cartridge(
     }
     if matches!(
         style.shape,
-        MediaShape::JewelCase | MediaShape::DreamcastCase | MediaShape::UmdCase
+        MediaShape::JewelCase
+            | MediaShape::SaturnLongbox
+            | MediaShape::DreamcastCase
+            | MediaShape::UmdCase
     ) {
         canvas.draw_diagonal_sheen(
             label_rect.x,
@@ -1365,12 +1369,16 @@ fn compute_well_geometry(shape: MediaShape, width: i32, height: i32) -> (f32, f3
     let pad = 4;
     let bw = width - pad * 2;
     let bh = height - pad * 2;
-    if matches!(shape, MediaShape::JewelCase | MediaShape::DreamcastCase) {
-        let spine_w = (bw as f32 * 0.095).round() as i32;
-        let inner_w = bw - spine_w - 8;
-        let cx = (pad + spine_w) as f32 + inner_w as f32 * 0.5 + 2.0;
+    if matches!(
+        shape,
+        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase
+    ) {
+        let spine_w = (bw as f32 * 0.095).round().max(12.0) as i32;
+        let tray_x = pad + spine_w + 3;
+        let tray_w = bw - spine_w - 6;
+        let cx = tray_x as f32 + tray_w as f32 * 0.5;
         let cy = height as f32 * 0.5;
-        let r = (inner_w.min(bh - 12) as f32 * 0.5).min(97.0);
+        let r = ((tray_w - 14).min(bh - 16) as f32 * 0.5).min(93.0);
         (cx, cy, r)
     } else {
         let cx = width as f32 * 0.5;
@@ -1440,7 +1448,7 @@ fn render_ink_disc_tray(
 
     if matches!(
         style.shape,
-        MediaShape::JewelCase | MediaShape::DreamcastCase
+        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase
     ) {
         let _ = render_ink_shell(&mut canvas, style.shape, bx, by, bw, bh, paper, ink);
     } else {
@@ -1495,12 +1503,15 @@ pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
 
     if matches!(
         style.shape,
-        MediaShape::JewelCase | MediaShape::DreamcastCase
+        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase
     ) {
         canvas.fill_beveled_rounded_rect(bx, by, bw, bh, 5.0, Color::rgb(190, 198, 212));
-        let spine_w = 20;
+        let spine_w = (bw as f32 * 0.095).round().max(12.0) as i32;
         canvas.fill_rounded_rect(bx + 2, by + 2, spine_w, bh - 4, 3.0, Color::rgb(30, 32, 36));
-        if style.shape == MediaShape::JewelCase {
+        if matches!(
+            style.shape,
+            MediaShape::JewelCase | MediaShape::SaturnLongbox
+        ) {
             for i in 0..((bh - 16) / 6) {
                 canvas.fill_rounded_rect(
                     bx + 5,

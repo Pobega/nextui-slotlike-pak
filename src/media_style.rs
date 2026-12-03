@@ -17,6 +17,7 @@ pub enum MediaShape {
     AtariCart,
     DsCard,
     JewelCase,
+    SaturnLongbox,
     DreamcastCase,
     UmdCase,
     ArcadeMvs,
@@ -50,7 +51,10 @@ const GENESIS_TOP_LOADER_DEPTH: f32 = 0.28;
 
 impl MediaShape {
     pub fn is_disc_based(self) -> bool {
-        matches!(self, MediaShape::JewelCase | MediaShape::DreamcastCase)
+        matches!(
+            self,
+            MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase
+        )
     }
 
     pub fn flips_on_insert(self) -> bool {
@@ -87,19 +91,22 @@ impl MediaShape {
             | Self::ArcadeMvs
             | Self::GenericCart => ConsoleDeckKind::HomeTopLoader,
             Self::Nes | Self::MasterSystem => ConsoleDeckKind::HomeFrontLoader,
-            Self::JewelCase | Self::DreamcastCase => ConsoleDeckKind::OpticalDrive,
+            Self::JewelCase | Self::SaturnLongbox | Self::DreamcastCase => {
+                ConsoleDeckKind::OpticalDrive
+            }
         }
     }
 
     pub fn relative_scale(self) -> f32 {
         match self {
-            Self::Nes | Self::JewelCase | Self::DreamcastCase | Self::ArcadeMvs => 1.00,
+            Self::SaturnLongbox => 1.12,
+            Self::Nes | Self::ArcadeMvs => 1.00,
             Self::Snes | Self::N64 | Self::AtariCart => 0.88,
             Self::Genesis | Self::MasterSystem => 0.86,
             Self::HuCard | Self::GenericCart => 0.84,
             Self::GameBoy | Self::GameBoyColor => 0.82,
             Self::GameGear => 0.80,
-            Self::UmdCase | Self::Pico8 => 0.78,
+            Self::JewelCase | Self::DreamcastCase | Self::UmdCase | Self::Pico8 => 0.78,
             Self::NeoGeoPocket => 0.72,
             Self::GameBoyAdvance | Self::WonderSwan => 0.68,
             Self::DsCard => 0.62,
@@ -122,7 +129,7 @@ impl MediaStyle {
     pub fn for_system(tag: &str, game_title: &str) -> Self {
         let upper = tag.trim().to_ascii_uppercase();
         let shape = shape_from_tag(&upper);
-        let mut style = base_style_for_shape(shape, &upper);
+        let mut style = base_style_for_shape(shape);
         if let Some(special) = iconic_special_shell(shape, game_title) {
             style.shell_color = special;
         }
@@ -152,8 +159,9 @@ pub fn shape_from_tag(tag: &str) -> MediaShape {
         }
         "NDS" | "3DS" | "DRASTIC" | "MELONDS" => MediaShape::DsCard,
         "DC" | "FLYCAST" => MediaShape::DreamcastCase,
-        "PS" | "PS1" | "PSX" | "PCSX" | "DUCKSTATION" | "SEGACD" | "PCECD" | "SAT" | "NEOCD"
-        | "3DO" | "GC" | "PCFX" => MediaShape::JewelCase,
+        "SAT" | "SATURN" => MediaShape::SaturnLongbox,
+        "PS" | "PS1" | "PSX" | "PCSX" | "DUCKSTATION" | "SEGACD" | "PCECD" | "NEOCD" | "3DO"
+        | "GC" | "PCFX" => MediaShape::JewelCase,
         "PSP" | "PPSSPP" => MediaShape::UmdCase,
         "FBA" | "FBNEO" | "FBN" | "MAME" | "NEOGEO" | "MVS" | "ARCADE" | "CPS1" | "CPS2"
         | "CPS3" => MediaShape::ArcadeMvs,
@@ -171,6 +179,8 @@ fn shape_from_tag_fallback(upper: &str) -> MediaShape {
         MediaShape::Snes
     } else if upper.contains("N64") || upper.contains("MUPEN") {
         MediaShape::N64
+    } else if upper.contains("SATURN") {
+        MediaShape::SaturnLongbox
     } else if upper.contains("PSX") || upper.contains("PS1") || upper.contains("PCSX") {
         MediaShape::JewelCase
     } else if upper.contains("NDS") {
@@ -184,7 +194,7 @@ fn shape_from_tag_fallback(upper: &str) -> MediaShape {
     }
 }
 
-fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
+fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
     match shape {
         MediaShape::GameBoy => MediaStyle {
             shape,
@@ -312,22 +322,24 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
             slot_bezel_color: Color::rgb(32, 37, 45),
             band_text_color: Color::rgb(245, 250, 255),
         },
-        MediaShape::JewelCase => {
-            let accent = if tag == "SAT" {
-                Color::rgb(56, 128, 212)
-            } else {
-                Color::rgb(58, 124, 198)
-            };
-            MediaStyle {
-                shape,
-                aspect_ratio: 1.12,
-                shell_color: Color::rgb(30, 33, 39),
-                accent_color: accent,
-                backdrop_color: Color::rgb(21, 25, 31),
-                slot_bezel_color: Color::rgb(26, 28, 34),
-                band_text_color: Color::rgb(245, 248, 252),
-            }
-        }
+        MediaShape::JewelCase => MediaStyle {
+            shape,
+            aspect_ratio: 1.12,
+            shell_color: Color::rgb(30, 33, 39),
+            accent_color: Color::rgb(58, 124, 198),
+            backdrop_color: Color::rgb(21, 25, 31),
+            slot_bezel_color: Color::rgb(26, 28, 34),
+            band_text_color: Color::rgb(245, 248, 252),
+        },
+        MediaShape::SaturnLongbox => MediaStyle {
+            shape,
+            aspect_ratio: 0.80,
+            shell_color: Color::rgb(26, 28, 34),
+            accent_color: Color::rgb(46, 98, 206),
+            backdrop_color: Color::rgb(18, 22, 30),
+            slot_bezel_color: Color::rgb(28, 32, 42),
+            band_text_color: Color::rgb(244, 246, 252),
+        },
         MediaShape::DreamcastCase => MediaStyle {
             shape,
             aspect_ratio: 1.12,

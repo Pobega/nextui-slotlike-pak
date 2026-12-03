@@ -373,7 +373,7 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
         MediaShape::DsCard => {
             rounded_rect_4_sdf(rx, ry, 0.0, 0.0, w, h, 5.5, 5.5, 5.5, (w * 0.125).round())
         }
-        MediaShape::JewelCase | MediaShape::DreamcastCase => {
+        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => {
             let d_case = rounded_rect_sdf(rx, ry, 2.0, 0.0, w - 2.0, h, 3.5);
             let d_nub_top = rounded_rect_sdf(rx, ry, 0.0, h * 0.04, 5.0, h * 0.075, 1.5);
             let d_nub_bot = rounded_rect_sdf(rx, ry, 0.0, h * 0.885, 5.0, h * 0.075, 1.5);
@@ -508,7 +508,7 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             7.0,
         )
         .with_bl_chamfer((bw as f32 * 0.085).round()),
-        MediaShape::JewelCase | MediaShape::DreamcastCase => {
+        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => {
             let spine_w = (bw as f32 * 0.095).round() as i32;
             LabelBounds::uniform(bx + spine_w + 6, by + 5, bw - spine_w - 14, bh - 10, 1.5)
         }
@@ -666,7 +666,9 @@ pub fn render_shaded_shell(
     bh: i32,
 ) -> LabelBounds {
     let shell_base = match style.shape {
-        MediaShape::JewelCase | MediaShape::DreamcastCase => Color::rgb(212, 218, 226),
+        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => {
+            Color::rgb(212, 218, 226)
+        }
         _ => style.shell_color,
     };
     fill_sdf_shaded_shell(canvas, style.shape, bx, by, bw, bh, shell_base, finish);
@@ -708,7 +710,10 @@ pub fn draw_ink_mono_interior(
     let mid = ink.with_alpha(128);
     if matches!(
         shape,
-        MediaShape::JewelCase | MediaShape::DreamcastCase | MediaShape::UmdCase
+        MediaShape::JewelCase
+            | MediaShape::SaturnLongbox
+            | MediaShape::DreamcastCase
+            | MediaShape::UmdCase
     ) {
         let cx = rect.x as f32 + rect.w as f32 * 0.5;
         let cy = rect.y as f32 + rect.h as f32 * 0.5;
@@ -748,6 +753,7 @@ pub fn draw_ink_mono_interior(
     if !matches!(
         shape,
         MediaShape::JewelCase
+            | MediaShape::SaturnLongbox
             | MediaShape::DreamcastCase
             | MediaShape::UmdCase
             | MediaShape::HuCard
@@ -961,7 +967,9 @@ fn draw_surface_details(
         MediaShape::WonderSwan => draw_details_wonderswan(canvas, bx, by, bw, bh, pal),
         MediaShape::AtariCart => draw_details_atari(canvas, bx, by, bw, bh, pal),
         MediaShape::DsCard => draw_details_ds(canvas, bx, by, bw, bh, pal),
-        MediaShape::JewelCase => draw_details_jewel(canvas, bx, by, bw, bh, pal),
+        MediaShape::JewelCase | MediaShape::SaturnLongbox => {
+            draw_details_jewel(canvas, bx, by, bw, bh, pal)
+        }
         MediaShape::DreamcastCase => draw_details_dreamcast(canvas, bx, by, bw, bh, pal),
         MediaShape::UmdCase => draw_details_umd(canvas, bx, by, bw, bh, pal),
         MediaShape::ArcadeMvs => draw_details_mvs(canvas, bx, by, bw, bh, pal),
@@ -2218,7 +2226,10 @@ pub fn draw_post_label_overlay(
         return;
     }
 
-    if !matches!(shape, MediaShape::JewelCase | MediaShape::DreamcastCase) {
+    if !matches!(
+        shape,
+        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase
+    ) {
         return;
     }
 
