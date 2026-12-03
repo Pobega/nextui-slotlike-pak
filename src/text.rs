@@ -113,7 +113,13 @@ impl TextEngine {
         out
     }
 
-    pub fn wrap_lines(&self, text: &str, size_px: f32, max_width: i32, max_lines: usize) -> Vec<String> {
+    pub fn wrap_lines(
+        &self,
+        text: &str,
+        size_px: f32,
+        max_width: i32,
+        max_lines: usize,
+    ) -> Vec<String> {
         if max_lines == 0 || max_width <= 0 {
             return Vec::new();
         }
@@ -136,7 +142,8 @@ impl TextEngine {
                 lines.push(current);
                 if lines.len() >= max_lines {
                     let last = lines.pop().unwrap_or_default();
-                    let truncated = self.truncate_to_width(&format!("{last} {word}"), size_px, max_width);
+                    let truncated =
+                        self.truncate_to_width(&format!("{last} {word}"), size_px, max_width);
                     lines.push(truncated);
                     return lines;
                 }
@@ -224,6 +231,7 @@ impl TextEngine {
         self.draw_ui(renderer, text, center_x - w / 2, y, size_px, color);
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn draw_into_rgba(
         &self,
         buf: &mut [u8],
@@ -272,7 +280,13 @@ impl TextEngine {
                         continue;
                     }
                     let alpha = ((cov as u32 * color.a as u32) / 255) as u8;
-                    blend_pixel_raw(buf, buf_w, px, py, Color::rgba(color.r, color.g, color.b, alpha));
+                    blend_pixel_raw(
+                        buf,
+                        buf_w,
+                        px,
+                        py,
+                        Color::rgba(color.r, color.g, color.b, alpha),
+                    );
                 }
             }
 

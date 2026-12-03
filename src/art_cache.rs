@@ -75,6 +75,12 @@ pub struct ArtCache {
     renders_this_frame: usize,
 }
 
+impl Default for ArtCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ArtCache {
     pub fn new() -> Self {
         Self {

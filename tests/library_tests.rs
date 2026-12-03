@@ -208,7 +208,10 @@ fn lists_rom_systems_and_scans_single_system_on_demand() {
     sd.touch("Roms/05) Game Boy Advance (GBA)/.hidden.gba", b"rom");
     sd.touch("Roms/05) Game Boy Advance (GBA)/readme.txt", b"info");
     sd.touch("Roms/05) Game Boy Advance (GBA)/map.txt", b"a\tb\n");
-    sd.touch("Roms/05) Game Boy Advance (GBA)/miyoogamelist.xml", b"<gameList/>");
+    sd.touch(
+        "Roms/05) Game Boy Advance (GBA)/miyoogamelist.xml",
+        b"<gameList/>",
+    );
 
     let systems = list_rom_systems(&paths, false);
     assert_eq!(systems.len(), 2);
@@ -261,7 +264,12 @@ fn recents_launch_quoting_and_config_roundtrip_work() {
     .unwrap();
 
     for i in 0..30 {
-        bump_recent(&paths.recent_path(), &format!("/Roms/GBA/Game{i}.gba"), None).unwrap();
+        bump_recent(
+            &paths.recent_path(),
+            &format!("/Roms/GBA/Game{i}.gba"),
+            None,
+        )
+        .unwrap();
     }
     let recents = load_recents(&paths.recent_path());
     assert_eq!(recents.len(), MAX_RECENTS);
@@ -307,8 +315,10 @@ fn simple_mode_config_defaults_on_and_roundtrips() {
     assert!(UserConfig::default().simple_mode);
     assert!(UserConfig::load(&cfg_path).simple_mode);
 
-    let mut cfg = UserConfig::default();
-    cfg.simple_mode = false;
+    let mut cfg = UserConfig {
+        simple_mode: false,
+        ..Default::default()
+    };
     cfg.save(&cfg_path).unwrap();
     let raw_off = fs::read_to_string(&cfg_path).unwrap();
     assert!(raw_off.contains("simple_mode=0\n"));
@@ -332,7 +342,10 @@ fn detect_resolution_covers_h700_and_tg5040_devices() {
     assert_eq!(detect_resolution("h700", "rgsp", None), (720, 480));
     assert_eq!(detect_resolution("h700", "rgcubexx", None), (720, 720));
     assert_eq!(detect_resolution("h700", "", None), (640, 480));
-    assert_eq!(detect_resolution("tg5040", "brick", Some((800, 600))), (800, 600));
+    assert_eq!(
+        detect_resolution("tg5040", "brick", Some((800, 600))),
+        (800, 600)
+    );
 }
 
 #[test]
@@ -510,12 +523,18 @@ fn loads_four_builtin_folder_themes_and_user_asset_packs() {
     assert_eq!(builtin.get(3).id, "card-fan");
     assert_eq!(builtin.get(3).layout, LayoutMode::CardFan);
 
-    let pack_backdrop = sd.touch(".userdata/h700/slotlike-themes/my-pack/backdrop.png", b"png");
+    let pack_backdrop = sd.touch(
+        ".userdata/h700/slotlike-themes/my-pack/backdrop.png",
+        b"png",
+    );
     let pack_back = sd.touch(
         ".userdata/h700/slotlike-themes/my-pack/console_back.png",
         b"png",
     );
-    let pack_gba = sd.touch(".userdata/h700/slotlike-themes/my-pack/media/gba.png", b"png");
+    let pack_gba = sd.touch(
+        ".userdata/h700/slotlike-themes/my-pack/media/gba.png",
+        b"png",
+    );
     sd.touch(
         ".userdata/h700/slotlike-themes/my-pack/theme.cfg",
         b"name=My Pack\nlayout=card_fan\nmedia.gba.label=0.12,0.18,0.76,0.62\n",
@@ -562,7 +581,10 @@ fn carousel_wraps_neighbors_infinitely() {
     let g = LayoutGeometry::new(720, 480, ink.layout);
 
     let poses_start = compute_idle_carousel_poses(&g, &collection.games, 0, 0.0, 0.0, ink);
-    let focused_start = poses_start.iter().find(|p| p.is_focused).expect("focused at 0");
+    let focused_start = poses_start
+        .iter()
+        .find(|p| p.is_focused)
+        .expect("focused at 0");
     assert_eq!(focused_start.idx, 0);
     let left_wrap = poses_start
         .iter()
@@ -571,9 +593,11 @@ fn carousel_wraps_neighbors_infinitely() {
     assert_eq!(left_wrap.idx, collection.games.len() - 1);
 
     let last = collection.games.len() - 1;
-    let poses_end =
-        compute_idle_carousel_poses(&g, &collection.games, last, last as f32, 0.0, ink);
-    let focused_end = poses_end.iter().find(|p| p.is_focused).expect("focused at last");
+    let poses_end = compute_idle_carousel_poses(&g, &collection.games, last, last as f32, 0.0, ink);
+    let focused_end = poses_end
+        .iter()
+        .find(|p| p.is_focused)
+        .expect("focused at last");
     assert_eq!(focused_end.idx, last);
     let right_wrap = poses_end
         .iter()
@@ -758,8 +782,25 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
     let ink_theme = themes.get(themes.find_index("editorial-ink"));
 
     let tags = [
-        "GB", "GBC", "GBA", "NES", "SNES", "N64", "MD", "SMS", "GG", "PCE", "NGP", "WS", "A2600",
-        "NDS", "PS", "PSP", "MVS", "PICO", "UNKNOWN_CORE",
+        "GB",
+        "GBC",
+        "GBA",
+        "NES",
+        "SNES",
+        "N64",
+        "MD",
+        "SMS",
+        "GG",
+        "PCE",
+        "NGP",
+        "WS",
+        "A2600",
+        "NDS",
+        "PS",
+        "PSP",
+        "MVS",
+        "PICO",
+        "UNKNOWN_CORE",
     ];
 
     let mut seen_shapes = std::collections::HashSet::new();
@@ -780,8 +821,12 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
 
         for theme_id in shaded_themes {
             let theme = themes.get(themes.find_index(theme_id));
-            let rendered =
-                render_cartridge_for_theme(&entry, &text_engine, theme, MediaRenderVariant::Standard);
+            let rendered = render_cartridge_for_theme(
+                &entry,
+                &text_engine,
+                theme,
+                MediaRenderVariant::Standard,
+            );
             assert!(rendered.width > 0 && rendered.height > 0);
             assert_eq!(
                 rendered.rgba.len(),
@@ -814,13 +859,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
 fn layout_geometry_uses_readable_handheld_typography_without_clipping() {
     use nextui_slotlike::theme::{LayoutGeometry, LayoutMode};
 
-    let resolutions = [
-        (640, 480),
-        (720, 480),
-        (720, 720),
-        (1024, 768),
-        (1280, 720),
-    ];
+    let resolutions = [(640, 480), (720, 480), (720, 720), (1024, 768), (1280, 720)];
     let layouts = [
         LayoutMode::SingleHero,
         LayoutMode::EditorialInk,
@@ -843,7 +882,7 @@ fn layout_geometry_uses_readable_handheld_typography_without_clipping() {
             assert!(g.title_size >= 24.0 && g.title_size <= 38.0);
             assert!(g.sub_size >= 18.0 && g.sub_size <= 26.0);
             assert!(g.hint_size >= 15.0 && g.hint_size <= 22.0);
-            assert!(expected_tag >= 14.0 && expected_tag <= 20.0);
+            assert!((14.0..=20.0).contains(&expected_tag));
 
             assert!(g.header_h >= (hf * 0.11).round() as i32);
             let hero_top = g.hero_resting_bottom - g.hero_h as f32;
@@ -918,14 +957,14 @@ fn lid_hall_sensor_triggers_sleep_only_on_open_to_close_transition() {
         parse_suspend_timeout_cfg("screenTimeout=60\nsuspendTimeout=45\n"),
         Some(Some(Duration::from_secs(45)))
     );
-    assert_eq!(
-        parse_suspend_timeout_cfg("suspendTimeout=0\n"),
-        Some(None)
-    );
+    assert_eq!(parse_suspend_timeout_cfg("suspendTimeout=0\n"), Some(None));
     let sd = TempSd::new("suspend_cfg");
     let paths = sd.paths();
     assert_eq!(read_suspend_timeout(&paths), Some(Duration::from_secs(30)));
-    sd.touch(".userdata/shared/.minui/minuisettings.txt", b"suspendTimeout=15\n");
+    sd.touch(
+        ".userdata/shared/.minui/minuisettings.txt",
+        b"suspendTimeout=15\n",
+    );
     assert_eq!(read_suspend_timeout(&paths), Some(Duration::from_secs(15)));
 }
 
@@ -947,7 +986,8 @@ fn iconic_special_cartridge_shells_apply_across_consoles() {
 
     let default_n64 = MediaStyle::for_system("N64", "Super Mario 64").shell_color;
     let yellow_dk64 = MediaStyle::for_system("N64", "Donkey Kong 64").shell_color;
-    let gold_oot = MediaStyle::for_system("N64", "The Legend of Zelda: Ocarina of Time").shell_color;
+    let gold_oot =
+        MediaStyle::for_system("N64", "The Legend of Zelda: Ocarina of Time").shell_color;
     let blue_thps1 = MediaStyle::for_system("N64", "Tony Hawk's Pro Skater").shell_color;
     let yellow_thps2 = MediaStyle::for_system("N64", "Tony Hawk's Pro Skater 2").shell_color;
     let green_army = MediaStyle::for_system("N64", "Army Men: Sarge's Heroes").shell_color;
@@ -982,7 +1022,10 @@ fn appearance_mode_config_roundtrips_and_cycles() {
     assert_eq!(AppearanceMode::from_cfg_str("LIGHT"), AppearanceMode::Light);
     assert_eq!(AppearanceMode::from_cfg_str("dark"), AppearanceMode::Dark);
     assert_eq!(AppearanceMode::from_cfg_str("auto"), AppearanceMode::Auto);
-    assert_eq!(AppearanceMode::from_cfg_str("invalid"), AppearanceMode::Auto);
+    assert_eq!(
+        AppearanceMode::from_cfg_str("invalid"),
+        AppearanceMode::Auto
+    );
 
     let sd = TempSd::new("appearance_cfg");
     let cfg_path = sd.paths().config_path();
@@ -991,8 +1034,10 @@ fn appearance_mode_config_roundtrips_and_cycles() {
         AppearanceMode::Light,
         AppearanceMode::Dark,
     ] {
-        let mut cfg = UserConfig::default();
-        cfg.appearance = mode;
+        let cfg = UserConfig {
+            appearance: mode,
+            ..Default::default()
+        };
         cfg.save(&cfg_path).unwrap();
         assert_eq!(UserConfig::load(&cfg_path).appearance, mode);
     }
@@ -1277,13 +1322,13 @@ fn chord_button_distinguishes_tap_from_vol_chord_and_long_hold() {
 
 #[test]
 fn renders_distinct_console_decks_for_all_media_shapes() {
-    use std::collections::HashSet;
     use nextui_slotlike::config::AppearanceMode;
     use nextui_slotlike::console_shapes::{
         render_console_back_for_shape, render_console_front_for_shape,
     };
     use nextui_slotlike::media_style::shape_from_tag;
     use nextui_slotlike::theme::ThemeRegistry;
+    use std::collections::HashSet;
 
     let registry = ThemeRegistry::builtin_only();
     let zen_light = registry
@@ -1380,7 +1425,11 @@ fn seated_cart_bottom_y_aligns_handheld_top_flush_with_console() {
             let snes_h = (g.hero_h as f32) * MediaShape::Snes.relative_scale();
             let snes_bottom = seated_cart_bottom_y(&g, MediaShape::Snes, snes_h);
             assert!(
-                (snes_bottom - (g.console_slot_y as f32 + MediaShape::Snes.cart_insert_depth_ratio() * snes_h)).abs() < 0.01
+                (snes_bottom
+                    - (g.console_slot_y as f32
+                        + MediaShape::Snes.cart_insert_depth_ratio() * snes_h))
+                    .abs()
+                    < 0.01
             );
         }
     }

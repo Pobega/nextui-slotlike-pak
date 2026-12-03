@@ -25,8 +25,12 @@ const FOCUSED_INDEX: usize = 1;
 const SAMPLE_STATUS: &str = "11:15  84%";
 
 pub fn render_all_theme_screenshots(out_dir: &Path) -> Result<Vec<PathBuf>, String> {
-    fs::create_dir_all(out_dir)
-        .map_err(|e| format!("failed to create theme output dir {}: {e}", out_dir.display()))?;
+    fs::create_dir_all(out_dir).map_err(|e| {
+        format!(
+            "failed to create theme output dir {}: {e}",
+            out_dir.display()
+        )
+    })?;
 
     let default_text = TextEngine::load(None)?;
     let collection = preview::build_preview_library();
@@ -50,13 +54,8 @@ pub fn render_all_theme_screenshots(out_dir: &Path) -> Result<Vec<PathBuf>, Stri
             (AppearanceMode::Dark, "dark"),
         ] {
             let theme = base_theme.resolved_for_appearance(mode);
-            let canvas = render_theme_frame(
-                text,
-                &theme,
-                &collection.games,
-                FOCUSED_INDEX,
-                active_style,
-            );
+            let canvas =
+                render_theme_frame(text, &theme, &collection.games, FOCUSED_INDEX, active_style);
 
             let filename = format!("{:02}_{}_{}.png", idx + 1, theme.id, suffix);
             let path = out_dir.join(filename);
@@ -94,8 +93,12 @@ const CONSOLE_SAMPLES: &[(&str, &str)] = &[
 ];
 
 pub fn render_all_console_screenshots(out_dir: &Path) -> Result<Vec<PathBuf>, String> {
-    fs::create_dir_all(out_dir)
-        .map_err(|e| format!("failed to create console output dir {}: {e}", out_dir.display()))?;
+    fs::create_dir_all(out_dir).map_err(|e| {
+        format!(
+            "failed to create console output dir {}: {e}",
+            out_dir.display()
+        )
+    })?;
 
     let text = TextEngine::load(None)?;
     let registry = ThemeRegistry::builtin_only();
@@ -175,7 +178,18 @@ fn render_console_closeup(text: &TextEngine, theme: &Theme, game: &GameEntry) ->
         let disc_size = (g.hero_h as f32) * style.shape.relative_scale() * 0.85;
         let dst_x = (g.width as f32 - disc_size) * 0.5;
         let dst_y = g.console_slot_y as f32 - disc_size * 0.55;
-        blit_cart_rotated_clipped(&mut full, &disc, dst_x, dst_y, disc_size, disc_size, 0.0, 1.0, 1.0, slot_clip_y);
+        blit_cart_rotated_clipped(
+            &mut full,
+            &disc,
+            dst_x,
+            dst_y,
+            disc_size,
+            disc_size,
+            0.0,
+            1.0,
+            1.0,
+            slot_clip_y,
+        );
     } else {
         let variant = if theme.layout == LayoutMode::EditorialInk {
             MediaRenderVariant::InkColor
@@ -263,8 +277,12 @@ fn compose_console_contact_sheet(tiles: &[PixelCanvas], bg_color: Color) -> Pixe
 }
 
 fn save_canvas_png(canvas: &PixelCanvas, path: &Path) -> Result<(), String> {
-    let img = RgbaImage::from_raw(canvas.width as u32, canvas.height as u32, canvas.data.clone())
-        .ok_or_else(|| format!("invalid image buffer for {}", path.display()))?;
+    let img = RgbaImage::from_raw(
+        canvas.width as u32,
+        canvas.height as u32,
+        canvas.data.clone(),
+    )
+    .ok_or_else(|| format!("invalid image buffer for {}", path.display()))?;
     img.save(path)
         .map_err(|e| format!("failed to save {}: {e}", path.display()))
 }
@@ -322,15 +340,16 @@ fn draw_canvas_carousel(
     focused_idx: usize,
     theme: &Theme,
 ) {
-    let poses =
-        compute_idle_carousel_poses(g, games, focused_idx, focused_idx as f32, 0.0, theme);
+    let poses = compute_idle_carousel_poses(g, games, focused_idx, focused_idx as f32, 0.0, theme);
 
     for pose in poses {
         let game = &games[pose.idx];
         let dst_y = pose.bottom_y - pose.draw_h;
         let dst_x = pose.cx - pose.draw_w * 0.5;
 
-        if pose.shadow_alpha > 0.01 && (theme.layout != LayoutMode::CardFan || pose.idx == focused_idx) {
+        if pose.shadow_alpha > 0.01
+            && (theme.layout != LayoutMode::CardFan || pose.idx == focused_idx)
+        {
             draw_canvas_contact_shadow(
                 canvas,
                 pose.cx as i32,
@@ -368,7 +387,9 @@ fn draw_canvas_chevrons(
 ) {
     let cy = (g.hero_resting_bottom - g.hero_h as f32 * 0.5).round() as i32;
     let size = 9;
-    let left_col = theme.text_muted.with_alpha(if focused_idx > 0 { 96 } else { 32 });
+    let left_col = theme
+        .text_muted
+        .with_alpha(if focused_idx > 0 { 96 } else { 32 });
     let right_col = theme
         .text_muted
         .with_alpha(if focused_idx + 1 < total { 96 } else { 32 });
@@ -382,14 +403,7 @@ fn draw_canvas_chevrons(
     draw_line_canvas(canvas, rx, cy, rx - size, cy + size, right_col);
 }
 
-fn draw_line_canvas(
-    canvas: &mut PixelCanvas,
-    x0: i32,
-    y0: i32,
-    x1: i32,
-    y1: i32,
-    col: Color,
-) {
+fn draw_line_canvas(canvas: &mut PixelCanvas, x0: i32, y0: i32, x1: i32, y1: i32, col: Color) {
     let steps = (x1 - x0).abs().max((y1 - y0).abs()).max(1);
     for i in 0..=steps {
         let t = i as f32 / steps as f32;
@@ -442,16 +456,7 @@ fn blit_cart_rotated(
 ) {
     let max_y = canvas.height;
     blit_cart_rotated_clipped(
-        canvas,
-        src,
-        dst_x,
-        dst_y,
-        dst_w,
-        dst_h,
-        angle_deg,
-        alpha_f,
-        tint_f,
-        max_y,
+        canvas, src, dst_x, dst_y, dst_w, dst_h, angle_deg, alpha_f, tint_f, max_y,
     );
 }
 
@@ -590,14 +595,7 @@ fn draw_canvas_focus_caption(
                     let active_col = theme.accent_override.unwrap_or(theme.text_primary);
                     for i in 0..total_games {
                         if i == focused_idx {
-                            canvas.fill_rounded_rect(
-                                x,
-                                g.dots_y - 3,
-                                active_w,
-                                6,
-                                3.0,
-                                active_col,
-                            );
+                            canvas.fill_rounded_rect(x, g.dots_y - 3, active_w, 6, 3.0, active_col);
                             x += active_w + gap;
                         } else {
                             canvas.fill_circle(

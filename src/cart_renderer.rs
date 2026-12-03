@@ -127,13 +127,7 @@ impl PixelCanvas {
         self.fill_label(rect, Color::rgb(26, 28, 32));
     }
 
-    pub fn blit_cover_fit_label(
-        &mut self,
-        src: &[u8],
-        src_w: u32,
-        src_h: u32,
-        rect: &LabelBounds,
-    ) {
+    pub fn blit_cover_fit_label(&mut self, src: &[u8], src_w: u32, src_h: u32, rect: &LabelBounds) {
         if src_w == 0 || src_h == 0 || rect.w <= 0 || rect.h <= 0 {
             return;
         }
@@ -630,9 +624,12 @@ pub fn render_cartridge_for_theme(
     }
 
     match variant {
-        MediaRenderVariant::Standard => {
-            render_standard_cartridge(game, text_engine, &style, ShellFinish::from_layout(theme.layout))
-        }
+        MediaRenderVariant::Standard => render_standard_cartridge(
+            game,
+            text_engine,
+            &style,
+            ShellFinish::from_layout(theme.layout),
+        ),
         MediaRenderVariant::InkColor => {
             render_ink_cartridge(game, text_engine, theme, &style, true)
         }
@@ -662,10 +659,7 @@ fn render_standard_cartridge(
 
     canvas.draw_recessed_label_well(&label_rect, style.shell_color);
 
-    let loaded_art = game
-        .boxart_path
-        .as_deref()
-        .and_then(load_image_rgba);
+    let loaded_art = game.boxart_path.as_deref().and_then(load_image_rgba);
     let has_boxart = loaded_art.is_some();
 
     if let Some((art_rgba, aw, ah)) = loaded_art {
@@ -838,12 +832,7 @@ fn draw_ink_fallback_label(
 
     let band_h = (rect.h / 5).clamp(20, 28);
     let band_col = accent.lerp(style.accent_color, 0.35);
-    fill_clipped_top_band(
-        canvas,
-        &rect.offset(0, 0, -2),
-        band_h,
-        band_col,
-    );
+    fill_clipped_top_band(canvas, &rect.offset(0, 0, -2), band_h, band_col);
     if style.shape == MediaShape::UmdCase {
         let cx = rect.x as f32 + rect.w as f32 * 0.5;
         let cy = rect.y as f32 + rect.h as f32 * 0.5;
@@ -1169,7 +1158,10 @@ fn render_ink_disc_tray(
     let bw = width - pad * 2;
     let bh = height - pad * 2;
 
-    if matches!(style.shape, MediaShape::JewelCase | MediaShape::DreamcastCase) {
+    if matches!(
+        style.shape,
+        MediaShape::JewelCase | MediaShape::DreamcastCase
+    ) {
         let _ = render_ink_shell(&mut canvas, style.shape, bx, by, bw, bh, paper, ink);
     } else {
         let w = bw as f32;
@@ -1188,7 +1180,11 @@ fn render_ink_disc_tray(
                 } else {
                     paper
                 };
-                canvas.blend_px(px, py, base.with_alpha(((base.a as f32) * cov).round() as u8));
+                canvas.blend_px(
+                    px,
+                    py,
+                    base.with_alpha(((base.a as f32) * cov).round() as u8),
+                );
             }
         }
     }
@@ -1217,7 +1213,10 @@ pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
     let bw = width - pad * 2;
     let bh = height - pad * 2;
 
-    if matches!(style.shape, MediaShape::JewelCase | MediaShape::DreamcastCase) {
+    if matches!(
+        style.shape,
+        MediaShape::JewelCase | MediaShape::DreamcastCase
+    ) {
         canvas.fill_beveled_rounded_rect(bx, by, bw, bh, 5.0, Color::rgb(190, 198, 212));
         let spine_w = 20;
         canvas.fill_rounded_rect(bx + 2, by + 2, spine_w, bh - 4, 3.0, Color::rgb(30, 32, 36));
@@ -1241,7 +1240,13 @@ pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
             3.0,
             TRAY_INTERIOR_COLOR,
         );
-        draw_tray_ribs(&mut canvas, bx + spine_w + 6, by + 6, bw - spine_w - 12, bh - 12);
+        draw_tray_ribs(
+            &mut canvas,
+            bx + spine_w + 6,
+            by + 6,
+            bw - spine_w - 12,
+            bh - 12,
+        );
     } else {
         canvas.fill_beveled_rounded_rect(bx, by, bw, bh, 12.0, Color::rgb(214, 218, 226));
         canvas.fill_rounded_rect(bx + 5, by + 5, bw - 10, bh - 10, 9.0, TRAY_INTERIOR_COLOR);
@@ -1285,7 +1290,8 @@ fn draw_disc_well_and_spindle(canvas: &mut PixelCanvas, cx: f32, cy: f32, well_r
             let angle = dy.atan2(dx);
 
             // Molded corner retainer tabs at 45-degree diagonals
-            let corner_diag = (angle.abs() - std::f32::consts::FRAC_PI_4).abs()
+            let corner_diag = (angle.abs() - std::f32::consts::FRAC_PI_4)
+                .abs()
                 .min(((std::f32::consts::PI - angle.abs()) - std::f32::consts::FRAC_PI_4).abs());
             if corner_diag < 0.16 && dist >= well_r - 2.0 && dist <= well_r + 4.5 {
                 let cov = annulus_coverage(dist, well_r - 2.0, well_r + 4.5);
@@ -1300,7 +1306,11 @@ fn draw_disc_well_and_spindle(canvas: &mut PixelCanvas, cx: f32, cy: f32, well_r
             // Well outer bevel ring
             if dist >= well_r - 1.0 && dist <= well_r + 2.5 {
                 let cov = annulus_coverage(dist, well_r - 1.0, well_r + 2.5);
-                let ring_col = if dx + dy < 0.0 { bevel_dark } else { bevel_light };
+                let ring_col = if dx + dy < 0.0 {
+                    bevel_dark
+                } else {
+                    bevel_light
+                };
                 canvas.blend_px(px, py, ring_col.with_alpha((cov * 235.0).round() as u8));
                 continue;
             }
@@ -1320,8 +1330,8 @@ fn draw_disc_well_and_spindle(canvas: &mut PixelCanvas, cx: f32, cy: f32, well_r
                     let hole_col = Color::rgb(11, 13, 17);
                     canvas.blend_px(px, py, hole_col.with_alpha((hub_cov * 255.0).round() as u8));
                 } else if dist < 12.8 {
-                    let sector = ((angle + std::f32::consts::PI) / (std::f32::consts::TAU / 3.0))
-                        .fract();
+                    let sector =
+                        ((angle + std::f32::consts::PI) / (std::f32::consts::TAU / 3.0)).fract();
                     let is_notch = !(0.12..0.88).contains(&sector);
                     let tooth_col = if is_notch {
                         Color::rgb(17, 19, 25)
@@ -1330,14 +1340,22 @@ fn draw_disc_well_and_spindle(canvas: &mut PixelCanvas, cx: f32, cy: f32, well_r
                     } else {
                         Color::rgb(58, 63, 74)
                     };
-                    canvas.blend_px(px, py, tooth_col.with_alpha((hub_cov * 255.0).round() as u8));
+                    canvas.blend_px(
+                        px,
+                        py,
+                        tooth_col.with_alpha((hub_cov * 255.0).round() as u8),
+                    );
                 } else {
                     let flange_col = if dist > 16.5 {
                         Color::rgb(18, 20, 26)
                     } else {
                         Color::rgb(40, 44, 54)
                     };
-                    canvas.blend_px(px, py, flange_col.with_alpha((hub_cov * 255.0).round() as u8));
+                    canvas.blend_px(
+                        px,
+                        py,
+                        flange_col.with_alpha((hub_cov * 255.0).round() as u8),
+                    );
                 }
             }
         }
@@ -1541,7 +1559,7 @@ fn draw_disc_rings_and_sheen(canvas: &mut PixelCanvas, cx: f32, cy: f32) {
             let dist = (dx * dx + dy * dy).sqrt();
 
             // Clear outside outer disc radius or inside center spindle hole
-            if dist < DISC_R_HOLE - 0.5 || dist > DISC_R_OUTER + 0.5 {
+            if !(DISC_R_HOLE - 0.5..=DISC_R_OUTER + 0.5).contains(&dist) {
                 let idx = ((py * canvas.width + px) * 4) as usize;
                 canvas.data[idx..idx + 4].fill(0);
                 continue;

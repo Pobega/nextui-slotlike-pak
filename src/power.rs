@@ -382,7 +382,10 @@ fn read_hallkey_open() -> Option<bool> {
 
 pub fn read_suspend_timeout(paths: &NextUiPaths) -> Option<Duration> {
     let candidates = [
-        paths.shared_userdata.join(".minui").join("minuisettings.txt"),
+        paths
+            .shared_userdata
+            .join(".minui")
+            .join("minuisettings.txt"),
         paths.userdata.join(".minui").join("minuisettings.txt"),
         paths.shared_userdata.join("minuisettings.txt"),
     ];
@@ -444,12 +447,22 @@ fn is_charging_or_usb_powered() -> bool {
 }
 
 fn read_disp_brightness() -> usize {
-    let Ok(file) = OpenOptions::new().read(true).write(true).open(DISP_DEV_PATH) else {
+    let Ok(file) = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(DISP_DEV_PATH)
+    else {
         return DEFAULT_BRIGHTNESS_FALLBACK;
     };
     use std::os::unix::io::AsRawFd;
     let mut param = [0usize; 4];
-    let rc = unsafe { libc::ioctl(file.as_raw_fd(), DISP_LCD_GET_BRIGHTNESS, param.as_mut_ptr()) };
+    let rc = unsafe {
+        libc::ioctl(
+            file.as_raw_fd(),
+            DISP_LCD_GET_BRIGHTNESS,
+            param.as_mut_ptr(),
+        )
+    };
     if rc > 0 {
         rc as usize
     } else {
@@ -458,13 +471,21 @@ fn read_disp_brightness() -> usize {
 }
 
 fn set_disp_brightness(brightness: usize) {
-    let Ok(file) = OpenOptions::new().read(true).write(true).open(DISP_DEV_PATH) else {
+    let Ok(file) = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(DISP_DEV_PATH)
+    else {
         return;
     };
     use std::os::unix::io::AsRawFd;
     let mut param = [0usize, brightness, 0, 0];
     unsafe {
-        libc::ioctl(file.as_raw_fd(), DISP_LCD_SET_BRIGHTNESS, param.as_mut_ptr());
+        libc::ioctl(
+            file.as_raw_fd(),
+            DISP_LCD_SET_BRIGHTNESS,
+            param.as_mut_ptr(),
+        );
     }
 }
 

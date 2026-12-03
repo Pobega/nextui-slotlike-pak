@@ -310,24 +310,72 @@ pub fn render_console_front_for_shape(
     let front_h = g.console_h - front_y + 12;
 
     match shape {
-        MediaShape::Snes => {
-            draw_snes_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::N64 => {
-            draw_n64_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::Nes => {
-            draw_nes_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::Genesis => {
-            draw_genesis_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::MasterSystem => {
-            draw_sms_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::AtariCart => {
-            draw_atari_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
+        MediaShape::Snes => draw_snes_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::N64 => draw_n64_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::Nes => draw_nes_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::Genesis => draw_genesis_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::MasterSystem => draw_sms_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::AtariCart => draw_atari_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
         MediaShape::GameBoy => draw_gb_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, &pal),
         MediaShape::GameBoyColor => {
             draw_gbc_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, &pal)
@@ -335,39 +383,127 @@ pub fn render_console_front_for_shape(
         MediaShape::GameBoyAdvance => {
             draw_gba_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, &pal)
         }
-        MediaShape::DsCard => {
-            draw_ds_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::JewelCase => {
-            draw_ps1_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::DreamcastCase => {
-            draw_dreamcast_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::UmdCase => {
-            draw_psp_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::HuCard => {
-            draw_tg16_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::GameGear => {
-            draw_gg_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::NeoGeoPocket => {
-            draw_ngpc_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::WonderSwan => {
-            draw_ws_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::ArcadeMvs => {
-            draw_mvs_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::Pico8 => {
-            draw_pico_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
-        MediaShape::GenericCart => {
-            draw_generic_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, led_active, &pal)
-        }
+        MediaShape::DsCard => draw_ds_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::JewelCase => draw_ps1_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::DreamcastCase => draw_dreamcast_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::UmdCase => draw_psp_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::HuCard => draw_tg16_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::GameGear => draw_gg_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::NeoGeoPocket => draw_ngpc_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::WonderSwan => draw_ws_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::ArcadeMvs => draw_mvs_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::Pico8 => draw_pico_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::GenericCart => draw_generic_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
     }
 
     canvas
@@ -422,7 +558,13 @@ fn draw_flush_top_bay(
         canvas.fill_rect_blend(mx, slot_y - 4, mw, 12, pal.slot);
         canvas.fill_rect_blend(mx - 1, top_y, 2, bay_h, pal.outline);
         canvas.fill_rect_blend(mx + mw - 1, top_y, 2, bay_h, pal.outline);
-        canvas.fill_rect_blend(mx - bezel_pad, top_y + 1, 1, bay_h - 1, pal.outline.with_alpha(120));
+        canvas.fill_rect_blend(
+            mx - bezel_pad,
+            top_y + 1,
+            1,
+            bay_h - 1,
+            pal.outline.with_alpha(120),
+        );
         canvas.fill_rect_blend(
             mx + mw + bezel_pad - 1,
             top_y + 1,
@@ -476,7 +618,13 @@ fn draw_rear_model_sticker(
     let band_h = (h * 28 / 100).max(6);
     if pal.is_ink {
         canvas.fill_rect_blend(x + 2, y + band_h, w - 4, 1, pal.outline);
-        canvas.fill_rect_blend(x + 8, y + band_h / 2, w - 16, 1, pal.outline.with_alpha(150));
+        canvas.fill_rect_blend(
+            x + 8,
+            y + band_h / 2,
+            w - 16,
+            1,
+            pal.outline.with_alpha(150),
+        );
     } else {
         canvas.fill_rounded_rect(x + 1, y + 1, w - 2, band_h, 1.5, header_col);
     }
@@ -510,7 +658,14 @@ fn draw_rear_model_sticker(
     }
 }
 
-fn draw_thumb_notch(canvas: &mut PixelCanvas, cx: i32, y: i32, w: i32, depth: i32, pal: &ConsolePalette) {
+fn draw_thumb_notch(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    y: i32,
+    w: i32,
+    depth: i32,
+    pal: &ConsolePalette,
+) {
     let x = cx - w / 2;
     if pal.is_ink {
         canvas.fill_stroke_rounded_rect(x, y - 1, w, depth + 2, 3.0, 1.2, pal.body, pal.outline);
@@ -539,16 +694,7 @@ fn draw_slot_cavity(
         pal.recess,
     );
     if pal.is_ink {
-        canvas.fill_stroke_rounded_rect(
-            mx,
-            slot_y - 7,
-            mw,
-            15,
-            radius,
-            1.4,
-            pal.slot,
-            pal.outline,
-        );
+        canvas.fill_stroke_rounded_rect(mx, slot_y - 7, mw, 15, radius, 1.4, pal.slot, pal.outline);
     } else {
         canvas.fill_rounded_rect(mx, slot_y - 7, mw, 15, radius, pal.slot);
         canvas.fill_rect_blend(mx + 4, slot_y - 2, mw - 8, 1, pal.rim_highlight);
@@ -617,6 +763,7 @@ fn draw_led_dot(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_led_triangle(
     canvas: &mut PixelCanvas,
     cx: i32,
@@ -659,6 +806,7 @@ fn draw_led_triangle(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_shoulder_triggers(
     canvas: &mut PixelCanvas,
     cx: i32,
@@ -670,7 +818,16 @@ fn draw_shoulder_triggers(
     pal: &ConsolePalette,
 ) {
     let col = pal.tint(trig_col);
-    canvas.fill_stroke_rounded_rect(cx + 6, 2, trig_w, trig_h, radius, pal.stroke_w, col, pal.outline);
+    canvas.fill_stroke_rounded_rect(
+        cx + 6,
+        2,
+        trig_w,
+        trig_h,
+        radius,
+        pal.stroke_w,
+        col,
+        pal.outline,
+    );
     canvas.fill_stroke_rounded_rect(
         cx + cw - trig_w - 6,
         2,
@@ -707,6 +864,7 @@ fn draw_vent_louvers(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_slider_switch(
     canvas: &mut PixelCanvas,
     x: i32,
@@ -899,7 +1057,11 @@ fn draw_snes_front(
             16,
             3.0,
             1.1,
-            if pal.is_ink { pal.body } else { Color::rgb(68, 70, 78) },
+            if pal.is_ink {
+                pal.body
+            } else {
+                Color::rgb(68, 70, 78)
+            },
             pal.outline,
         );
     }
@@ -917,7 +1079,16 @@ fn draw_n64_back(
     pal: &ConsolePalette,
 ) {
     let hump_w = (cw * 22 / 100).max(48);
-    canvas.fill_stroke_rounded_rect(cx + 8, 2, hump_w, 22, 11.0, pal.stroke_w, pal.body, pal.outline);
+    canvas.fill_stroke_rounded_rect(
+        cx + 8,
+        2,
+        hump_w,
+        22,
+        11.0,
+        pal.stroke_w,
+        pal.body,
+        pal.outline,
+    );
     canvas.fill_stroke_rounded_rect(
         cx + cw - hump_w - 8,
         2,
@@ -1042,7 +1213,16 @@ fn draw_nes_front(
     pal: &ConsolePalette,
 ) {
     let lower_col = pal.tint(NES_LOWER_GREY);
-    canvas.fill_stroke_rounded_rect(cx, front_y, cw, front_h, 3.0, pal.stroke_w, lower_col, pal.outline);
+    canvas.fill_stroke_rounded_rect(
+        cx,
+        front_y,
+        cw,
+        front_h,
+        3.0,
+        pal.stroke_w,
+        lower_col,
+        pal.outline,
+    );
 
     let upper_h = 19;
     canvas.fill_stroke_rounded_rect(
@@ -1093,7 +1273,11 @@ fn draw_nes_front(
             16,
             2.0,
             1.0,
-            if pal.is_ink { pal.body } else { Color::rgb(52, 54, 60) },
+            if pal.is_ink {
+                pal.body
+            } else {
+                Color::rgb(52, 54, 60)
+            },
             pal.outline,
         );
     }
@@ -1104,7 +1288,11 @@ fn draw_nes_front(
     if !pal.is_ink && led_active {
         canvas.draw_radial_glow((led_x + 5) as f32, (led_y + 3) as f32, 13.0, led, 140);
     }
-    let led_fill = if pal.is_ink && !led_active { pal.body } else { led };
+    let led_fill = if pal.is_ink && !led_active {
+        pal.body
+    } else {
+        led
+    };
     canvas.fill_stroke_rounded_rect(led_x, led_y, 10, 6, 1.0, 1.0, led_fill, pal.outline);
 
     for bx in [cx + 36, cx + 66] {
@@ -1713,7 +1901,13 @@ fn draw_ds_front(
     draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 10.0, mx, mw, pal);
 
     let hinge_y = front_y + 18;
-    canvas.fill_rect_blend(cx + 12, hinge_y, cw - 24, 2, pal.detail_stroke(Color::rgb(192, 196, 204)));
+    canvas.fill_rect_blend(
+        cx + 12,
+        hinge_y,
+        cw - 24,
+        2,
+        pal.detail_stroke(Color::rgb(192, 196, 204)),
+    );
     canvas.fill_stroke_rounded_rect(
         cx + cw / 2 - 42,
         hinge_y - 4,
@@ -1784,13 +1978,31 @@ fn draw_ps1_front(
     draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 5.0, mx, mw, pal);
 
     let btn_y = (front_y + 22) as f32;
-    canvas.fill_circle((cx + 30) as f32, btn_y, 11.0, pal.tint(shift_color(PS1_GREY, -18)));
+    canvas.fill_circle(
+        (cx + 30) as f32,
+        btn_y,
+        11.0,
+        pal.tint(shift_color(PS1_GREY, -18)),
+    );
     canvas.stroke_circle((cx + 30) as f32, btn_y, 11.0, 1.3, pal.outline);
 
-    canvas.fill_circle((cx + 54) as f32, btn_y + 3.0, 6.5, pal.tint(shift_color(PS1_GREY, -18)));
+    canvas.fill_circle(
+        (cx + 54) as f32,
+        btn_y + 3.0,
+        6.5,
+        pal.tint(shift_color(PS1_GREY, -18)),
+    );
     canvas.stroke_circle((cx + 54) as f32, btn_y + 3.0, 6.5, 1.2, pal.outline);
 
-    draw_led_dot(canvas, (cx + 72) as f32, btn_y - 4.0, 3.0, LED_GREEN, led_active, pal);
+    draw_led_dot(
+        canvas,
+        (cx + 72) as f32,
+        btn_y - 4.0,
+        3.0,
+        LED_GREEN,
+        led_active,
+        pal,
+    );
 
     let open_x = (cx + cw - 30) as f32;
     canvas.fill_circle(open_x, btn_y, 11.0, pal.tint(shift_color(PS1_GREY, -18)));
@@ -1887,7 +2099,11 @@ fn draw_psp_back(
     draw_shoulder_triggers(canvas, cx, cw, trig_w, 16, 8.0, PSP_TRIGGER_SMOKE, pal);
     draw_deck_back_box(canvas, cx, 6, cw, ch, 20.0, pal);
 
-    let trim_col = if pal.is_ink { pal.outline } else { PSP_SILVER_TRIM };
+    let trim_col = if pal.is_ink {
+        pal.outline
+    } else {
+        PSP_SILVER_TRIM
+    };
     canvas.fill_rect_blend(cx + 22, 10, cw - 44, 2, trim_col);
     draw_slot_cavity(canvas, mx, slot_y, mw, 4, 3.0, pal);
 }
@@ -1905,7 +2121,11 @@ fn draw_psp_front(
     pal: &ConsolePalette,
 ) {
     draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 14.0, mx, mw, pal);
-    let trim_col = if pal.is_ink { pal.outline } else { PSP_SILVER_TRIM };
+    let trim_col = if pal.is_ink {
+        pal.outline
+    } else {
+        PSP_SILVER_TRIM
+    };
     canvas.fill_rect_blend(cx + 24, front_y + 6, cw - 48, 2, trim_col);
     canvas.fill_stroke_rounded_rect(
         cx + 36,

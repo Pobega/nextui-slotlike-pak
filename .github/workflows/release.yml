@@ -1,0 +1,189 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 0.1.0 or 0.1.0-rc.1)"
+        required: false
+        type: string
+      bump_type:
+        description: "Version bump type (if version not specified)"
+        default: "patch"
+        required: false
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    name: Check, Lint & Test
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install SDL2 development library
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsdl2-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run formatting, clippy, and tests
+        run: make check
+
+      - name: Smoke-test headless theme rendering
+        run: make render-themes
+
+  build-binaries:
+    name: Build (${{ matrix.platform }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [h700, tg5040]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: cross-${{ matrix.platform }}
+          cache-targets: false
+          cache-directories: target/${{ matrix.platform }}
+
+      - name: Build ${{ matrix.platform }} binary and shim
+        run: make build-${{ matrix.platform }} CONTAINER_RUNTIME=docker
+
+      - name: Fix file permissions for upload
+        run: sudo chown -R "$USER:$USER" build target "${CARGO_HOME:-$HOME/.cargo}"
+
+      - name: Upload ${{ matrix.platform }} artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.platform }}
+          path: build/bin/${{ matrix.platform }}/*
+
+  release:
+    name: Package and Release
+    runs-on: ubuntu-24.04
+    needs: [check, build-binaries]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Determine version
+        id: get_version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_BUMP_TYPE: ${{ github.event.inputs.bump_type }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            VER="${INPUT_VERSION#v}"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            CURRENT=$(jq -r .version pak.json)
+            CURRENT="${CURRENT#v}"
+            BASE_VER="${CURRENT%%-*}"
+            IFS='.' read -r major minor patch <<< "$BASE_VER"
+            case "$INPUT_BUMP_TYPE" in
+              major)
+                major=$((major + 1))
+                minor=0
+                patch=0
+                ;;
+              minor)
+                minor=$((minor + 1))
+                patch=0
+                ;;
+              *)
+                patch=$((patch + 1))
+                ;;
+            esac
+            VER="${major}.${minor}.${patch}"
+          fi
+
+          if [[ "$VER" == *-* ]]; then
+            PRERELEASE="true"
+            MAKE_LATEST="false"
+          else
+            PRERELEASE="false"
+            MAKE_LATEST="true"
+          fi
+
+          echo "VERSION=$VER" >> "$GITHUB_OUTPUT"
+          echo "PRERELEASE=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "MAKE_LATEST=$MAKE_LATEST" >> "$GITHUB_OUTPUT"
+          echo "Selected release version: $VER (prerelease=$PRERELEASE, make_latest=$MAKE_LATEST)"
+
+      - name: Download h700 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: bin-h700
+          path: build/bin/h700
+
+      - name: Download tg5040 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: bin-tg5040
+          path: build/bin/tg5040
+
+      - name: Ensure executable permissions
+        run: chmod +x build/bin/*/slotlike build/bin/*/libslotlike_simple.so launch.sh
+
+      - name: Bump version in pak.json, Cargo.toml, and Cargo.lock
+        run: make bump-version RELEASE_VERSION="${{ steps.get_version.outputs.VERSION }}"
+
+      - name: Build release packages
+        run: |
+          make package
+          unzip -l dist/Slotlike.pak.zip
+
+      - name: Create Git Tag (for workflow_dispatch)
+        if: startsWith(github.ref, 'refs/tags/') != true
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add pak.json Cargo.toml Cargo.lock
+          git diff --cached --quiet || git commit -m "chore(release): v${{ steps.get_version.outputs.VERSION }}"
+          git tag "v${{ steps.get_version.outputs.VERSION }}"
+          git push origin "v${{ steps.get_version.outputs.VERSION }}"
+          git push origin "HEAD:${{ github.ref_name }}"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v${{ steps.get_version.outputs.VERSION }}"
+          name: "v${{ steps.get_version.outputs.VERSION }}"
+          files: dist/Slotlike.pak.zip
+          generate_release_notes: true
+          prerelease: ${{ steps.get_version.outputs.PRERELEASE == 'true' }}
+          make_latest: ${{ steps.get_version.outputs.MAKE_LATEST }}

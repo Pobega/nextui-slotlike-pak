@@ -95,7 +95,8 @@ pub fn load_collection(
             continue;
         };
 
-        let Some((sys_dir, system_name, tag, subfolder_name)) = find_system_parent(&rom_path) else {
+        let Some((sys_dir, system_name, tag, subfolder_name)) = find_system_parent(&rom_path)
+        else {
             continue;
         };
         let Some(emu_path) = resolve_emulator_path(paths, &tag, mock_emus) else {
@@ -476,11 +477,7 @@ pub fn clean_display_title(filename: &str) -> String {
     out.trim().to_string()
 }
 
-pub fn resolve_emulator_path(
-    paths: &NextUiPaths,
-    tag: &str,
-    mock_emus: bool,
-) -> Option<PathBuf> {
+pub fn resolve_emulator_path(paths: &NextUiPaths, tag: &str, mock_emus: bool) -> Option<PathBuf> {
     let pak_name = format!("{tag}.pak");
     let sd_emu = paths
         .sdcard
@@ -602,11 +599,7 @@ pub fn save_recents(recent_path: &Path, records: &[RecentRecord]) -> io::Result<
     fs::write(recent_path, body)
 }
 
-pub fn bump_recent(
-    recent_path: &Path,
-    rel_path: &str,
-    alias: Option<&str>,
-) -> io::Result<()> {
+pub fn bump_recent(recent_path: &Path, rel_path: &str, alias: Option<&str>) -> io::Result<()> {
     let mut records = load_recents(recent_path);
     records.retain(|r| r.rel_path != rel_path);
     records.insert(
@@ -663,11 +656,7 @@ pub fn write_launch_cmd_to(
     let rom = single_quote_escape(&launch_rom.to_string_lossy());
     let cmd = format!("'{emu}' '{rom}'\n");
     fs::write(next_path, cmd)?;
-    bump_recent(
-        &paths.recent_path(),
-        &game.rel_path,
-        game.alias.as_deref(),
-    )?;
+    bump_recent(&paths.recent_path(), &game.rel_path, game.alias.as_deref())?;
     Ok(())
 }
 

@@ -58,22 +58,23 @@ Inside **Menu → Settings**:
 ## Building & Desktop Preview
 
 ```sh
-# Desktop release build & unit tests (requires SDL2 development library)
-make desktop
-make test
+# Format check, clippy, unit tests, shim smoke test, and launch.sh syntax check
+make check
 
 # Self-contained desktop UI preview (no SD card folder required; Q/E cycles themes)
-./target/release/slotlike --preview
+make preview
 
-# Export 720x480 screenshots of all built-in themes
-./target/release/slotlike --render-themes /tmp/slotlike-themes
-
-# Render sample cartridge & disc PNGs for supported systems
-./target/release/slotlike --render-samples /tmp/slotlike-samples
+# Render screenshots and sample assets to build/renders/
+make render-themes
+make render-consoles
+make render-samples
 
 # Cross-compile for h700 + tg5040 and build dist/Slotlike.pak.zip + dist/Tools/<platform>/Slotlike.pak/
-make package
+make release
 
-# Push packaged pak to a TrimUI Smart Pro / Brick (or override PUSH_PLATFORM=h700)
-make push PUSH_PLATFORM=tg5040
+# Build and push to a handheld over ADB (PUSH_PLATFORM defaults to tg5040)
+make push PUSH_PLATFORM=h700
+
+# Push an already-built package without rebuilding
+make push-only PUSH_PLATFORM=h700
 ```

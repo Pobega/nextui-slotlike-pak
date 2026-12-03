@@ -106,7 +106,7 @@ fn render_scifi_cart_art() -> RgbaImage {
             let r = lerp_u8(16, 48, v) + ((u * 26.0) as u8);
             let g = lerp_u8(28, 128, (1.0 - v).powf(1.4));
             let b = lerp_u8(68, 152, 1.0 - (v - 0.45).abs() * 1.4);
-            let mut px = Rgba([r.min(255), g, b, 255]);
+            let mut px = Rgba([r, g, b, 255]);
 
             let dx = x as f32 - cx;
             let dy = y as f32 - cy;

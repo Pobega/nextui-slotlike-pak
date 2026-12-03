@@ -79,6 +79,12 @@ pub struct ToastState {
     pub timer: f32,
 }
 
+impl Default for ToastState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ToastState {
     pub fn new() -> Self {
         Self {

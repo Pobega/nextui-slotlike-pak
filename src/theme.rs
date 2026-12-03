@@ -9,7 +9,10 @@ use crate::sdl::Color;
 
 const BUILTIN_THEMES: &[(&str, &str)] = &[
     ("single-zen", include_str!("../themes/single-zen/theme.cfg")),
-    ("editorial-ink", include_str!("../themes/editorial-ink/theme.cfg")),
+    (
+        "editorial-ink",
+        include_str!("../themes/editorial-ink/theme.cfg"),
+    ),
     (
         "hifi-geometric",
         include_str!("../themes/hifi-geometric/theme.cfg"),
@@ -475,13 +478,20 @@ fn load_dir_themes(themes: &mut Vec<Theme>, dir: &Path) {
     }
 
     for folder in folder_packs {
-        let Some(dir_id) = folder.file_name().and_then(|s| s.to_str()).map(str::to_string) else {
+        let Some(dir_id) = folder
+            .file_name()
+            .and_then(|s| s.to_str())
+            .map(str::to_string)
+        else {
             continue;
         };
         let Ok(raw) = fs::read_to_string(folder.join("theme.cfg")) else {
             continue;
         };
-        upsert_theme(themes, Theme::parse_cfg_with_dir(&dir_id, &raw, Some(folder)));
+        upsert_theme(
+            themes,
+            Theme::parse_cfg_with_dir(&dir_id, &raw, Some(folder)),
+        );
     }
 }
 
@@ -676,7 +686,9 @@ fn render_procedural_backdrop(
 ) {
     let w = g.width;
     let h = g.height;
-    let top = theme.backdrop_top.lerp(system_bg, theme.system_tint_strength);
+    let top = theme
+        .backdrop_top
+        .lerp(system_bg, theme.system_tint_strength);
     let bottom = theme
         .backdrop_bottom
         .lerp(system_bg, theme.system_tint_strength);

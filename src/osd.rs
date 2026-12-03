@@ -54,7 +54,10 @@ pub struct OsdView {
     pub alpha: f32,
 }
 
-pub fn parse_shared_settings_words(words: &[i32], is_trimui: bool) -> Option<HardwareSettingsSnapshot> {
+pub fn parse_shared_settings_words(
+    words: &[i32],
+    is_trimui: bool,
+) -> Option<HardwareSettingsSnapshot> {
     if words.len() < MIN_SHARED_SETTINGS_WORDS {
         return None;
     }

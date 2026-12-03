@@ -191,6 +191,7 @@ pub fn rounded_rect_sdf(px: f32, py: f32, x: f32, y: f32, w: f32, h: f32, r: f32
     out + inside - rad
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn rounded_rect_4_sdf(
     px: f32,
     py: f32,
@@ -289,9 +290,7 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
             let d_arch = ellipse_sdf(rx, ry, w * 0.5, h * 1.45, w * 1.15, h * 1.45);
             smooth_intersect(d_bounds, d_arch, 4.0)
         }
-        MediaShape::Genesis => {
-            rounded_rect_4_sdf(rx, ry, 0.0, 0.0, w, h, 12.0, 12.0, 11.0, 11.0)
-        }
+        MediaShape::Genesis => rounded_rect_4_sdf(rx, ry, 0.0, 0.0, w, h, 12.0, 12.0, 11.0, 11.0),
         MediaShape::MasterSystem => {
             let d_main = rounded_rect_sdf(rx, ry, 0.0, 0.0, w, h, 3.0);
             let notch_w = (w * 0.016).max(2.5);
@@ -305,9 +304,7 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
             }
             d
         }
-        MediaShape::GameGear => {
-            rounded_rect_4_sdf(rx, ry, 0.0, 0.0, w, h, 5.5, 5.5, 3.0, 3.0)
-        }
+        MediaShape::GameGear => rounded_rect_4_sdf(rx, ry, 0.0, 0.0, w, h, 5.5, 5.5, 3.0, 3.0),
         MediaShape::HuCard => rounded_rect_sdf(rx, ry, 0.0, 0.0, w, h, 5.5),
         MediaShape::NeoGeoPocket => {
             let lip_h = h * 0.135;
@@ -504,6 +501,7 @@ fn smooth_sdf_coverage(d: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn fill_sdf_shaded_shell(
     canvas: &mut PixelCanvas,
     shape: MediaShape,
@@ -577,6 +575,7 @@ fn fill_sdf_shaded_shell(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn fill_sdf_ink_shell(
     canvas: &mut PixelCanvas,
     shape: MediaShape,
@@ -636,6 +635,7 @@ pub fn render_shaded_shell(
     default_label_bounds(style.shape, bx, by, bw, bh)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_ink_shell(
     canvas: &mut PixelCanvas,
     shape: MediaShape,
@@ -676,7 +676,13 @@ pub fn draw_ink_mono_interior(
         canvas.stroke_circle(cx, cy, (r * 0.24).max(5.0), 1.3, mid);
     } else {
         canvas.fill_rect_blend(rect.x + 12, rect.y + 15, (rect.w - 24).max(4), 1, faint);
-        canvas.fill_rect_blend(rect.x + 12, rect.y + 22, ((rect.w - 24) * 2 / 3).max(4), 1, faint);
+        canvas.fill_rect_blend(
+            rect.x + 12,
+            rect.y + 22,
+            ((rect.w - 24) * 2 / 3).max(4),
+            1,
+            faint,
+        );
         canvas.fill_rect_blend(
             rect.x + 12,
             rect.y + rect.h - 14,
@@ -775,7 +781,13 @@ fn draw_down_triangle_raw(canvas: &mut PixelCanvas, cx: i32, y: i32, half_w: i32
     }
 }
 
-fn draw_down_triangle(canvas: &mut PixelCanvas, cx: i32, y: i32, half_w: i32, pal: &SurfacePalette) {
+fn draw_down_triangle(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    y: i32,
+    half_w: i32,
+    pal: &SurfacePalette,
+) {
     if !pal.is_ink {
         draw_down_triangle_raw(canvas, cx, y + 1, half_w, pal.groove_light);
     }
@@ -854,7 +866,8 @@ fn draw_gba_crescent_brow(
                     canvas.blend_px(px, py, pal.ink.with_alpha(a));
                 }
             } else {
-                let cov_in = ((fy - y_top + 0.5).clamp(0.0, 1.0)) * ((y_bot - fy + 0.5).clamp(0.0, 1.0));
+                let cov_in =
+                    ((fy - y_top + 0.5).clamp(0.0, 1.0)) * ((y_bot - fy + 0.5).clamp(0.0, 1.0));
                 if cov_in > 0.0 {
                     let a = ((pal.groove_dark.a as f32) * cov_in).round() as u8;
                     canvas.blend_px(px, py, pal.groove_dark.with_alpha(a));
@@ -946,14 +959,44 @@ fn draw_details_gb(
     if pal.is_ink {
         canvas.fill_rect_blend(bx + channel_w, channel_y, 1, channel_h, pal.seam_dark);
         canvas.fill_rect_blend(bx + 1, channel_y, channel_w, 1, pal.seam_dark);
-        canvas.fill_rect_blend(bx + bw - channel_w - 1, channel_y, 1, channel_h, pal.seam_dark);
-        canvas.fill_rect_blend(bx + bw - channel_w - 1, channel_y, channel_w, 1, pal.seam_dark);
+        canvas.fill_rect_blend(
+            bx + bw - channel_w - 1,
+            channel_y,
+            1,
+            channel_h,
+            pal.seam_dark,
+        );
+        canvas.fill_rect_blend(
+            bx + bw - channel_w - 1,
+            channel_y,
+            channel_w,
+            1,
+            pal.seam_dark,
+        );
     } else {
         let recess = pal.groove_dark.with_alpha(115);
         canvas.fill_rect_blend(bx + 1, channel_y, channel_w, channel_h, recess);
-        canvas.fill_rect_blend(bx + channel_w + 1, channel_y, 1, channel_h, pal.groove_light.with_alpha(95));
-        canvas.fill_rect_blend(bx + bw - channel_w - 1, channel_y, channel_w, channel_h, recess);
-        canvas.fill_rect_blend(bx + bw - channel_w - 2, channel_y, 1, channel_h, pal.groove_light.with_alpha(95));
+        canvas.fill_rect_blend(
+            bx + channel_w + 1,
+            channel_y,
+            1,
+            channel_h,
+            pal.groove_light.with_alpha(95),
+        );
+        canvas.fill_rect_blend(
+            bx + bw - channel_w - 1,
+            channel_y,
+            channel_w,
+            channel_h,
+            recess,
+        );
+        canvas.fill_rect_blend(
+            bx + bw - channel_w - 2,
+            channel_y,
+            1,
+            channel_h,
+            pal.groove_light.with_alpha(95),
+        );
     }
 
     let tri_half_w = (bw as f32 * 0.095).round() as i32;
@@ -985,7 +1028,13 @@ fn draw_details_gba(
     if !pal.is_ink {
         let recess = pal.groove_dark.with_alpha(110);
         canvas.fill_rect_blend(bx + inset + 1, rail_y, channel_w, rail_h, recess);
-        canvas.fill_rect_blend(bx + bw - inset - channel_w - 1, rail_y, channel_w, rail_h, recess);
+        canvas.fill_rect_blend(
+            bx + bw - inset - channel_w - 1,
+            rail_y,
+            channel_w,
+            rail_h,
+            recess,
+        );
     }
 
     let tri_half_w = (bw as f32 * 0.09).round() as i32;
@@ -1049,12 +1098,27 @@ fn draw_details_snes(
     let bay_y = by + (bh as f32 * 0.55).round() as i32;
     let bay_h = (by + bh - 2 - bay_y).max(10);
     if pal.is_ink {
-        canvas.fill_stroke_rounded_rect(bay_x, bay_y, bay_w, bay_h, 2.5, 1.3, pal.paper, pal.seam_dark);
+        canvas.fill_stroke_rounded_rect(
+            bay_x,
+            bay_y,
+            bay_w,
+            bay_h,
+            2.5,
+            1.3,
+            pal.paper,
+            pal.seam_dark,
+        );
     } else {
         for row in 0..8 {
             let fade = 1.0 - row as f32 / 8.0;
             let a = (fade * fade * 95.0).round() as u8;
-            canvas.fill_rect_blend(bay_x + 1, bay_y + row, bay_w - 2, 1, pal.groove_dark.with_alpha(a));
+            canvas.fill_rect_blend(
+                bay_x + 1,
+                bay_y + row,
+                bay_w - 2,
+                1,
+                pal.groove_dark.with_alpha(a),
+            );
         }
         canvas.fill_rect_blend(bay_x, bay_y - 1, bay_w, 1, pal.groove_light.with_alpha(135));
         canvas.fill_rect_blend(bay_x, bay_y, bay_w, 1, pal.groove_dark.with_alpha(165));
@@ -1081,13 +1145,37 @@ fn draw_details_snes(
         for row in 0..lock_h {
             let t = row as f32 / lock_h.max(1) as f32;
             let a = ((1.0 - t) * 82.0 + 14.0).round() as u8;
-            canvas.fill_rect_blend(lock_x + 1, lock_y + row, lock_w - 2, 1, pal.groove_dark.with_alpha(a));
+            canvas.fill_rect_blend(
+                lock_x + 1,
+                lock_y + row,
+                lock_w - 2,
+                1,
+                pal.groove_dark.with_alpha(a),
+            );
         }
         canvas.fill_rect_blend(lock_x, lock_y, lock_w, 2, pal.groove_dark.with_alpha(175));
         canvas.fill_rect_blend(lock_x, lock_y, 2, lock_h, pal.groove_dark.with_alpha(145));
-        canvas.fill_rect_blend(lock_x + lock_w - 2, lock_y, 1, lock_h, pal.groove_dark.with_alpha(90));
-        canvas.fill_rect_blend(lock_x + lock_w - 1, lock_y, 1, lock_h, pal.groove_light.with_alpha(145));
-        canvas.fill_rect_blend(lock_x, lock_y + lock_h, lock_w, 1, pal.groove_light.with_alpha(130));
+        canvas.fill_rect_blend(
+            lock_x + lock_w - 2,
+            lock_y,
+            1,
+            lock_h,
+            pal.groove_dark.with_alpha(90),
+        );
+        canvas.fill_rect_blend(
+            lock_x + lock_w - 1,
+            lock_y,
+            1,
+            lock_h,
+            pal.groove_light.with_alpha(145),
+        );
+        canvas.fill_rect_blend(
+            lock_x,
+            lock_y + lock_h,
+            lock_w,
+            1,
+            pal.groove_light.with_alpha(130),
+        );
     }
 }
 
@@ -1137,10 +1225,28 @@ fn draw_details_nes(
         for row in 0..indent_h {
             let t = row as f32 / indent_h.max(1) as f32;
             let a = ((1.0 - t * 0.65) * 90.0).round() as u8;
-            canvas.fill_rect_blend(ch_x + 1, indent_y + row, ch_w - 2, 1, pal.groove_dark.with_alpha(a));
+            canvas.fill_rect_blend(
+                ch_x + 1,
+                indent_y + row,
+                ch_w - 2,
+                1,
+                pal.groove_dark.with_alpha(a),
+            );
         }
-        canvas.fill_rect_blend(ch_x + 1, indent_y, 3, indent_h, pal.groove_dark.with_alpha(75));
-        canvas.fill_rect_blend(ch_x + 1, indent_end, ch_w - 2, 1, pal.groove_light.with_alpha(160));
+        canvas.fill_rect_blend(
+            ch_x + 1,
+            indent_y,
+            3,
+            indent_h,
+            pal.groove_dark.with_alpha(75),
+        );
+        canvas.fill_rect_blend(
+            ch_x + 1,
+            indent_end,
+            ch_w - 2,
+            1,
+            pal.groove_light.with_alpha(160),
+        );
     }
 
     let pad_y = by + (bh as f32 * 0.885).round() as i32;
@@ -1167,7 +1273,13 @@ fn draw_details_nes(
             Color::rgba(0, 0, 0, 0),
             pal.groove_dark.with_alpha(135),
         );
-        canvas.fill_rect_blend(ch_x + 3, pad_y + 1, ch_w - 6, 1, pal.groove_light.with_alpha(120));
+        canvas.fill_rect_blend(
+            ch_x + 3,
+            pad_y + 1,
+            ch_w - 6,
+            1,
+            pal.groove_light.with_alpha(120),
+        );
     }
 
     let tri_cx = bx + (bw as f32 * 0.53).round() as i32;
@@ -1211,11 +1323,23 @@ fn draw_details_n64(
             canvas.fill_rect_blend(lx, py, 2, 1, pal.seam_dark);
             canvas.fill_rect_blend(rx - 1, py, 2, 1, pal.seam_dark);
         } else {
-            canvas.fill_rect_blend(bx + 1, py, cur_w.saturating_sub(1), 1, pal.groove_dark.with_alpha(28));
+            canvas.fill_rect_blend(
+                bx + 1,
+                py,
+                cur_w.saturating_sub(1),
+                1,
+                pal.groove_dark.with_alpha(28),
+            );
             canvas.fill_rect_blend(lx - 1, py, 2, 1, pal.groove_dark.with_alpha(155));
             canvas.fill_rect_blend(lx + 1, py, 1, 1, pal.groove_light.with_alpha(135));
 
-            canvas.fill_rect_blend(rx + 1, py, cur_w.saturating_sub(1), 1, pal.groove_dark.with_alpha(28));
+            canvas.fill_rect_blend(
+                rx + 1,
+                py,
+                cur_w.saturating_sub(1),
+                1,
+                pal.groove_dark.with_alpha(28),
+            );
             canvas.fill_rect_blend(rx, py, 2, 1, pal.groove_dark.with_alpha(155));
             canvas.fill_rect_blend(rx - 1, py, 1, 1, pal.groove_light.with_alpha(135));
         }
@@ -1270,14 +1394,7 @@ fn draw_details_sms(
 
     if pal.is_ink {
         canvas.fill_stroke_rounded_rect(
-            strip_x,
-            strip_y,
-            strip_w,
-            strip_h,
-            2.5,
-            1.4,
-            pal.paper,
-            pal.ink,
+            strip_x, strip_y, strip_w, strip_h, 2.5, 1.4, pal.paper, pal.ink,
         );
     } else {
         let sms_red = Color::rgb(176, 30, 28);
@@ -1367,8 +1484,15 @@ fn draw_details_gg(
                 4.0,
                 4.0,
             );
-            let d_top_band =
-                rounded_rect_sdf(fx, fy, bx as f32 - 4.0, by as f32 - 4.0, bw as f32 + 8.0, cowl_y - by as f32 + cowl_r + 4.0, 0.0);
+            let d_top_band = rounded_rect_sdf(
+                fx,
+                fy,
+                bx as f32 - 4.0,
+                by as f32 - 4.0,
+                bw as f32 + 8.0,
+                cowl_y - by as f32 + cowl_r + 4.0,
+                0.0,
+            );
             let d_left_arm = rounded_rect_4_sdf(
                 fx,
                 fy,
@@ -1397,25 +1521,35 @@ fn draw_details_gg(
 
             if pal.is_ink {
                 let ring = (1.15 - d_hood.abs()).clamp(0.0, 1.0);
-                if ring > 0.0 && fy > by as f32 + 4.0 && fx > bx as f32 + 2.5 && fx < bx as f32 + bw as f32 - 2.5 {
+                if ring > 0.0
+                    && fy > by as f32 + 4.0
+                    && fx > bx as f32 + 2.5
+                    && fx < bx as f32 + bw as f32 - 2.5
+                {
                     let a = ((pal.ink.a as f32) * ring * 0.85).round() as u8;
                     canvas.blend_px(px, py, pal.ink.with_alpha(a));
                 }
-            } else {
-                if d_hood <= 0.0 {
-                    let hi = (1.0 - (-d_hood / 6.0).min(1.0)) * 34.0 + 18.0;
-                    canvas.blend_px(px, py, pal.groove_light.with_alpha(hi.round() as u8));
-                    let rim = (1.0 - (d_hood + 0.8).abs()).clamp(0.0, 1.0);
-                    if rim > 0.0 && fy > by as f32 + 4.0 && fx > bx as f32 + 2.5 && fx < bx as f32 + bw as f32 - 2.5 {
-                        canvas.blend_px(px, py, pal.groove_light.with_alpha((rim * 115.0).round() as u8));
-                    }
-                } else if d_hood < wall_w + 1.5 {
-                    let t = (d_hood / (wall_w + 1.5)).clamp(0.0, 1.0);
-                    let shadow_a = ((1.0 - t) * 155.0).round() as u8;
-                    canvas.blend_px(px, py, pal.groove_dark.with_alpha(shadow_a));
-                } else if d_arch < 0.0 && fy < by as f32 + bh as f32 * 0.185 {
-                    canvas.blend_px(px, py, pal.groove_dark.with_alpha(50));
+            } else if d_hood <= 0.0 {
+                let hi = (1.0 - (-d_hood / 6.0).min(1.0)) * 34.0 + 18.0;
+                canvas.blend_px(px, py, pal.groove_light.with_alpha(hi.round() as u8));
+                let rim = (1.0 - (d_hood + 0.8).abs()).clamp(0.0, 1.0);
+                if rim > 0.0
+                    && fy > by as f32 + 4.0
+                    && fx > bx as f32 + 2.5
+                    && fx < bx as f32 + bw as f32 - 2.5
+                {
+                    canvas.blend_px(
+                        px,
+                        py,
+                        pal.groove_light.with_alpha((rim * 115.0).round() as u8),
+                    );
                 }
+            } else if d_hood < wall_w + 1.5 {
+                let t = (d_hood / (wall_w + 1.5)).clamp(0.0, 1.0);
+                let shadow_a = ((1.0 - t) * 155.0).round() as u8;
+                canvas.blend_px(px, py, pal.groove_dark.with_alpha(shadow_a));
+            } else if d_arch < 0.0 && fy < by as f32 + bh as f32 * 0.185 {
+                canvas.blend_px(px, py, pal.groove_dark.with_alpha(50));
             }
         }
     }
@@ -1430,7 +1564,15 @@ fn draw_details_gg(
     let pill_h = (bh as f32 * 0.100).round().max(15.0) as i32;
     let pill_x = bx + (bw - pill_w) / 2;
     let pill_y = by + (bh as f32 * 0.838).round() as i32;
-    draw_recessed_pill(canvas, pill_x, pill_y, pill_w, pill_h, pill_h as f32 * 0.5, pal);
+    draw_recessed_pill(
+        canvas,
+        pill_x,
+        pill_y,
+        pill_w,
+        pill_h,
+        pill_h as f32 * 0.5,
+        pal,
+    );
 }
 
 fn draw_details_hucard(
@@ -1450,32 +1592,22 @@ fn draw_details_hucard(
 
     if pal.is_ink {
         canvas.fill_stroke_rounded_rect_tb(
-            chip_x,
-            chip_y,
-            chip_w,
-            chip_h,
-            1.5,
-            8.5,
-            1.5,
-            pal.paper,
-            pal.ink,
+            chip_x, chip_y, chip_w, chip_h, 1.5, 8.5, 1.5, pal.paper, pal.ink,
         );
         canvas.fill_rect_blend(chip_x + 2, pin_y + pin_h + 1, chip_w - 4, 1, pal.seam_dark);
     } else {
-        canvas.fill_rounded_rect_tb(
-            chip_x,
-            chip_y,
-            chip_w,
-            chip_h,
-            1.5,
-            8.5,
-            pal.ic_chip,
-        );
+        canvas.fill_rounded_rect_tb(chip_x, chip_y, chip_w, chip_h, 1.5, 8.5, pal.ic_chip);
         let sheen_h = (chip_h / 3).max(8);
         for row in 0..sheen_h {
             let t = row as f32 / sheen_h as f32;
             let a = ((1.0 - t) * 18.0).round() as u8;
-            canvas.fill_rect_blend(chip_x + 3, pin_y + pin_h + 2 + row, chip_w - 6, 1, Color::rgba(255, 255, 255, a));
+            canvas.fill_rect_blend(
+                chip_x + 3,
+                pin_y + pin_h + 2 + row,
+                chip_w - 6,
+                1,
+                Color::rgba(255, 255, 255, a),
+            );
         }
     }
 
@@ -1550,12 +1682,24 @@ fn draw_details_ngp(
         for row in 0..drop_h {
             let t = row as f32 / drop_h.max(1) as f32;
             let a = ((1.0 - t) * 165.0).round() as u8;
-            canvas.fill_rect_blend(bx + 3, by + lip_h + row, bw - 6, 1, pal.groove_dark.with_alpha(a));
+            canvas.fill_rect_blend(
+                bx + 3,
+                by + lip_h + row,
+                bw - 6,
+                1,
+                pal.groove_dark.with_alpha(a),
+            );
         }
         // Subtle darker recessed trough behind the lower grip ribs.
         let trough_y = by + lip_h;
         let trough_h = (rib_y + rib_h - trough_y).max(4);
-        canvas.fill_rect_blend(rib_x, trough_y, rib_w, trough_h, pal.groove_dark.with_alpha(70));
+        canvas.fill_rect_blend(
+            rib_x,
+            trough_y,
+            rib_w,
+            trough_h,
+            pal.groove_dark.with_alpha(70),
+        );
     } else {
         canvas.fill_rect_blend(bx + 2, by + lip_h, bw - 4, 1, pal.ink.with_alpha(180));
         canvas.fill_rect_blend(bx + 4, by + (lip_h / 3).max(3), bw - 8, 1, pal.seam_dark);
@@ -1594,7 +1738,15 @@ fn draw_details_wonderswan(
     let pill_h = (bh as f32 * 0.088).round().max(11.0) as i32;
     let pill_x = bx + (bw - pill_w) / 2;
     let pill_y = by + (bh as f32 * 0.032).round() as i32;
-    draw_recessed_pill(canvas, pill_x, pill_y, pill_w, pill_h, pill_h as f32 * 0.5, pal);
+    draw_recessed_pill(
+        canvas,
+        pill_x,
+        pill_y,
+        pill_w,
+        pill_h,
+        pill_h as f32 * 0.5,
+        pal,
+    );
 
     let shelf_y = by + (bh as f32 * 0.742).round() as i32;
     let pcb_x = bx + (bw as f32 * 0.038).round() as i32;
@@ -1607,21 +1759,25 @@ fn draw_details_wonderswan(
 
     if pal.is_ink {
         canvas.fill_rect_blend(bx + 2, shelf_y, bw - 4, 2, pal.ink);
-        canvas.fill_stroke_rounded_rect(
-            pcb_x,
-            pcb_y,
-            pcb_w,
-            pcb_h,
-            1.5,
-            1.2,
-            pal.paper,
-            pal.ink,
-        );
+        canvas.fill_stroke_rounded_rect(pcb_x, pcb_y, pcb_w, pcb_h, 1.5, 1.2, pal.paper, pal.ink);
         canvas.fill_rect_blend(pcb_x + 1, pin_y, pcb_w - 2, 1, pal.seam_dark);
     } else {
         canvas.fill_rect_blend(bx + 2, shelf_y, bw - 4, 3, pal.groove_dark.with_alpha(200));
-        canvas.fill_rect_blend(bx + 2, shelf_y - 1, bw - 4, 1, pal.groove_light.with_alpha(95));
-        canvas.fill_rounded_rect(pcb_x - 1, pcb_y - 1, pcb_w + 2, pcb_h + 2, 2.0, Color::rgb(26, 28, 32));
+        canvas.fill_rect_blend(
+            bx + 2,
+            shelf_y - 1,
+            bw - 4,
+            1,
+            pal.groove_light.with_alpha(95),
+        );
+        canvas.fill_rounded_rect(
+            pcb_x - 1,
+            pcb_y - 1,
+            pcb_w + 2,
+            pcb_h + 2,
+            2.0,
+            Color::rgb(26, 28, 32),
+        );
         canvas.fill_rounded_rect(pcb_x, pcb_y, pcb_w, pcb_h, 1.5, Color::rgb(50, 92, 76));
         canvas.fill_rect_blend(pcb_x, pcb_y, pcb_w, silk_h, Color::rgb(174, 192, 194));
         canvas.fill_rect_blend(pcb_x, pcb_y, pcb_w, 2, Color::rgba(18, 22, 26, 120));
@@ -1642,10 +1798,28 @@ fn draw_details_wonderswan(
         let is_short_half = i >= WS_PIN_COUNT / 2;
         let top_off = if is_short_half { 2 } else { 0 };
         if pal.is_ink {
-            canvas.fill_rect_blend(px, pin_y + top_off + 1, pin_w, (pin_h - top_off - 1).max(4), pal.gold_pin);
+            canvas.fill_rect_blend(
+                px,
+                pin_y + top_off + 1,
+                pin_w,
+                (pin_h - top_off - 1).max(4),
+                pal.gold_pin,
+            );
         } else {
-            canvas.fill_rect_blend(px, pin_y + top_off, pin_w, (pin_h - top_off).max(4), pal.gold_pin);
-            canvas.fill_rect_blend(px, pin_y + top_off, pin_w, 2, Color::rgba(255, 240, 176, 115));
+            canvas.fill_rect_blend(
+                px,
+                pin_y + top_off,
+                pin_w,
+                (pin_h - top_off).max(4),
+                pal.gold_pin,
+            );
+            canvas.fill_rect_blend(
+                px,
+                pin_y + top_off,
+                pin_w,
+                2,
+                Color::rgba(255, 240, 176, 115),
+            );
         }
     }
 }
@@ -1664,7 +1838,13 @@ fn draw_details_atari(
         canvas.fill_rect_blend(bx + bw - lip - 1, by + 3, 1, bh - 6, pal.seam_dark);
     } else {
         canvas.fill_rect_blend(bx + lip, by + 2, 1, bh - 4, pal.groove_light.with_alpha(55));
-        canvas.fill_rect_blend(bx + bw - lip - 1, by + 2, 1, bh - 4, pal.groove_dark.with_alpha(120));
+        canvas.fill_rect_blend(
+            bx + bw - lip - 1,
+            by + 2,
+            1,
+            bh - 4,
+            pal.groove_dark.with_alpha(120),
+        );
     }
 }
 
@@ -1720,10 +1900,34 @@ fn draw_jewel_acrylic_chrome(
         canvas.fill_rect_blend(divider_x, by + 2, 2, bh - 4, pal.ink);
         canvas.fill_rect_blend(bx + bw - 6, by + 2, 1, bh - 4, pal.seam_dark);
     } else {
-        canvas.fill_rect_blend(divider_x, by + 2, 2, bh - 4, Color::rgba(255, 255, 255, 165));
-        canvas.fill_rect_blend(divider_x + 2, by + 2, 1, bh - 4, Color::rgba(110, 120, 134, 150));
-        canvas.fill_rect_blend(bx + bw - 6, by + 3, 2, bh - 6, Color::rgba(255, 255, 255, 120));
-        canvas.fill_rect_blend(bx + bw - 3, by + 3, 1, bh - 6, Color::rgba(120, 130, 144, 145));
+        canvas.fill_rect_blend(
+            divider_x,
+            by + 2,
+            2,
+            bh - 4,
+            Color::rgba(255, 255, 255, 165),
+        );
+        canvas.fill_rect_blend(
+            divider_x + 2,
+            by + 2,
+            1,
+            bh - 4,
+            Color::rgba(110, 120, 134, 150),
+        );
+        canvas.fill_rect_blend(
+            bx + bw - 6,
+            by + 3,
+            2,
+            bh - 6,
+            Color::rgba(255, 255, 255, 120),
+        );
+        canvas.fill_rect_blend(
+            bx + bw - 3,
+            by + 3,
+            1,
+            bh - 6,
+            Color::rgba(120, 130, 144, 145),
+        );
     }
 }
 
@@ -1746,14 +1950,7 @@ fn draw_details_jewel(
 
     if pal.is_ink {
         canvas.fill_stroke_rounded_rect(
-            spine_x,
-            spine_y,
-            inner_w,
-            spine_h,
-            1.5,
-            1.1,
-            pal.paper,
-            pal.ink,
+            spine_x, spine_y, inner_w, spine_h, 1.5, 1.1, pal.paper, pal.ink,
         );
         for i in 0..bead_count {
             let gy = spine_y + (i as f32 * pitch).round() as i32 + 1;
@@ -1769,12 +1966,26 @@ fn draw_details_jewel(
             );
         }
     } else {
-        canvas.fill_rounded_rect(spine_x, spine_y, inner_w, spine_h, 1.5, Color::rgb(24, 26, 30));
+        canvas.fill_rounded_rect(
+            spine_x,
+            spine_y,
+            inner_w,
+            spine_h,
+            1.5,
+            Color::rgb(24, 26, 30),
+        );
         for i in 0..bead_count {
             let gy = spine_y + (i as f32 * pitch).round() as i32 + 1;
             let bh_i = bead_h.min((spine_y + spine_h - 1 - gy).max(1));
             let r = (bh_i as f32 * 0.46).min(4.5);
-            canvas.fill_rounded_rect(spine_x + 1, gy, inner_w - 2, bh_i, r, Color::rgb(52, 56, 64));
+            canvas.fill_rounded_rect(
+                spine_x + 1,
+                gy,
+                inner_w - 2,
+                bh_i,
+                r,
+                Color::rgb(52, 56, 64),
+            );
             let hi_h = (bh_i / 2).max(2);
             canvas.fill_rounded_rect(
                 spine_x + 3,
@@ -1813,18 +2024,24 @@ fn draw_details_dreamcast(
 
     if pal.is_ink {
         canvas.fill_stroke_rounded_rect(
+            spine_x, spine_y, inner_w, spine_h, 1.5, 1.2, pal.paper, pal.ink,
+        );
+        canvas.fill_rect_blend(
+            spine_x + inner_w / 2,
+            spine_y + 4,
+            1,
+            spine_h - 8,
+            pal.seam_dark,
+        );
+    } else {
+        canvas.fill_rounded_rect(
             spine_x,
             spine_y,
             inner_w,
             spine_h,
             1.5,
-            1.2,
-            pal.paper,
-            pal.ink,
+            Color::rgb(26, 28, 32),
         );
-        canvas.fill_rect_blend(spine_x + inner_w / 2, spine_y + 4, 1, spine_h - 8, pal.seam_dark);
-    } else {
-        canvas.fill_rounded_rect(spine_x, spine_y, inner_w, spine_h, 1.5, Color::rgb(26, 28, 32));
         canvas.fill_rect_blend(
             spine_x + 3,
             spine_y + 2,
@@ -1882,11 +2099,7 @@ pub fn draw_post_label_overlay(
         let sag = band_edge_w - band_mid_w;
         let half_h = (label_rect.h as f32 * 0.5).max(1.0);
         let mid_y = label_rect.y as f32 + half_h;
-        let band_col = if is_ink {
-            ink
-        } else {
-            Color::rgb(22, 24, 28)
-        };
+        let band_col = if is_ink { ink } else { Color::rgb(22, 24, 28) };
 
         let y0 = label_rect.y.max(0);
         let y1 = (label_rect.y + label_rect.h).min(canvas.height);

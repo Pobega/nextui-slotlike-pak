@@ -235,13 +235,7 @@ extern "C" {
         h: *mut c_int,
     ) -> c_int;
     fn SDL_SetRenderDrawBlendMode(renderer: *mut SdlRendererPtr, blend_mode: c_int) -> c_int;
-    fn SDL_SetRenderDrawColor(
-        renderer: *mut SdlRendererPtr,
-        r: u8,
-        g: u8,
-        b: u8,
-        a: u8,
-    ) -> c_int;
+    fn SDL_SetRenderDrawColor(renderer: *mut SdlRendererPtr, r: u8, g: u8, b: u8, a: u8) -> c_int;
     fn SDL_RenderClear(renderer: *mut SdlRendererPtr) -> c_int;
     fn SDL_RenderFillRect(renderer: *mut SdlRendererPtr, rect: *const SdlRect) -> c_int;
     fn SDL_RenderDrawRect(renderer: *mut SdlRendererPtr, rect: *const SdlRect) -> c_int;
@@ -536,7 +530,9 @@ impl SdlRenderer {
         angle_deg: f64,
         center: Option<SdlFPoint>,
     ) {
-        let center_ptr = center.as_ref().map_or(ptr::null(), |p| p as *const SdlFPoint);
+        let center_ptr = center
+            .as_ref()
+            .map_or(ptr::null(), |p| p as *const SdlFPoint);
         unsafe {
             SDL_RenderCopyExF(
                 self.ptr,
@@ -620,12 +616,7 @@ pub struct SdlTexture {
 impl SdlTexture {
     pub fn update_rgba(&self, rgba: &[u8], pitch: i32) -> Result<(), String> {
         let rc = unsafe {
-            SDL_UpdateTexture(
-                self.ptr,
-                ptr::null(),
-                rgba.as_ptr() as *const c_void,
-                pitch,
-            )
+            SDL_UpdateTexture(self.ptr, ptr::null(), rgba.as_ptr() as *const c_void, pitch)
         };
         if rc != 0 {
             return Err(format!("SDL_UpdateTexture failed: {}", last_error()));
@@ -724,9 +715,7 @@ impl SdlAudioDevice {
             ..Default::default()
         };
         let mut obtained = SdlAudioSpec::default();
-        let id = unsafe {
-            SDL_OpenAudioDevice(ptr::null(), 0, &desired, &mut obtained, 0)
-        };
+        let id = unsafe { SDL_OpenAudioDevice(ptr::null(), 0, &desired, &mut obtained, 0) };
         if id == 0 {
             return None;
         }
@@ -740,7 +729,7 @@ impl SdlAudioDevice {
         if samples.is_empty() {
             return;
         }
-        let byte_len = (samples.len() * std::mem::size_of::<i16>()) as u32;
+        let byte_len = std::mem::size_of_val(samples) as u32;
         unsafe {
             SDL_ClearQueuedAudio(self.id);
             SDL_QueueAudio(self.id, samples.as_ptr() as *const c_void, byte_len);

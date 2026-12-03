@@ -541,10 +541,7 @@ fn iconic_n64_shell(lower: &str) -> Option<Color> {
     if lower.contains("rayman 2") {
         return Some(SHELL_VIBRANT_GREEN);
     }
-    if lower.contains("turok 2")
-        || lower.contains("rage wars")
-        || lower.contains("road rash 64")
-    {
+    if lower.contains("turok 2") || lower.contains("rage wars") || lower.contains("road rash 64") {
         return Some(SHELL_MATTE_BLACK);
     }
     None

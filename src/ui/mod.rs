@@ -132,7 +132,11 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
     let mut metrics = UiMetrics::from_size(out_w, out_h);
 
     let (cfg, collection, boot_enabled) = if opts.preview {
-        (UserConfig::default(), preview::build_preview_library(), false)
+        (
+            UserConfig::default(),
+            preview::build_preview_library(),
+            false,
+        )
     } else {
         let cfg = UserConfig::load(&paths.config_path());
         let collection = load_collection(&paths, &cfg.collection, opts.mock_emus);
@@ -242,7 +246,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         let frame = input.poll(now);
         app.osd.poll(frame.hardware, dt);
         handle_input(&mut app, &frame, &mut sfx);
-        step_animations(&mut app, dt, &mut sfx);
+        step_animations(&mut app, dt, &sfx);
         sync_theme_font(&mut app, &mut text);
 
         art_cache.begin_frame();
@@ -305,11 +309,13 @@ fn handle_shelf_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBan
     if app.opts.preview {
         if frame.just(Action::ShelfNext) {
             cycle_theme(app, 1, sfx);
-            app.toast.show(format!("Theme: {}", app.current_theme().name));
+            app.toast
+                .show(format!("Theme: {}", app.current_theme().name));
             return;
         } else if frame.just(Action::ShelfPrev) {
             cycle_theme(app, -1, sfx);
-            app.toast.show(format!("Theme: {}", app.current_theme().name));
+            app.toast
+                .show(format!("Theme: {}", app.current_theme().name));
             return;
         }
     }
@@ -673,11 +679,7 @@ fn root_menu_index_for(app: &AppState, target: MenuAction) -> usize {
 
 fn toggle_game_in_collection(app: &mut AppState, rel_path: &str, sfx: &SoundBank) {
     let col_path = app.paths.collection_path(&app.cfg.collection);
-    let already_on_shelf = app
-        .collection
-        .games
-        .iter()
-        .any(|g| g.rel_path == rel_path);
+    let already_on_shelf = app.collection.games.iter().any(|g| g.rel_path == rel_path);
 
     let res = if already_on_shelf {
         remove_from_collection(&col_path, rel_path)
@@ -692,7 +694,11 @@ fn toggle_game_in_collection(app: &mut AppState, rel_path: &str, sfx: &SoundBank
             }
             reload_collection_preserving_cursor(
                 app,
-                if already_on_shelf { None } else { Some(rel_path) },
+                if already_on_shelf {
+                    None
+                } else {
+                    Some(rel_path)
+                },
             );
             sfx.play(SoundEffect::Toggle);
             app.toast.show(if already_on_shelf {

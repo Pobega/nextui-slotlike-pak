@@ -35,16 +35,21 @@ impl NextUiPaths {
         let device = env_nonempty("DEVICE").unwrap_or_default();
 
         let roms = env_path("ROMS_PATH").unwrap_or_else(|| sdcard.join("Roms"));
-        let system = env_path("SYSTEM_PATH")
-            .unwrap_or_else(|| sdcard.join(".system").join(&platform));
-        let userdata = env_path("USERDATA_PATH")
-            .unwrap_or_else(|| sdcard.join(".userdata").join(&platform));
+        let system =
+            env_path("SYSTEM_PATH").unwrap_or_else(|| sdcard.join(".system").join(&platform));
+        let userdata =
+            env_path("USERDATA_PATH").unwrap_or_else(|| sdcard.join(".userdata").join(&platform));
         let shared_userdata = env_path("SHARED_USERDATA_PATH")
             .unwrap_or_else(|| sdcard.join(".userdata").join("shared"));
         let pak_dir = pak_dir_override.unwrap_or_else(|| {
             env::current_exe()
                 .ok()
-                .and_then(|exe| exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).map(Path::to_path_buf))
+                .and_then(|exe| {
+                    exe.parent()
+                        .and_then(|p| p.parent())
+                        .and_then(|p| p.parent())
+                        .map(Path::to_path_buf)
+                })
                 .unwrap_or_else(|| sdcard.join("Tools").join(&platform).join("Slotlike.pak"))
         });
 
@@ -271,7 +276,9 @@ impl CliOptions {
                     opts.render_themes = Some(PathBuf::from(val));
                 }
                 "--render-consoles" => {
-                    let val = iter.next().ok_or("--render-consoles requires a directory")?;
+                    let val = iter
+                        .next()
+                        .ok_or("--render-consoles requires a directory")?;
                     opts.render_consoles = Some(PathBuf::from(val));
                 }
                 other => return Err(format!("unknown argument: {other}")),
@@ -300,7 +307,10 @@ pub fn detect_resolution(
 }
 
 fn env_nonempty(name: &str) -> Option<String> {
-    env::var(name).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+    env::var(name)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
 fn env_path(name: &str) -> Option<PathBuf> {
