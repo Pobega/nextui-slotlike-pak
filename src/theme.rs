@@ -515,6 +515,7 @@ pub struct LayoutGeometry {
     pub console_slot_y: i32,
     pub title_size: f32,
     pub sub_size: f32,
+    pub status_size: f32,
     pub hint_size: f32,
 }
 
@@ -525,6 +526,7 @@ impl LayoutGeometry {
         let pad_x = (w * 0.039).round() as i32;
         let title_size = (h * 0.060).clamp(24.0, 38.0);
         let sub_size = (h * 0.042).clamp(18.0, 26.0);
+        let status_size = (h * 0.050).clamp(21.0, 32.0);
         let hint_size = (h * 0.035).clamp(15.0, 22.0);
         let header_h = (h * 0.115).round() as i32;
 
@@ -555,6 +557,7 @@ impl LayoutGeometry {
                     console_slot_y,
                     title_size,
                     sub_size,
+                    status_size,
                     hint_size,
                 }
             }
@@ -579,6 +582,7 @@ impl LayoutGeometry {
                     console_slot_y,
                     title_size,
                     sub_size,
+                    status_size,
                     hint_size,
                 }
             }
@@ -603,6 +607,7 @@ impl LayoutGeometry {
                     console_slot_y,
                     title_size,
                     sub_size,
+                    status_size,
                     hint_size,
                 }
             }
@@ -627,6 +632,7 @@ impl LayoutGeometry {
                     console_slot_y,
                     title_size,
                     sub_size,
+                    status_size,
                     hint_size,
                 }
             }

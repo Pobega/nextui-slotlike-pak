@@ -471,28 +471,16 @@ pub fn draw_header(
     theme: &Theme,
 ) {
     let g = m.layout(theme);
-    let top_y = ((g.header_h - text.line_height(g.hint_size)) / 2).max(10);
-
-    if theme.layout == LayoutMode::HifiGeometric {
-        let brand_y = ((g.header_h - text.line_height(g.sub_size)) / 2).max(10);
-        text.draw_ui(
-            renderer,
-            "SLOTLIKE",
-            g.pad_x,
-            brand_y,
-            g.sub_size,
-            theme.text_primary,
-        );
-    }
+    let top_y = ((g.header_h - text.line_height(g.status_size)) / 2).max(10);
 
     let status_text = status.format_label();
-    let sw = text.measure_width(&status_text, g.hint_size);
+    let sw = text.measure_width(&status_text, g.status_size);
     text.draw_ui(
         renderer,
         &status_text,
         g.width - g.pad_x - sw,
         top_y,
-        g.hint_size,
+        g.status_size,
         theme.text_muted,
     );
 }

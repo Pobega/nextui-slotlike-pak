@@ -97,27 +97,15 @@ fn draw_canvas_header(
     g: &LayoutGeometry,
     theme: &Theme,
 ) {
-    let top_y = ((g.header_h - text.line_height(g.hint_size)) / 2).max(10);
+    let top_y = ((g.header_h - text.line_height(g.status_size)) / 2).max(10);
 
-    if theme.layout == LayoutMode::HifiGeometric {
-        let brand_y = ((g.header_h - text.line_height(g.sub_size)) / 2).max(10);
-        text.draw_on_canvas(
-            canvas,
-            "SLOTLIKE",
-            g.pad_x,
-            brand_y,
-            g.sub_size,
-            theme.text_primary,
-        );
-    }
-
-    let sw = text.measure_width(SAMPLE_STATUS, g.hint_size);
+    let sw = text.measure_width(SAMPLE_STATUS, g.status_size);
     text.draw_on_canvas(
         canvas,
         SAMPLE_STATUS,
         g.width - g.pad_x - sw,
         top_y,
-        g.hint_size,
+        g.status_size,
         theme.text_muted,
     );
 }
