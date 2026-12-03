@@ -96,6 +96,7 @@ NEXT_PATH="/tmp/next"
 RETURNED_FLAG=""
 
 while true; do
+	rm -f "$NEXT_PATH"
 	"$UI_BIN" --pak-dir "$PAK_DIR" $RETURNED_FLAG
 	RETURNED_FLAG=""
 
