@@ -45,6 +45,9 @@ impl ConsoleDeckKind {
     }
 }
 
+const FULL_LABEL_TOP_LOADER_DEPTH: f32 = 0.26;
+const GENESIS_TOP_LOADER_DEPTH: f32 = 0.28;
+
 impl MediaShape {
     pub fn is_disc_based(self) -> bool {
         matches!(self, MediaShape::JewelCase | MediaShape::DreamcastCase)
@@ -52,6 +55,18 @@ impl MediaShape {
 
     pub fn flips_on_insert(self) -> bool {
         matches!(self, MediaShape::HuCard)
+    }
+
+    pub fn cart_insert_depth_ratio(self) -> f32 {
+        match self {
+            // Top-loaders whose label runs down most of the front sit shallower
+            // in the slot so the title and artwork stay clearly above the lip.
+            Self::N64 | Self::AtariCart | Self::ArcadeMvs | Self::GenericCart => {
+                FULL_LABEL_TOP_LOADER_DEPTH
+            }
+            Self::Genesis => GENESIS_TOP_LOADER_DEPTH,
+            _ => self.console_deck_kind().cart_insert_depth_ratio(),
+        }
     }
 
     pub fn console_deck_kind(self) -> ConsoleDeckKind {

@@ -621,6 +621,16 @@ fn console_deck_kind_and_insert_depth_match_media_shape() {
     assert!((flush - 0.94).abs() < 0.001);
     assert!((disc - 1.0).abs() < 0.001);
     assert!(top < tall && tall < flush && flush < disc);
+
+    let snes_depth = shape_from_tag("SNES").cart_insert_depth_ratio();
+    let n64_depth = shape_from_tag("N64").cart_insert_depth_ratio();
+    let md_depth = shape_from_tag("MD").cart_insert_depth_ratio();
+    let atari_depth = shape_from_tag("A2600").cart_insert_depth_ratio();
+    assert!((snes_depth - 0.50).abs() < 0.001);
+    assert!(n64_depth < 0.30);
+    assert!(md_depth < 0.30);
+    assert!(atari_depth < 0.30);
+    assert!((shape_from_tag("GBA").cart_insert_depth_ratio() - flush).abs() < 0.001);
 }
 
 #[test]

@@ -524,7 +524,9 @@ pub fn draw_carousel(
         .unwrap_or(ConsoleDeckKind::HandheldFlush);
     let flips_on_insert = focused_shape.is_some_and(MediaShape::flips_on_insert);
     let rise = console_rise_progress(insert_phase);
-    let depth = focused_deck_kind.cart_insert_depth_ratio();
+    let depth = focused_shape
+        .map(MediaShape::cart_insert_depth_ratio)
+        .unwrap_or_else(|| focused_deck_kind.cart_insert_depth_ratio());
     let cart_drop_target = focused_pose.map_or(g.height as f32 * 0.42, |fp| {
         ((g.console_slot_y as f32 - fp.bottom_y + 22.0) + depth * fp.draw_h).max(60.0)
     });
