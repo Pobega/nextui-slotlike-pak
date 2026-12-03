@@ -10,7 +10,8 @@ pub const MAX_RECENTS: usize = 24;
 const DEFAULT_NEXT_PATH: &str = "/tmp/next";
 
 const IGNORED_ASSET_EXTENSIONS: &[&str] = &[
-    "txt", "png", "jpg", "jpeg", "bmp", "webp", "xml", "db", "bak", "md", "log", "cfg",
+    "txt", "png", "jpg", "jpeg", "bmp", "webp", "xml", "db", "bak", "md", "log", "cfg", "ini",
+    "json",
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -205,6 +206,9 @@ pub fn list_rom_systems(paths: &NextUiPaths, mock_emus: bool) -> Vec<SystemFolde
         let Some(emu_path) = resolve_emulator_path(paths, &tag, mock_emus) else {
             continue;
         };
+        if !folder_has_playable_files(&dir) {
+            continue;
+        }
         systems.push(SystemFolder {
             name,
             tag,
@@ -214,6 +218,42 @@ pub fn list_rom_systems(paths: &NextUiPaths, mock_emus: bool) -> Vec<SystemFolde
     }
     systems.sort_by(|a, b| natural_cmp(&a.name, &b.name));
     systems
+}
+
+fn folder_has_playable_files(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_hidden_name(&name) {
+            continue;
+        }
+        if path.is_file() && !is_ignored_asset(&name) {
+            return true;
+        }
+        if path.is_dir()
+            && (find_subfolder_m3u(&path).is_some() || dir_has_direct_playable_file(&path))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn dir_has_direct_playable_file(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !is_hidden_name(&name) && path.is_file() && !is_ignored_asset(&name) {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn scan_system_games(paths: &NextUiPaths, system: &SystemFolder) -> Vec<GameEntry> {
