@@ -3,7 +3,7 @@
   "type": "TOOL",
   "description": "Tactile physical-media shelf launcher UI (cartridges & discs) for NextUI using your existing emulators, ROMs, and boxart",
   "author": "SerPbone",
-  "platforms": ["h700"],
+  "platforms": ["h700", "tg5040"],
   "launch": "launch.sh",
   "version": "v0.1.0",
   "release_filename": "Slotlike.pak.zip"
