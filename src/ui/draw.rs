@@ -3,11 +3,11 @@ use std::fs;
 use crate::art_cache::ArtCache;
 use crate::cart_renderer::{disc_well_layout, MediaRenderVariant};
 use crate::library::GameEntry;
-use crate::media_style::{ConsoleDeckKind, MediaStyle};
+use crate::media_style::{ConsoleDeckKind, MediaShape, MediaStyle};
 use crate::sdl::{Color, SdlFPoint, SdlFRect, SdlRect, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
 use crate::theme::{LayoutGeometry, LayoutMode, Theme};
-use crate::ui::anim::{ease_in_cubic, ease_out_cubic, InsertPhase, LaunchAnimKind};
+use crate::ui::anim::{ease_in_cubic, ease_in_out_cubic, ease_out_cubic, InsertPhase, LaunchAnimKind};
 
 #[derive(Clone, Copy, Debug)]
 pub struct UiMetrics {
@@ -234,7 +234,7 @@ pub fn compute_idle_carousel_poses(
         if alpha <= 0.02 {
             continue;
         }
-        let draw_h = (g.hero_h as f32) * scale;
+        let draw_h = (g.hero_h as f32) * scale * style.shape.relative_scale();
         let draw_w = draw_h * style.aspect_ratio;
         poses.push(CarouselCardPose {
             idx,
@@ -286,7 +286,7 @@ fn compute_edge_spaced_centers(
             let focus_t = (1.0 - abs_dist).clamp(0.0, 1.0);
             let scale = layout_card_scale(theme, abs_dist, focus_t);
             let style = MediaStyle::for_system(&game.system_tag, &game.title);
-            (g.hero_h as f32) * scale * style.aspect_ratio
+            (g.hero_h as f32) * scale * style.shape.relative_scale() * style.aspect_ratio
         })
         .collect();
 
@@ -516,22 +516,21 @@ pub fn draw_carousel(
     let g = m.layout(theme);
     let poses = compute_idle_carousel_poses(&g, games, focused_idx, scroll_pos, scroll_vel, theme);
     let focused_pose = poses.iter().find(|p| p.is_focused).copied();
-    let focused_deck_kind = games
+    let focused_shape = games
         .get(focused_idx)
-        .map(|entry| {
-            MediaStyle::for_system(&entry.system_tag, &entry.title)
-                .shape
-                .console_deck_kind()
-        })
+        .map(|entry| MediaStyle::for_system(&entry.system_tag, &entry.title).shape);
+    let focused_deck_kind = focused_shape
+        .map(MediaShape::console_deck_kind)
         .unwrap_or(ConsoleDeckKind::HandheldFlush);
+    let flips_on_insert = focused_shape.is_some_and(MediaShape::flips_on_insert);
     let rise = console_rise_progress(insert_phase);
     let depth = focused_deck_kind.cart_insert_depth_ratio();
     let cart_drop_target = focused_pose.map_or(g.height as f32 * 0.42, |fp| {
         ((g.console_slot_y as f32 - fp.bottom_y + 22.0) + depth * fp.draw_h).max(60.0)
     });
 
-    let (neighbor_alpha, focus_lift_extra, focus_drop_y, disc_pose) = match insert_phase {
-        InsertPhase::Idle => (1.0f32, 0.0f32, 0.0f32, None),
+    let (neighbor_alpha, focus_lift_extra, focus_drop_y, focus_angle_extra, disc_pose) = match insert_phase {
+        InsertPhase::Idle => (1.0f32, 0.0f32, 0.0f32, 0.0f32, None),
         InsertPhase::Inserting {
             kind: LaunchAnimKind::Cartridge,
             elapsed,
@@ -540,18 +539,32 @@ pub fn draw_carousel(
         } => {
             let p = normalized_progress(elapsed, total);
             let n_alpha = (1.0 - p * 3.2).clamp(0.0, 1.0);
-            if p < 0.34 {
+            if flips_on_insert {
+                if p < 0.44 {
+                    let t = p / 0.44;
+                    let lift_k = ease_out_cubic(t);
+                    let flip_k = ease_in_out_cubic(t);
+                    (n_alpha, -26.0 * lift_k, 0.0, 180.0 * flip_k, None)
+                } else {
+                    let k = ease_in_cubic(((p - 0.44) / 0.40).clamp(0.0, 1.0));
+                    (n_alpha, -26.0, k * cart_drop_target, 180.0, None)
+                }
+            } else if p < 0.34 {
                 let k = ease_out_cubic(p / 0.34);
-                (n_alpha, -22.0 * k, 0.0, None)
+                (n_alpha, -22.0 * k, 0.0, 0.0, None)
             } else {
                 let k = ease_in_cubic(((p - 0.34) / 0.46).clamp(0.0, 1.0));
-                (n_alpha, -22.0, k * cart_drop_target, None)
+                (n_alpha, -22.0, k * cart_drop_target, 0.0, None)
             }
         }
         InsertPhase::PreviewHold {
             kind: LaunchAnimKind::Cartridge,
             ..
-        } => (0.0, -22.0, cart_drop_target, None),
+        } => {
+            let angle = if flips_on_insert { 180.0 } else { 0.0 };
+            let lift = if flips_on_insert { -26.0 } else { -22.0 };
+            (0.0, lift, cart_drop_target, angle, None)
+        }
         InsertPhase::Ejecting {
             kind: LaunchAnimKind::Cartridge,
             elapsed,
@@ -559,13 +572,23 @@ pub fn draw_carousel(
             ..
         } => {
             let p = normalized_progress(elapsed, total);
-            let eject_start_drop = (cart_drop_target - 22.0).max(0.0);
-            if p < 0.65 {
+            let lift_offset = if flips_on_insert { 26.0 } else { 22.0 };
+            let eject_start_drop = (cart_drop_target - lift_offset).max(0.0);
+            if flips_on_insert {
+                if p < 0.56 {
+                    let k = ease_out_cubic(p / 0.56);
+                    (0.0, 0.0, (1.0 - k) * eject_start_drop, 180.0, None)
+                } else {
+                    let t = ((p - 0.56) / 0.44).clamp(0.0, 1.0);
+                    let unflip = 180.0 * (1.0 - ease_in_out_cubic(t));
+                    (t, 0.0, 0.0, unflip, None)
+                }
+            } else if p < 0.65 {
                 let k = ease_out_cubic(p / 0.65);
-                (0.0, 0.0, (1.0 - k) * eject_start_drop, None)
+                (0.0, 0.0, (1.0 - k) * eject_start_drop, 0.0, None)
             } else {
                 let n_alpha = ((p - 0.65) / 0.35).clamp(0.0, 1.0);
-                (n_alpha, 0.0, 0.0, None)
+                (n_alpha, 0.0, 0.0, 0.0, None)
             }
         }
         InsertPhase::Inserting {
@@ -583,7 +606,7 @@ pub fn draw_carousel(
             let drop_dist = compute_focused_disc_drop_dist(&g, games, focused_idx, focused_pose);
             let pose = compute_disc_anim_pose(insert_phase, drop_dist);
             let n_alpha = pose.as_ref().map_or(1.0, |d| d.neighbor_alpha);
-            (n_alpha, 0.0, 0.0, pose)
+            (n_alpha, 0.0, 0.0, 0.0, pose)
         }
     };
 
@@ -648,7 +671,8 @@ pub fn draw_carousel(
                 x: pose.draw_w * 0.5,
                 y: pose.draw_h * 0.5,
             };
-            renderer.copy_ex_f(tex, dst, pose.angle_deg as f64, Some(center));
+            let render_angle = pose.angle_deg + if is_focused { focus_angle_extra } else { 0.0 };
+            renderer.copy_ex_f(tex, dst, render_angle as f64, Some(center));
         } else {
             let style = MediaStyle::for_system(&game.system_tag, &game.title);
             renderer.fill_rect(

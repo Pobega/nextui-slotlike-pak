@@ -138,3 +138,12 @@ pub fn ease_in_cubic(t: f32) -> f32 {
     let u = t.clamp(0.0, 1.0);
     u * u * u
 }
+
+pub fn ease_in_out_cubic(t: f32) -> f32 {
+    let u = t.clamp(0.0, 1.0);
+    if u < 0.5 {
+        4.0 * u * u * u
+    } else {
+        1.0 - (-2.0 * u + 2.0).powi(3) * 0.5
+    }
+}

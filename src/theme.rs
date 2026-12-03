@@ -277,12 +277,14 @@ impl Theme {
 
 fn shape_media_fallback_key(shape: MediaShape) -> &'static str {
     match shape {
-        MediaShape::JewelCase | MediaShape::UmdCase => "jewel_case",
+        MediaShape::JewelCase | MediaShape::DreamcastCase | MediaShape::UmdCase => "jewel_case",
         MediaShape::GameBoyAdvance
-        | MediaShape::Famicom
         | MediaShape::Snes
         | MediaShape::N64
-        | MediaShape::Genesis => "cart_wide",
+        | MediaShape::Genesis
+        | MediaShape::MasterSystem
+        | MediaShape::WonderSwan
+        | MediaShape::ArcadeMvs => "cart_wide",
         _ => "cart_tall",
     }
 }

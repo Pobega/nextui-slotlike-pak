@@ -2,6 +2,7 @@ pub mod art_cache;
 pub mod audio;
 pub mod boot_hook;
 pub mod cart_renderer;
+pub mod cart_shapes;
 pub mod config;
 pub mod input;
 pub mod library;

@@ -6,14 +6,18 @@ pub enum MediaShape {
     GameBoyColor,
     GameBoyAdvance,
     Nes,
-    Famicom,
     Snes,
     N64,
     Genesis,
+    MasterSystem,
     GameGear,
     HuCard,
+    NeoGeoPocket,
+    WonderSwan,
+    AtariCart,
     DsCard,
     JewelCase,
+    DreamcastCase,
     UmdCase,
     ArcadeMvs,
     Pico8,
@@ -43,7 +47,11 @@ impl ConsoleDeckKind {
 
 impl MediaShape {
     pub fn is_disc_based(self) -> bool {
-        matches!(self, MediaShape::JewelCase | MediaShape::UmdCase)
+        matches!(self, MediaShape::JewelCase | MediaShape::DreamcastCase)
+    }
+
+    pub fn flips_on_insert(self) -> bool {
+        matches!(self, MediaShape::HuCard)
     }
 
     pub fn console_deck_kind(self) -> ConsoleDeckKind {
@@ -52,16 +60,34 @@ impl MediaShape {
             | Self::DsCard
             | Self::GameGear
             | Self::HuCard
+            | Self::NeoGeoPocket
+            | Self::WonderSwan
+            | Self::UmdCase
             | Self::Pico8 => ConsoleDeckKind::HandheldFlush,
             Self::GameBoy | Self::GameBoyColor => ConsoleDeckKind::HandheldTall,
             Self::Snes
-            | Self::Famicom
             | Self::N64
             | Self::Genesis
+            | Self::AtariCart
             | Self::ArcadeMvs
             | Self::GenericCart => ConsoleDeckKind::HomeTopLoader,
-            Self::Nes => ConsoleDeckKind::HomeFrontLoader,
-            Self::JewelCase | Self::UmdCase => ConsoleDeckKind::OpticalDrive,
+            Self::Nes | Self::MasterSystem => ConsoleDeckKind::HomeFrontLoader,
+            Self::JewelCase | Self::DreamcastCase => ConsoleDeckKind::OpticalDrive,
+        }
+    }
+
+    pub fn relative_scale(self) -> f32 {
+        match self {
+            Self::Nes | Self::JewelCase | Self::DreamcastCase | Self::ArcadeMvs => 1.00,
+            Self::Snes | Self::N64 | Self::AtariCart => 0.88,
+            Self::Genesis | Self::MasterSystem => 0.86,
+            Self::HuCard | Self::GenericCart => 0.84,
+            Self::GameBoy | Self::GameBoyColor => 0.82,
+            Self::GameGear => 0.80,
+            Self::UmdCase | Self::Pico8 => 0.78,
+            Self::NeoGeoPocket => 0.72,
+            Self::GameBoyAdvance | Self::WonderSwan => 0.68,
+            Self::DsCard => 0.62,
         }
     }
 }
@@ -95,25 +121,56 @@ impl MediaStyle {
 }
 
 pub fn shape_from_tag(tag: &str) -> MediaShape {
-    match tag {
-        "GB" | "SGB" => MediaShape::GameBoy,
-        "GBC" => MediaShape::GameBoyColor,
-        "GBA" | "MGBA" => MediaShape::GameBoyAdvance,
-        "NES" => MediaShape::Nes,
-        "FC" | "FDS" => MediaShape::Famicom,
-        "SNES" | "SFC" | "SUPA" => MediaShape::Snes,
-        "N64" => MediaShape::N64,
-        "MD" | "GEN" | "MEGADRIVE" | "SEGA32X" | "32X" => MediaShape::Genesis,
-        "SMS" | "GG" => MediaShape::GameGear,
-        "PCE" | "TG16" => MediaShape::HuCard,
-        "NDS" | "3DS" => MediaShape::DsCard,
-        "PS" | "PS1" | "PSX" | "DC" | "SEGACD" | "PCECD" | "SAT" | "NEOCD" | "3DO" | "GC" => {
-            MediaShape::JewelCase
+    let upper = tag.trim().to_ascii_uppercase();
+    match upper.as_str() {
+        "GB" | "SGB" | "DMG" | "GAMBATTE" | "SAMEBOY" => MediaShape::GameBoy,
+        "GBC" | "TGBDUAL" => MediaShape::GameBoyColor,
+        "GBA" | "MGBA" | "ARMGBA" | "GPSP" | "VBA" | "VBAM" => MediaShape::GameBoyAdvance,
+        "NES" | "FC" | "FDS" | "FCEUMM" | "NESTOPIA" => MediaShape::Nes,
+        "SNES" | "SFC" | "SUPA" | "SNES9X" | "ARMSNES" | "BSNES" => MediaShape::Snes,
+        "N64" | "ARMN64" | "MUPEN64" | "MUPEN64PLUS" | "PN64" | "PARALLEL" => MediaShape::N64,
+        "MD" | "GEN" | "GENESIS" | "MEGADRIVE" | "SEGA32X" | "32X" | "PICODRIVE" => {
+            MediaShape::Genesis
         }
-        "PSP" => MediaShape::UmdCase,
-        "FBA" | "FBNEO" | "FBN" | "MAME" | "NEOGEO" | "ARCADE" => MediaShape::ArcadeMvs,
-        "PICO" | "PICO8" | "P8" => MediaShape::Pico8,
-        _ => MediaShape::GenericCart,
+        "SMS" | "SG1000" => MediaShape::MasterSystem,
+        "GG" => MediaShape::GameGear,
+        "PCE" | "TG16" => MediaShape::HuCard,
+        "NGP" | "NGPC" | "PKM" | "POKEMINI" => MediaShape::NeoGeoPocket,
+        "WS" | "WSC" | "LYNX" => MediaShape::WonderSwan,
+        "A2600" | "A5200" | "A7800" | "COLECO" | "INTV" | "ATARI" | "VB" | "VBOY" => {
+            MediaShape::AtariCart
+        }
+        "NDS" | "3DS" | "DRASTIC" | "MELONDS" => MediaShape::DsCard,
+        "DC" | "FLYCAST" => MediaShape::DreamcastCase,
+        "PS" | "PS1" | "PSX" | "PCSX" | "DUCKSTATION" | "SEGACD" | "PCECD" | "SAT" | "NEOCD"
+        | "3DO" | "GC" | "PCFX" => MediaShape::JewelCase,
+        "PSP" | "PPSSPP" => MediaShape::UmdCase,
+        "FBA" | "FBNEO" | "FBN" | "MAME" | "NEOGEO" | "MVS" | "ARCADE" | "CPS1" | "CPS2"
+        | "CPS3" => MediaShape::ArcadeMvs,
+        "PICO" | "PICO8" | "P8" | "TIC80" => MediaShape::Pico8,
+        _ => shape_from_tag_fallback(&upper),
+    }
+}
+
+fn shape_from_tag_fallback(upper: &str) -> MediaShape {
+    if upper.contains("GBA") {
+        MediaShape::GameBoyAdvance
+    } else if upper.contains("GBC") {
+        MediaShape::GameBoyColor
+    } else if upper.contains("SNES") || upper.contains("SFC") {
+        MediaShape::Snes
+    } else if upper.contains("N64") || upper.contains("MUPEN") {
+        MediaShape::N64
+    } else if upper.contains("PSX") || upper.contains("PS1") || upper.contains("PCSX") {
+        MediaShape::JewelCase
+    } else if upper.contains("NDS") {
+        MediaShape::DsCard
+    } else if upper.contains("PSP") {
+        MediaShape::UmdCase
+    } else if upper.contains("NES") {
+        MediaShape::Nes
+    } else {
+        MediaShape::GenericCart
     }
 }
 
@@ -122,7 +179,7 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
         MediaShape::GameBoy => MediaStyle {
             shape,
             aspect_ratio: 0.88,
-            shell_color: Color::rgb(176, 173, 162),
+            shell_color: Color::rgb(168, 166, 158),
             accent_color: Color::rgb(138, 43, 98),
             backdrop_color: Color::rgb(26, 28, 25),
             slot_bezel_color: Color::rgb(42, 43, 39),
@@ -131,7 +188,7 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
         MediaShape::GameBoyColor => MediaStyle {
             shape,
             aspect_ratio: 0.88,
-            shell_color: Color::rgb(64, 67, 74),
+            shell_color: Color::rgb(168, 166, 158),
             accent_color: Color::rgb(0, 168, 150),
             backdrop_color: Color::rgb(21, 27, 34),
             slot_bezel_color: Color::rgb(31, 36, 44),
@@ -139,8 +196,8 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
         },
         MediaShape::GameBoyAdvance => MediaStyle {
             shape,
-            aspect_ratio: 1.56,
-            shell_color: Color::rgb(58, 63, 74),
+            aspect_ratio: 1.72,
+            shell_color: Color::rgb(52, 55, 60),
             accent_color: Color::rgb(106, 98, 210),
             backdrop_color: Color::rgb(23, 24, 35),
             slot_bezel_color: Color::rgb(34, 36, 52),
@@ -148,26 +205,17 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
         },
         MediaShape::Nes => MediaStyle {
             shape,
-            aspect_ratio: 0.86,
-            shell_color: Color::rgb(156, 160, 166),
+            aspect_ratio: 0.89,
+            shell_color: Color::rgb(138, 136, 134),
             accent_color: Color::rgb(208, 46, 46),
             backdrop_color: Color::rgb(29, 24, 26),
             slot_bezel_color: Color::rgb(39, 36, 38),
             band_text_color: Color::rgb(250, 246, 246),
         },
-        MediaShape::Famicom => MediaStyle {
-            shape,
-            aspect_ratio: 1.38,
-            shell_color: Color::rgb(198, 48, 48),
-            accent_color: Color::rgb(214, 174, 72),
-            backdrop_color: Color::rgb(34, 21, 22),
-            slot_bezel_color: Color::rgb(48, 28, 30),
-            band_text_color: Color::rgb(255, 250, 240),
-        },
         MediaShape::Snes => MediaStyle {
             shape,
-            aspect_ratio: 1.34,
-            shell_color: Color::rgb(154, 158, 165),
+            aspect_ratio: 1.56,
+            shell_color: Color::rgb(162, 162, 170),
             accent_color: Color::rgb(108, 78, 176),
             backdrop_color: Color::rgb(25, 24, 34),
             slot_bezel_color: Color::rgb(38, 36, 48),
@@ -175,8 +223,8 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
         },
         MediaShape::N64 => MediaStyle {
             shape,
-            aspect_ratio: 1.36,
-            shell_color: Color::rgb(96, 100, 108),
+            aspect_ratio: 1.54,
+            shell_color: Color::rgb(142, 146, 152),
             accent_color: Color::rgb(220, 62, 54),
             backdrop_color: Color::rgb(24, 27, 30),
             slot_bezel_color: Color::rgb(34, 37, 41),
@@ -184,17 +232,26 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
         },
         MediaShape::Genesis => MediaStyle {
             shape,
-            aspect_ratio: 1.38,
-            shell_color: Color::rgb(38, 40, 46),
+            aspect_ratio: 1.54,
+            shell_color: Color::rgb(34, 36, 40),
             accent_color: Color::rgb(210, 44, 52),
             backdrop_color: Color::rgb(21, 23, 28),
             slot_bezel_color: Color::rgb(28, 30, 36),
             band_text_color: Color::rgb(248, 248, 250),
         },
+        MediaShape::MasterSystem => MediaStyle {
+            shape,
+            aspect_ratio: 1.56,
+            shell_color: Color::rgb(28, 30, 34),
+            accent_color: Color::rgb(216, 48, 48),
+            backdrop_color: Color::rgb(20, 22, 26),
+            slot_bezel_color: Color::rgb(28, 30, 36),
+            band_text_color: Color::rgb(248, 248, 250),
+        },
         MediaShape::GameGear => MediaStyle {
             shape,
-            aspect_ratio: 1.06,
-            shell_color: Color::rgb(44, 48, 56),
+            aspect_ratio: 1.04,
+            shell_color: Color::rgb(52, 55, 60),
             accent_color: Color::rgb(42, 134, 214),
             backdrop_color: Color::rgb(20, 25, 34),
             slot_bezel_color: Color::rgb(30, 35, 46),
@@ -202,49 +259,78 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
         },
         MediaShape::HuCard => MediaStyle {
             shape,
-            aspect_ratio: 0.68,
-            shell_color: Color::rgb(232, 229, 220),
+            aspect_ratio: 0.64,
+            shell_color: Color::rgb(236, 234, 226),
             accent_color: Color::rgb(228, 98, 42),
             backdrop_color: Color::rgb(31, 25, 22),
             slot_bezel_color: Color::rgb(44, 36, 32),
             band_text_color: Color::rgb(255, 250, 246),
         },
+        MediaShape::NeoGeoPocket => MediaStyle {
+            shape,
+            aspect_ratio: 1.28,
+            shell_color: Color::rgb(52, 54, 60),
+            accent_color: Color::rgb(46, 114, 198),
+            backdrop_color: Color::rgb(22, 25, 32),
+            slot_bezel_color: Color::rgb(34, 37, 45),
+            band_text_color: Color::rgb(246, 248, 252),
+        },
+        MediaShape::WonderSwan => MediaStyle {
+            shape,
+            aspect_ratio: 1.78,
+            shell_color: Color::rgb(58, 60, 66),
+            accent_color: Color::rgb(52, 158, 174),
+            backdrop_color: Color::rgb(22, 26, 30),
+            slot_bezel_color: Color::rgb(34, 39, 44),
+            band_text_color: Color::rgb(246, 250, 252),
+        },
+        MediaShape::AtariCart => MediaStyle {
+            shape,
+            aspect_ratio: 0.84,
+            shell_color: Color::rgb(30, 32, 36),
+            accent_color: Color::rgb(224, 96, 36),
+            backdrop_color: Color::rgb(24, 21, 19),
+            slot_bezel_color: Color::rgb(36, 32, 29),
+            band_text_color: Color::rgb(252, 246, 240),
+        },
         MediaShape::DsCard => MediaStyle {
             shape,
-            aspect_ratio: 0.96,
-            shell_color: Color::rgb(54, 58, 65),
+            aspect_ratio: 0.94,
+            shell_color: Color::rgb(82, 85, 92),
             accent_color: Color::rgb(52, 152, 219),
             backdrop_color: Color::rgb(21, 26, 33),
             slot_bezel_color: Color::rgb(32, 37, 45),
             band_text_color: Color::rgb(245, 250, 255),
         },
         MediaShape::JewelCase => {
-            let accent = if tag == "DC" {
-                Color::rgb(228, 108, 38)
-            } else if tag == "SAT" {
+            let accent = if tag == "SAT" {
                 Color::rgb(56, 128, 212)
             } else {
                 Color::rgb(58, 124, 198)
             };
-            let backdrop = if tag == "DC" {
-                Color::rgb(30, 24, 21)
-            } else {
-                Color::rgb(21, 25, 31)
-            };
             MediaStyle {
                 shape,
-                aspect_ratio: 1.06,
+                aspect_ratio: 1.12,
                 shell_color: Color::rgb(30, 33, 39),
                 accent_color: accent,
-                backdrop_color: backdrop,
+                backdrop_color: Color::rgb(21, 25, 31),
                 slot_bezel_color: Color::rgb(26, 28, 34),
                 band_text_color: Color::rgb(245, 248, 252),
             }
         }
+        MediaShape::DreamcastCase => MediaStyle {
+            shape,
+            aspect_ratio: 1.12,
+            shell_color: Color::rgb(24, 26, 30),
+            accent_color: Color::rgb(228, 108, 38),
+            backdrop_color: Color::rgb(30, 24, 21),
+            slot_bezel_color: Color::rgb(26, 28, 34),
+            band_text_color: Color::rgb(245, 248, 252),
+        },
         MediaShape::UmdCase => MediaStyle {
             shape,
-            aspect_ratio: 0.66,
-            shell_color: Color::rgb(226, 230, 236),
+            aspect_ratio: 1.02,
+            shell_color: Color::rgb(240, 242, 246),
             accent_color: Color::rgb(44, 118, 214),
             backdrop_color: Color::rgb(20, 24, 33),
             slot_bezel_color: Color::rgb(30, 35, 45),
@@ -252,7 +338,7 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
         },
         MediaShape::ArcadeMvs => MediaStyle {
             shape,
-            aspect_ratio: 0.86,
+            aspect_ratio: 1.28,
             shell_color: Color::rgb(40, 42, 48),
             accent_color: Color::rgb(226, 166, 38),
             backdrop_color: Color::rgb(28, 24, 20),
@@ -261,7 +347,7 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
         },
         MediaShape::Pico8 => MediaStyle {
             shape,
-            aspect_ratio: 0.90,
+            aspect_ratio: 0.92,
             shell_color: Color::rgb(234, 225, 206),
             accent_color: Color::rgb(255, 76, 118),
             backdrop_color: Color::rgb(29, 22, 30),
@@ -270,7 +356,7 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
         },
         MediaShape::GenericCart => MediaStyle {
             shape,
-            aspect_ratio: 0.94,
+            aspect_ratio: 1.12,
             shell_color: Color::rgb(82, 86, 94),
             accent_color: Color::rgb(78, 162, 196),
             backdrop_color: Color::rgb(23, 26, 30),

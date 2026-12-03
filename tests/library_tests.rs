@@ -686,3 +686,113 @@ fn console_rise_progress_is_hidden_idle_and_smooth_during_insert_eject() {
     });
     assert!(disc_eject_down > 0.0 && disc_eject_down < 1.0);
 }
+
+#[test]
+fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
+    use nextui_slotlike::media_style::{shape_from_tag, ConsoleDeckKind, MediaShape};
+
+    assert_eq!(shape_from_tag("ARMGBA"), MediaShape::GameBoyAdvance);
+    assert_eq!(shape_from_tag("GPSP"), MediaShape::GameBoyAdvance);
+    assert_eq!(shape_from_tag("MGBA"), MediaShape::GameBoyAdvance);
+    assert_eq!(shape_from_tag("ARMSNES"), MediaShape::Snes);
+    assert_eq!(shape_from_tag("SFC"), MediaShape::Snes);
+    assert_eq!(shape_from_tag("FC"), MediaShape::Nes);
+    assert_eq!(shape_from_tag("ARMN64"), MediaShape::N64);
+    assert_eq!(shape_from_tag("SMS"), MediaShape::MasterSystem);
+    assert_eq!(shape_from_tag("NGPC"), MediaShape::NeoGeoPocket);
+    assert_eq!(shape_from_tag("WSC"), MediaShape::WonderSwan);
+    assert_eq!(shape_from_tag("A2600"), MediaShape::AtariCart);
+    assert_eq!(shape_from_tag("PCSX"), MediaShape::JewelCase);
+    assert_eq!(shape_from_tag("PPSSPP"), MediaShape::UmdCase);
+    assert_eq!(shape_from_tag("DRASTIC"), MediaShape::DsCard);
+    assert_eq!(shape_from_tag("MYGBA"), MediaShape::GameBoyAdvance);
+    assert_eq!(shape_from_tag("SNES2005"), MediaShape::Snes);
+    assert_eq!(shape_from_tag("armgba"), MediaShape::GameBoyAdvance);
+
+    assert_eq!(
+        MediaShape::Snes.console_deck_kind(),
+        ConsoleDeckKind::HomeTopLoader
+    );
+    assert_eq!(
+        MediaShape::AtariCart.console_deck_kind(),
+        ConsoleDeckKind::HomeTopLoader
+    );
+    assert_eq!(
+        MediaShape::MasterSystem.console_deck_kind(),
+        ConsoleDeckKind::HomeFrontLoader
+    );
+    assert_eq!(
+        MediaShape::NeoGeoPocket.console_deck_kind(),
+        ConsoleDeckKind::HandheldFlush
+    );
+    assert_eq!(
+        MediaShape::WonderSwan.console_deck_kind(),
+        ConsoleDeckKind::HandheldFlush
+    );
+}
+
+#[test]
+fn renders_all_media_shapes_across_shaded_and_ink_themes() {
+    use nextui_slotlike::cart_renderer::{render_cartridge_for_theme, MediaRenderVariant};
+    use nextui_slotlike::library::GameEntry;
+    use nextui_slotlike::media_style::shape_from_tag;
+    use nextui_slotlike::text::TextEngine;
+    use nextui_slotlike::theme::ThemeRegistry;
+
+    let text_engine = TextEngine::load(None).expect("text engine");
+    let themes = ThemeRegistry::builtin_only();
+    let shaded_themes = ["single-zen", "hifi-geometric", "card-fan"];
+    let ink_theme = themes.get(themes.find_index("editorial-ink"));
+
+    let tags = [
+        "GB", "GBC", "GBA", "NES", "SNES", "N64", "MD", "SMS", "GG", "PCE", "NGP", "WS", "A2600",
+        "NDS", "PS", "PSP", "MVS", "PICO", "UNKNOWN_CORE",
+    ];
+
+    let mut seen_shapes = std::collections::HashSet::new();
+    for tag in tags {
+        seen_shapes.insert(shape_from_tag(tag));
+        let entry = GameEntry {
+            id: format!("test:{tag}"),
+            title: format!("Sample {tag}"),
+            raw_name: format!("Sample.{tag}"),
+            system_tag: tag.to_string(),
+            system_name: tag.to_string(),
+            rom_path: PathBuf::from("/tmp/sample.rom"),
+            emu_path: PathBuf::from("/tmp/emu.sh"),
+            boxart_path: None,
+            rel_path: format!("/Roms/{tag}/Sample.rom"),
+            alias: None,
+        };
+
+        for theme_id in shaded_themes {
+            let theme = themes.get(themes.find_index(theme_id));
+            let rendered =
+                render_cartridge_for_theme(&entry, &text_engine, theme, MediaRenderVariant::Standard);
+            assert!(rendered.width > 0 && rendered.height > 0);
+            assert_eq!(
+                rendered.rgba.len(),
+                (rendered.width * rendered.height * 4) as usize
+            );
+            assert!(
+                rendered.rgba.chunks_exact(4).any(|px| px[3] > 0),
+                "empty standard render for {tag} on {theme_id}"
+            );
+        }
+
+        for variant in [MediaRenderVariant::InkColor, MediaRenderVariant::InkMono] {
+            let rendered = render_cartridge_for_theme(&entry, &text_engine, ink_theme, variant);
+            assert!(rendered.width > 0 && rendered.height > 0);
+            assert_eq!(
+                rendered.rgba.len(),
+                (rendered.width * rendered.height * 4) as usize
+            );
+            assert!(
+                rendered.rgba.chunks_exact(4).any(|px| px[3] > 0),
+                "empty ink render for {tag} ({variant:?})"
+            );
+        }
+    }
+
+    assert_eq!(seen_shapes.len(), 21);
+}
