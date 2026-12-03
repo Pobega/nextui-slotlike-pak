@@ -2152,9 +2152,6 @@ fn draw_top_wrap_label_fold(
         return;
     }
     if shape == MediaShape::Nes {
-        // NES label sits flush with the flat top edge without a dark recessed drop.
-        canvas.fill_rect_blend(x, y, w, 1, Color::rgba(255, 255, 255, 42));
-        canvas.fill_rect_blend(x, y + 1, w, 1, Color::rgba(255, 255, 255, 20));
         return;
     }
     // Simulated top-edge wrap fold for curved-top Sega carts: slight curve-back

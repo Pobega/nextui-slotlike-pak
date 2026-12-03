@@ -173,6 +173,7 @@ impl PixelCanvas {
         let crop_x0 = (src_w as f32 - crop_w) * 0.5;
         let crop_y0 = (src_h as f32 - crop_h) * 0.5;
 
+        let step = 1.0 / scale;
         for py in rect.y.max(0)..(rect.y + rect.h).min(self.height) {
             for px in rect.x.max(0)..(rect.x + rect.w).min(self.width) {
                 let d = rect.sdf(px as f32 + 0.5, py as f32 + 0.5);
@@ -184,7 +185,11 @@ impl PixelCanvas {
                 let v = ((py - rect.y) as f32 + 0.5) / rect.h as f32;
                 let sx = (crop_x0 + u * crop_w).clamp(0.0, (src_w - 1) as f32);
                 let sy = (crop_y0 + v * crop_h).clamp(0.0, (src_h - 1) as f32);
-                let sampled = sample_bilinear(src, src_w, src_h, sx, sy);
+                let sampled = if step > 1.25 {
+                    sample_area_box(src, src_w, src_h, sx, sy, step)
+                } else {
+                    sample_bilinear(src, src_w, src_h, sx, sy)
+                };
                 let a = ((sampled.a as f32) * cov).round() as u8;
                 self.blend_px(px, py, sampled.with_alpha(a));
             }
@@ -1220,6 +1225,60 @@ pub fn trim_transparent_rgba(rgba: Vec<u8>, w: u32, h: u32) -> (Vec<u8>, u32, u3
 pub fn load_artwork_rgba(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
     let (rgba, w, h) = load_image_rgba(path)?;
     Some(trim_transparent_rgba(rgba, w, h))
+}
+
+/// Premultiplied-alpha area-averaged box filter for crisp downscaling without
+/// aliasing/doubling fine text and logos on high-res cartridge artwork.
+fn sample_area_box(src: &[u8], w: u32, h: u32, cx: f32, cy: f32, step: f32) -> Color {
+    let half = step * 0.5;
+    let x0_f = (cx - half).clamp(0.0, w as f32);
+    let x1_f = (cx + half).clamp(0.0, w as f32);
+    let y0_f = (cy - half).clamp(0.0, h as f32);
+    let y1_f = (cy + half).clamp(0.0, h as f32);
+
+    let ix0 = (x0_f.floor() as u32).min(w.saturating_sub(1));
+    let ix1 = ((x1_f.ceil() as u32).saturating_sub(1)).min(w.saturating_sub(1));
+    let iy0 = (y0_f.floor() as u32).min(h.saturating_sub(1));
+    let iy1 = ((y1_f.ceil() as u32).saturating_sub(1)).min(h.saturating_sub(1));
+
+    let mut sum_r = 0.0_f32;
+    let mut sum_g = 0.0_f32;
+    let mut sum_b = 0.0_f32;
+    let mut sum_a = 0.0_f32;
+    let mut sum_w = 0.0_f32;
+
+    for y in iy0..=iy1 {
+        let wy = ((y as f32 + 1.0).min(y1_f) - (y as f32).max(y0_f)).max(0.0);
+        if wy <= 0.0 {
+            continue;
+        }
+        for x in ix0..=ix1 {
+            let wx = ((x as f32 + 1.0).min(x1_f) - (x as f32).max(x0_f)).max(0.0);
+            let weight = wx * wy;
+            if weight <= 0.0 {
+                continue;
+            }
+            let p = read_px(src, w, x, y);
+            let a = (p.a as f32 / 255.0) * weight;
+            sum_r += p.r as f32 * a;
+            sum_g += p.g as f32 * a;
+            sum_b += p.b as f32 * a;
+            sum_a += a;
+            sum_w += weight;
+        }
+    }
+
+    if sum_w <= 1e-6 || sum_a <= 1e-6 {
+        return Color::rgba(0, 0, 0, 0);
+    }
+    let out_a = ((sum_a / sum_w) * 255.0).round().clamp(0.0, 255.0) as u8;
+    let inv_a = 1.0 / sum_a;
+    Color::rgba(
+        (sum_r * inv_a).round().clamp(0.0, 255.0) as u8,
+        (sum_g * inv_a).round().clamp(0.0, 255.0) as u8,
+        (sum_b * inv_a).round().clamp(0.0, 255.0) as u8,
+        out_a,
+    )
 }
 
 fn sample_bilinear(src: &[u8], w: u32, h: u32, x: f32, y: f32) -> Color {
