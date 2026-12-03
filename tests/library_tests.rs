@@ -915,3 +915,37 @@ fn lid_hall_sensor_triggers_sleep_only_on_open_to_close_transition() {
     sd.touch(".userdata/shared/.minui/minuisettings.txt", b"suspendTimeout=15\n");
     assert_eq!(read_suspend_timeout(&paths), Some(Duration::from_secs(15)));
 }
+
+#[test]
+fn iconic_special_cartridge_shells_apply_across_consoles() {
+    use nextui_slotlike::media_style::MediaStyle;
+
+    let default_nes = MediaStyle::for_system("NES", "Super Mario Bros. 3").shell_color;
+    let gold_zelda_nes = MediaStyle::for_system("NES", "The Legend of Zelda").shell_color;
+    assert_ne!(gold_zelda_nes, default_nes);
+    assert!(gold_zelda_nes.r > 190 && gold_zelda_nes.g > 150 && gold_zelda_nes.b < 80);
+
+    let default_snes = MediaStyle::for_system("SNES", "Chrono Trigger").shell_color;
+    let red_doom_snes = MediaStyle::for_system("SNES", "Doom").shell_color;
+    let black_ki_snes = MediaStyle::for_system("SNES", "Killer Instinct").shell_color;
+    assert_ne!(red_doom_snes, default_snes);
+    assert!(red_doom_snes.r > 170 && red_doom_snes.g < 60);
+    assert!(black_ki_snes.r < 60 && black_ki_snes.g < 60 && black_ki_snes.b < 60);
+
+    let default_n64 = MediaStyle::for_system("N64", "Super Mario 64").shell_color;
+    let yellow_dk64 = MediaStyle::for_system("N64", "Donkey Kong 64").shell_color;
+    let gold_oot = MediaStyle::for_system("N64", "The Legend of Zelda: Ocarina of Time").shell_color;
+    let blue_thps1 = MediaStyle::for_system("N64", "Tony Hawk's Pro Skater").shell_color;
+    let yellow_thps2 = MediaStyle::for_system("N64", "Tony Hawk's Pro Skater 2").shell_color;
+    let green_army = MediaStyle::for_system("N64", "Army Men: Sarge's Heroes").shell_color;
+    assert_ne!(yellow_dk64, default_n64);
+    assert_eq!(gold_oot, gold_zelda_nes);
+    assert!(blue_thps1.b > blue_thps1.r + 80);
+    assert_eq!(yellow_thps2, yellow_dk64);
+    assert!(green_army.g > green_army.r && green_army.g > green_army.b);
+
+    let pink_kirby = MediaStyle::for_system("GBC", "Kirby Tilt 'n' Tumble").shell_color;
+    assert!(pink_kirby.r > 200 && pink_kirby.b > 140);
+    let emerald = MediaStyle::for_system("GBA", "Pokemon Emerald Rogue").shell_color;
+    assert!(emerald.g > emerald.r + 80);
+}

@@ -108,13 +108,8 @@ impl MediaStyle {
         let upper = tag.trim().to_ascii_uppercase();
         let shape = shape_from_tag(&upper);
         let mut style = base_style_for_shape(shape, &upper);
-        if matches!(
-            shape,
-            MediaShape::GameBoy | MediaShape::GameBoyColor | MediaShape::GameBoyAdvance
-        ) {
-            if let Some(special) = iconic_handheld_shell(shape, game_title) {
-                style.shell_color = special;
-            }
+        if let Some(special) = iconic_special_shell(shape, game_title) {
+            style.shell_color = special;
         }
         style
     }
@@ -366,47 +361,176 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
     }
 }
 
-fn iconic_handheld_shell(shape: MediaShape, title: &str) -> Option<Color> {
+const SHELL_METALLIC_GOLD: Color = Color::rgb(208, 170, 56);
+const SHELL_METALLIC_SILVER: Color = Color::rgb(188, 194, 204);
+const SHELL_BANANA_YELLOW: Color = Color::rgb(232, 196, 40);
+const SHELL_CRIMSON_RED: Color = Color::rgb(188, 38, 42);
+const SHELL_FIRE_ORANGE_RED: Color = Color::rgb(218, 66, 36);
+const SHELL_RUBY_RED: Color = Color::rgb(174, 34, 48);
+const SHELL_ROYAL_BLUE: Color = Color::rgb(42, 88, 184);
+const SHELL_SAPPHIRE_BLUE: Color = Color::rgb(34, 78, 178);
+const SHELL_ELECTRIC_BLUE: Color = Color::rgb(42, 138, 210);
+const SHELL_ICE_BLUE: Color = Color::rgb(122, 196, 224);
+const SHELL_POWDER_BLUE: Color = Color::rgb(108, 152, 198);
+const SHELL_EMERALD_GREEN: Color = Color::rgb(32, 148, 86);
+const SHELL_LEAF_GREEN: Color = Color::rgb(68, 168, 72);
+const SHELL_VIBRANT_GREEN: Color = Color::rgb(52, 152, 74);
+const SHELL_ARMY_GREEN: Color = Color::rgb(78, 122, 66);
+const SHELL_KIRBY_PINK: Color = Color::rgb(232, 118, 166);
+const SHELL_MATTE_BLACK: Color = Color::rgb(40, 42, 48);
+const SHELL_SOLAR_GREY: Color = Color::rgb(154, 162, 172);
+
+fn iconic_special_shell(shape: MediaShape, title: &str) -> Option<Color> {
     let lower = title.to_ascii_lowercase();
-    if lower.contains("pokemon") || lower.contains("pokémon") {
-        if lower.contains("firered") || lower.contains("fire red") {
-            return Some(Color::rgb(218, 66, 36));
-        }
-        if lower.contains("leafgreen") || lower.contains("leaf green") {
-            return Some(Color::rgb(68, 168, 72));
-        }
-        if lower.contains("emerald") {
-            return Some(Color::rgb(32, 148, 86));
-        }
-        if lower.contains("ruby") {
-            return Some(Color::rgb(174, 34, 48));
-        }
-        if lower.contains("sapphire") {
-            return Some(Color::rgb(34, 78, 178));
-        }
+    match shape {
+        MediaShape::GameBoy | MediaShape::GameBoyColor => iconic_gb_shell(&lower),
+        MediaShape::GameBoyAdvance => iconic_gba_shell(&lower),
+        MediaShape::Nes => iconic_nes_shell(&lower),
+        MediaShape::Snes => iconic_snes_shell(&lower),
+        MediaShape::N64 => iconic_n64_shell(&lower),
+        _ => None,
+    }
+}
+
+fn is_pokemon_title(lower: &str) -> bool {
+    lower.contains("pokemon") || lower.contains("pokémon")
+}
+
+fn iconic_gb_shell(lower: &str) -> Option<Color> {
+    if is_pokemon_title(lower) {
         if lower.contains("crystal") {
-            return Some(Color::rgb(122, 196, 224));
+            return Some(SHELL_ICE_BLUE);
         }
         if lower.contains("gold") {
-            return Some(Color::rgb(204, 164, 58));
+            return Some(SHELL_METALLIC_GOLD);
         }
         if lower.contains("silver") {
-            return Some(Color::rgb(188, 194, 204));
+            return Some(SHELL_METALLIC_SILVER);
         }
         if lower.contains("yellow") {
-            return Some(Color::rgb(234, 196, 44));
+            return Some(SHELL_BANANA_YELLOW);
         }
         if lower.contains("red") {
-            return Some(Color::rgb(186, 42, 46));
+            return Some(SHELL_CRIMSON_RED);
         }
         if lower.contains("blue") {
-            return Some(Color::rgb(42, 86, 182));
+            return Some(SHELL_ROYAL_BLUE);
+        }
+        if lower.contains("green") {
+            return Some(SHELL_VIBRANT_GREEN);
+        }
+        if lower.contains("pinball")
+            || lower.contains("trading card")
+            || lower.contains("puzzle challenge")
+        {
+            return Some(SHELL_MATTE_BLACK);
         }
     }
-    if matches!(shape, MediaShape::GameBoy | MediaShape::GameBoyColor)
-        && lower.contains("donkey kong land")
+    if lower.contains("donkey kong land") {
+        return Some(SHELL_BANANA_YELLOW);
+    }
+    if lower.contains("kirby tilt") || lower.contains("tamagotchi") {
+        return Some(SHELL_KIRBY_PINK);
+    }
+    if lower.contains("link's awakening dx") || lower.contains("links awakening dx") {
+        return Some(SHELL_MATTE_BLACK);
+    }
+    None
+}
+
+fn iconic_gba_shell(lower: &str) -> Option<Color> {
+    if is_pokemon_title(lower) {
+        if lower.contains("firered") || lower.contains("fire red") {
+            return Some(SHELL_FIRE_ORANGE_RED);
+        }
+        if lower.contains("leafgreen") || lower.contains("leaf green") {
+            return Some(SHELL_LEAF_GREEN);
+        }
+        if lower.contains("emerald") {
+            return Some(SHELL_EMERALD_GREEN);
+        }
+        if lower.contains("ruby") {
+            return Some(SHELL_RUBY_RED);
+        }
+        if lower.contains("sapphire") {
+            return Some(SHELL_SAPPHIRE_BLUE);
+        }
+    }
+    if lower.contains("boktai") {
+        return Some(SHELL_SOLAR_GREY);
+    }
+    None
+}
+
+fn iconic_nes_shell(lower: &str) -> Option<Color> {
+    if lower.contains("zelda") {
+        return Some(SHELL_METALLIC_GOLD);
+    }
+    if lower.contains("tengen") {
+        return Some(SHELL_MATTE_BLACK);
+    }
+    if lower.contains("bible adventures") || lower.contains("crystal mines") {
+        return Some(SHELL_POWDER_BLUE);
+    }
+    None
+}
+
+fn iconic_snes_shell(lower: &str) -> Option<Color> {
+    if lower.contains("doom") || lower.contains("maximum carnage") {
+        return Some(SHELL_CRIMSON_RED);
+    }
+    if lower.contains("killer instinct") {
+        return Some(SHELL_MATTE_BLACK);
+    }
+    None
+}
+
+fn iconic_n64_shell(lower: &str) -> Option<Color> {
+    if lower.contains("ocarina of time")
+        || lower.contains("majora's mask")
+        || lower.contains("majoras mask")
     {
-        return Some(Color::rgb(228, 190, 44));
+        return Some(SHELL_METALLIC_GOLD);
+    }
+    if lower.contains("donkey kong 64")
+        || lower.contains("dk64")
+        || lower.contains("earthworm jim 3d")
+    {
+        return Some(SHELL_BANANA_YELLOW);
+    }
+    if lower.contains("tony hawk") {
+        if lower.contains("3") {
+            return Some(SHELL_MATTE_BLACK);
+        }
+        if lower.contains("2") {
+            return Some(SHELL_BANANA_YELLOW);
+        }
+        return Some(SHELL_ROYAL_BLUE);
+    }
+    if lower.contains("spider-man")
+        || lower.contains("spiderman")
+        || lower.contains("rocket: robot")
+        || lower.contains("rocket robot")
+    {
+        return Some(SHELL_CRIMSON_RED);
+    }
+    if lower.contains("world is not enough") {
+        return Some(SHELL_ROYAL_BLUE);
+    }
+    if lower.contains("hydro thunder") {
+        return Some(SHELL_ELECTRIC_BLUE);
+    }
+    if lower.contains("army men") {
+        return Some(SHELL_ARMY_GREEN);
+    }
+    if lower.contains("rayman 2") {
+        return Some(SHELL_VIBRANT_GREEN);
+    }
+    if lower.contains("turok 2")
+        || lower.contains("rage wars")
+        || lower.contains("road rash 64")
+    {
+        return Some(SHELL_MATTE_BLACK);
     }
     None
 }
