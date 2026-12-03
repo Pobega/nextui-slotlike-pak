@@ -891,11 +891,6 @@ fn render_frame(
 ) {
     let style = active_style(&app.collection, app.game_idx);
     let theme = app.current_theme();
-    let deck_kind = style.shape.console_deck_kind();
-    let rise = console_rise_progress(app.insert_phase);
-    let led_active = matches!(app.insert_phase, InsertPhase::PreviewHold { .. })
-        || matches!(app.insert_phase, InsertPhase::Inserting { elapsed, total, .. } if total > 0.0 && elapsed / total >= 0.72)
-        || matches!(app.insert_phase, InsertPhase::Ejecting { elapsed, total, .. } if total > 0.0 && elapsed / total < 0.35);
 
     draw_backdrop(
         renderer,
@@ -907,133 +902,140 @@ fn render_frame(
     );
 
     draw_header(renderer, text, m, &app.status, theme);
-    draw_console_back(renderer, art_cache, m, theme, deck_kind, rise);
 
-    if !app.collection.games.is_empty() {
-        draw_carousel(
-            renderer,
-            text,
-            art_cache,
-            m,
-            &app.collection.games,
-            app.game_idx,
-            app.scroll.pos,
-            app.scroll.vel,
-            app.insert_phase,
-            theme,
-        );
+    if matches!(app.overlay, OverlayMode::None) {
+        let deck_kind = style.shape.console_deck_kind();
+        let rise = console_rise_progress(app.insert_phase);
+        let led_active = matches!(app.insert_phase, InsertPhase::PreviewHold { .. })
+            || matches!(app.insert_phase, InsertPhase::Inserting { elapsed, total, .. } if total > 0.0 && elapsed / total >= 0.72)
+            || matches!(app.insert_phase, InsertPhase::Ejecting { elapsed, total, .. } if total > 0.0 && elapsed / total < 0.35);
+
+        draw_console_back(renderer, art_cache, m, theme, deck_kind, rise);
+
+        if !app.collection.games.is_empty() {
+            draw_carousel(
+                renderer,
+                text,
+                art_cache,
+                m,
+                &app.collection.games,
+                app.game_idx,
+                app.scroll.pos,
+                app.scroll.vel,
+                app.insert_phase,
+                theme,
+            );
+        } else {
+            draw_empty_state(renderer, text, m, &app.cfg.collection, theme);
+        }
+
+        draw_console_front(renderer, art_cache, m, theme, deck_kind, led_active, rise);
+
+        if let Some(game) = app.collection.games.get(app.game_idx) {
+            draw_focus_caption(
+                renderer,
+                text,
+                m,
+                game,
+                app.game_idx,
+                app.collection.games.len(),
+                app.insert_phase,
+                theme,
+            );
+        }
     } else {
-        draw_empty_state(renderer, text, m, &app.cfg.collection, theme);
-    }
+        let hints = match &app.overlay {
+            OverlayMode::Menu {
+                page: MenuPage::Root,
+                ..
+            } => "Up/Down Select   A Confirm   B Close",
+            OverlayMode::Menu { .. } => "Up/Down Select   A Confirm   B Back",
+            OverlayMode::PickSystem { .. } | OverlayMode::PickGame { .. } => {
+                "Up/Down Browse   L/R Page   A Toggle   B Back"
+            }
+            OverlayMode::None => "",
+        };
 
-    draw_console_front(renderer, art_cache, m, theme, deck_kind, led_active, rise);
+        match &app.overlay {
+            OverlayMode::None => {}
+            OverlayMode::Menu { page, idx } => {
+                let items: Vec<String> = build_menu_entries(app, *page)
+                    .into_iter()
+                    .map(|(label, _)| label)
+                    .collect();
+                let sel = (*idx).min(items.len().saturating_sub(1));
+                draw_menu_overlay(
+                    renderer,
+                    text,
+                    m,
+                    page.title(),
+                    &items,
+                    sel,
+                    theme,
+                    style.accent_color,
+                );
+            }
+            OverlayMode::PickSystem { systems, idx } => {
+                let items: Vec<String> = systems
+                    .iter()
+                    .map(|s| format!("{} ({})", s.name, s.tag))
+                    .collect();
+                draw_picker_overlay(
+                    renderer,
+                    text,
+                    m,
+                    "Add Game to Shelf - System",
+                    &items,
+                    *idx,
+                    "No ROM folders with emulators found",
+                    theme,
+                    style.accent_color,
+                );
+            }
+            OverlayMode::PickGame {
+                systems,
+                sys_idx,
+                games,
+                idx,
+            } => {
+                let on_shelf: HashSet<&str> = app
+                    .collection
+                    .games
+                    .iter()
+                    .map(|g| g.rel_path.as_str())
+                    .collect();
+                let items: Vec<String> = games
+                    .iter()
+                    .map(|g| {
+                        if on_shelf.contains(g.rel_path.as_str()) {
+                            format!("[+] {}", g.title)
+                        } else {
+                            format!("    {}", g.title)
+                        }
+                    })
+                    .collect();
+                let sys_name = systems
+                    .get(*sys_idx)
+                    .map(|s| s.name.as_str())
+                    .unwrap_or("Games");
+                draw_picker_overlay(
+                    renderer,
+                    text,
+                    m,
+                    sys_name,
+                    &items,
+                    *idx,
+                    "No games found in this folder",
+                    theme,
+                    style.accent_color,
+                );
+            }
+        }
 
-    if let Some(game) = app.collection.games.get(app.game_idx) {
-        draw_focus_caption(
-            renderer,
-            text,
-            m,
-            game,
-            app.game_idx,
-            app.collection.games.len(),
-            app.insert_phase,
-            theme,
-        );
+        draw_overlay_footer_hints(renderer, text, m, hints, theme);
     }
 
     draw_toast(renderer, text, m, &app.toast.text, app.toast.alpha(), theme);
-
-    let hints = match &app.overlay {
-        OverlayMode::None => None,
-        OverlayMode::Menu {
-            page: MenuPage::Root,
-            ..
-        } => Some("Up/Down Select   A Confirm   B Close"),
-        OverlayMode::Menu { .. } => Some("Up/Down Select   A Confirm   B Back"),
-        OverlayMode::PickSystem { .. } | OverlayMode::PickGame { .. } => {
-            Some("Up/Down Browse   L/R Page   A Toggle   B Back")
-        }
-    };
-
-    match &app.overlay {
-        OverlayMode::None => {}
-        OverlayMode::Menu { page, idx } => {
-            let items: Vec<String> = build_menu_entries(app, *page)
-                .into_iter()
-                .map(|(label, _)| label)
-                .collect();
-            let sel = (*idx).min(items.len().saturating_sub(1));
-            draw_menu_overlay(
-                renderer,
-                text,
-                m,
-                page.title(),
-                &items,
-                sel,
-                theme,
-                style.accent_color,
-            );
-        }
-        OverlayMode::PickSystem { systems, idx } => {
-            let items: Vec<String> = systems
-                .iter()
-                .map(|s| format!("{} ({})", s.name, s.tag))
-                .collect();
-            draw_picker_overlay(
-                renderer,
-                text,
-                m,
-                "Add Game to Shelf - System",
-                &items,
-                *idx,
-                "No ROM folders with emulators found",
-                theme,
-                style.accent_color,
-            );
-        }
-        OverlayMode::PickGame {
-            systems,
-            sys_idx,
-            games,
-            idx,
-        } => {
-            let on_shelf: HashSet<&str> = app
-                .collection
-                .games
-                .iter()
-                .map(|g| g.rel_path.as_str())
-                .collect();
-            let items: Vec<String> = games
-                .iter()
-                .map(|g| {
-                    if on_shelf.contains(g.rel_path.as_str()) {
-                        format!("[+] {}", g.title)
-                    } else {
-                        format!("    {}", g.title)
-                    }
-                })
-                .collect();
-            let sys_name = systems
-                .get(*sys_idx)
-                .map(|s| s.name.as_str())
-                .unwrap_or("Games");
-            draw_picker_overlay(
-                renderer,
-                text,
-                m,
-                sys_name,
-                &items,
-                *idx,
-                "No games found in this folder",
-                theme,
-                style.accent_color,
-            );
-        }
-    }
-
-    if let Some(hint_str) = hints {
-        draw_overlay_footer_hints(renderer, text, m, hint_str, theme);
-    }
 }
 
 impl AppState {

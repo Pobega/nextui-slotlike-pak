@@ -1193,7 +1193,7 @@ pub fn draw_focus_caption(
     }
 
     let g = m.layout(theme);
-    let tag_size = (g.sub_size * 0.78).clamp(11.0, 14.0);
+    let tag_size = (g.sub_size * 0.80).clamp(14.0, 20.0);
     let tag_text = game.system_tag.as_str();
     let tag_tw = text.measure_width(tag_text, tag_size);
     let pill_w = tag_tw + 16;
@@ -1469,8 +1469,7 @@ pub fn draw_overlay_footer_hints(
 ) {
     let y = m.height - text.line_height(m.hint_size) - 12;
     let clipped = text.truncate_to_width(hints, m.hint_size, m.width - m.pad_x * 2);
-    let hint_col = contrast_text_for(theme.overlay_scrim).with_alpha(205);
-    text.draw_ui_centered(renderer, &clipped, m.width / 2, y, m.hint_size, hint_col);
+    text.draw_ui_centered(renderer, &clipped, m.width / 2, y, m.hint_size, theme.text_muted);
 }
 
 pub fn draw_toast(
@@ -1516,79 +1515,18 @@ pub fn draw_menu_overlay(
     theme: &Theme,
     system_accent: Color,
 ) {
-    renderer.fill_rect(
-        SdlRect {
-            x: 0,
-            y: 0,
-            w: m.width,
-            h: m.height,
-        },
-        theme.overlay_scrim,
-    );
-
-    let row_h = (text.line_height(m.sub_size) + 14).max(32);
-    let card_w = (m.width as f32 * 0.68).clamp(330.0, 500.0) as i32;
-    let card_h = 62 + (items.len() as i32) * row_h + 24;
-    let card_x = (m.width - card_w) / 2;
-    let card_y = (m.height - card_h) / 2;
-
-    renderer.fill_rect(
-        SdlRect {
-            x: card_x,
-            y: card_y,
-            w: card_w,
-            h: card_h,
-        },
-        theme.overlay_bg,
-    );
-    renderer.draw_rect(
-        SdlRect {
-            x: card_x,
-            y: card_y,
-            w: card_w,
-            h: card_h,
-        },
-        theme.overlay_border,
-    );
-
-    text.draw_ui_centered(
+    draw_fullscreen_list(
         renderer,
+        text,
+        m,
         title,
-        m.width / 2,
-        card_y + 16,
-        m.title_size,
-        theme.text_primary,
+        items,
+        selected,
+        false,
+        "",
+        theme,
+        system_accent,
     );
-
-    let sel_fill = theme.resolved_accent(system_accent).with_alpha(225);
-    let sel_text = contrast_text_for(sel_fill);
-    let list_y = card_y + 56;
-
-    for (idx, item) in items.iter().enumerate() {
-        let ry = list_y + (idx as i32) * row_h;
-        let is_sel = idx == selected;
-        if is_sel {
-            renderer.fill_rect(
-                SdlRect {
-                    x: card_x + 14,
-                    y: ry,
-                    w: card_w - 28,
-                    h: row_h - 4,
-                },
-                sel_fill,
-            );
-        }
-        let col = if is_sel { sel_text } else { theme.text_primary };
-        let clipped = text.truncate_to_width(item, m.sub_size, card_w - 52);
-        text.draw_ui(
-            renderer,
-            &clipped,
-            card_x + 26,
-            ry + (row_h - 4 - text.line_height(m.sub_size)) / 2,
-            m.sub_size,
-            col,
-        );
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1603,81 +1541,101 @@ pub fn draw_picker_overlay(
     theme: &Theme,
     system_accent: Color,
 ) {
-    const VISIBLE_ROWS: usize = 9;
-
-    renderer.fill_rect(
-        SdlRect {
-            x: 0,
-            y: 0,
-            w: m.width,
-            h: m.height,
-        },
-        theme.overlay_scrim,
-    );
-
-    let row_h = (text.line_height(m.sub_size) + 12).max(28);
-    let card_w = (m.width as f32 * 0.80).clamp(360.0, 580.0) as i32;
-    let rows_area_h = (VISIBLE_ROWS as i32) * row_h;
-    let card_h = (60 + rows_area_h + 22).min(m.height - 64);
-    let card_x = (m.width - card_w) / 2;
-    let card_y = (m.height - card_h - 24) / 2;
-
-    renderer.fill_rect(
-        SdlRect {
-            x: card_x,
-            y: card_y,
-            w: card_w,
-            h: card_h,
-        },
-        theme.overlay_bg,
-    );
-    renderer.draw_rect(
-        SdlRect {
-            x: card_x,
-            y: card_y,
-            w: card_w,
-            h: card_h,
-        },
-        theme.overlay_border,
-    );
-
-    let header_title = text.truncate_to_width(title, m.title_size, card_w - 110);
-    text.draw_ui(
+    draw_fullscreen_list(
         renderer,
-        &header_title,
-        card_x + 20,
-        card_y + 14,
-        m.title_size,
-        theme.text_primary,
+        text,
+        m,
+        title,
+        items,
+        selected,
+        true,
+        empty_msg,
+        theme,
+        system_accent,
     );
+}
 
-    if !items.is_empty() {
+#[allow(clippy::too_many_arguments)]
+fn draw_fullscreen_list(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    m: &UiMetrics,
+    title: &str,
+    items: &[String],
+    selected: usize,
+    show_counter: bool,
+    empty_msg: &str,
+    theme: &Theme,
+    system_accent: Color,
+) {
+    const PILL_INSET_X: i32 = 10;
+    const PILL_RADIUS: i32 = 10;
+    const SCROLLBAR_W: i32 = 4;
+    const SCROLLBAR_GAP: i32 = 10;
+
+    let g = m.layout(theme);
+    let section_y = g.header_h + 6;
+    let title_h = text.line_height(g.title_size);
+
+    let counter_w = if show_counter && !items.is_empty() {
         let pos_label = format!("{}/{}", selected + 1, items.len());
-        let pw = text.measure_width(&pos_label, m.hint_size);
+        let pw = text.measure_width(&pos_label, g.hint_size);
+        let counter_y = section_y + (title_h - text.line_height(g.hint_size)) / 2;
         text.draw_ui(
             renderer,
             &pos_label,
-            card_x + card_w - pw - 20,
-            card_y + 20,
-            m.hint_size,
+            g.width - g.pad_x - pw,
+            counter_y,
+            g.hint_size,
             theme.text_muted,
         );
-    }
+        pw + 16
+    } else {
+        0
+    };
 
-    let list_y = card_y + 54;
-    let list_h = card_h - 68;
-    let visible = ((list_h / row_h).max(1) as usize).min(VISIBLE_ROWS);
+    let max_title_w = (g.width - g.pad_x * 2 - counter_w).max(60);
+    let header_title = text.truncate_to_width(title, g.title_size, max_title_w);
+    text.draw_ui(
+        renderer,
+        &header_title,
+        g.pad_x,
+        section_y,
+        g.title_size,
+        theme.text_primary,
+    );
+
+    let divider_y = section_y + title_h + 10;
+    renderer.fill_rect(
+        SdlRect {
+            x: g.pad_x,
+            y: divider_y,
+            w: (g.width - g.pad_x * 2).max(0),
+            h: 1,
+        },
+        theme.rule_color,
+    );
+
+    let menu_size = (g.height as f32 * 0.050).clamp(20.0, 32.0);
+    let item_line_h = text.line_height(menu_size);
+    let row_h = (item_line_h + 16).max(38);
+    let list_y = divider_y + 12;
+    let footer_top = g.height - text.line_height(g.hint_size) - 18;
+    let list_h = (footer_top - list_y).max(row_h);
+    let visible = (list_h / row_h).max(1) as usize;
 
     if items.is_empty() {
-        let clipped = text.truncate_to_width(empty_msg, m.sub_size, card_w - 40);
-        text.draw_ui_centered(
-            renderer,
-            &clipped,
-            m.width / 2,
-            list_y + list_h / 2 - text.line_height(m.sub_size) / 2,
-            m.sub_size,
-            theme.text_muted,
-        );
+        if !empty_msg.is_empty() {
+            let clipped = text.truncate_to_width(empty_msg, menu_size, g.width - g.pad_x * 2);
+            text.draw_ui_centered(
+                renderer,
+                &clipped,
+                g.width / 2,
+                list_y + (list_h - item_line_h) / 2,
+                menu_size,
+                theme.text_muted,
+            );
+        }
         return;
     }
 
@@ -1685,52 +1643,62 @@ pub fn draw_picker_overlay(
     let scroll_top = selected.saturating_sub(visible / 2).min(max_top);
     let end = (scroll_top + visible).min(items.len());
     let has_scrollbar = items.len() > visible;
-    let row_w = card_w - if has_scrollbar { 36 } else { 28 };
 
-    let sel_fill = theme.resolved_accent(system_accent).with_alpha(225);
+    let pill_x = (g.pad_x - PILL_INSET_X).max(4);
+    let pill_right = (g.width - g.pad_x + PILL_INSET_X).min(g.width - 4);
+    let scrollbar_reserve = if has_scrollbar {
+        SCROLLBAR_W + SCROLLBAR_GAP
+    } else {
+        0
+    };
+    let pill_w = (pill_right - pill_x - scrollbar_reserve).max(40);
+    let max_item_w = (pill_x + pill_w - PILL_INSET_X - g.pad_x).max(40);
+
+    let sel_fill = theme.resolved_accent(system_accent);
     let sel_text = contrast_text_for(sel_fill);
 
     for (vis_i, idx) in (scroll_top..end).enumerate() {
         let ry = list_y + (vis_i as i32) * row_h;
         let is_sel = idx == selected;
         if is_sel {
-            renderer.fill_rect(
-                SdlRect {
-                    x: card_x + 14,
-                    y: ry,
-                    w: row_w,
-                    h: row_h - 4,
-                },
+            fill_rounded_pill_sdl(
+                renderer,
+                pill_x,
+                ry + 2,
+                pill_w,
+                row_h - 4,
+                PILL_RADIUS,
                 sel_fill,
             );
         }
         let col = if is_sel { sel_text } else { theme.text_primary };
-        let clipped = text.truncate_to_width(&items[idx], m.sub_size, row_w - 20);
+        let clipped = text.truncate_to_width(&items[idx], menu_size, max_item_w);
         text.draw_ui(
             renderer,
             &clipped,
-            card_x + 24,
-            ry + (row_h - 4 - text.line_height(m.sub_size)) / 2,
-            m.sub_size,
+            g.pad_x,
+            ry + (row_h - item_line_h) / 2,
+            menu_size,
             col,
         );
     }
 
     if has_scrollbar {
-        let track_x = card_x + card_w - 14;
-        let track_h = (visible as i32) * row_h - 4;
+        let track_x = pill_x + pill_w + SCROLLBAR_GAP;
+        let track_h = ((visible as i32) * row_h - 4).max(16);
         renderer.fill_rect(
             SdlRect {
                 x: track_x,
-                y: list_y,
-                w: 4,
+                y: list_y + 2,
+                w: SCROLLBAR_W,
                 h: track_h,
             },
-            theme.overlay_border.with_alpha(55),
+            theme.rule_color.with_alpha(120),
         );
         let thumb_h = ((track_h * visible as i32) / items.len() as i32).max(16);
         let travel = (track_h - thumb_h).max(0);
         let thumb_y = list_y
+            + 2
             + if max_top > 0 {
                 (travel * scroll_top as i32) / max_top as i32
             } else {
@@ -1740,7 +1708,7 @@ pub fn draw_picker_overlay(
             SdlRect {
                 x: track_x,
                 y: thumb_y,
-                w: 4,
+                w: SCROLLBAR_W,
                 h: thumb_h,
             },
             sel_fill,

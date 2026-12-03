@@ -314,7 +314,7 @@ fn draw_canvas_focus_caption(
     total_games: usize,
     theme: &Theme,
 ) {
-    let tag_size = (g.sub_size * 0.78).clamp(11.0, 14.0);
+    let tag_size = (g.sub_size * 0.80).clamp(14.0, 20.0);
     let tag_text = game.system_tag.as_str();
     let tag_tw = text.measure_width(tag_text, tag_size);
     let pill_w = tag_tw + 16;

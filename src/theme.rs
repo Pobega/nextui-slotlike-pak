@@ -422,9 +422,10 @@ impl LayoutGeometry {
         let w = width.max(320) as f32;
         let h = height.max(240) as f32;
         let pad_x = (w * 0.039).round() as i32;
-        let title_size = (h * 0.044).clamp(17.0, 28.0);
-        let sub_size = (h * 0.028).clamp(12.0, 18.0);
-        let hint_size = (h * 0.026).clamp(11.5, 16.0);
+        let title_size = (h * 0.060).clamp(24.0, 38.0);
+        let sub_size = (h * 0.042).clamp(18.0, 26.0);
+        let hint_size = (h * 0.035).clamp(15.0, 22.0);
+        let header_h = (h * 0.115).round() as i32;
 
         let console_h = (h * 0.22).round().clamp(88.0, 155.0) as i32;
         let console_y = height - console_h;
@@ -439,11 +440,11 @@ impl LayoutGeometry {
                     width,
                     height,
                     pad_x,
-                    header_h: (h * 0.10).round() as i32,
-                    hero_h: (h * 0.50).round().clamp(165.0, 340.0) as i32,
-                    hero_resting_bottom: (h * 0.70).round(),
-                    caption_y: (h * 0.76).round() as i32,
-                    dots_y: (h * 0.875).round() as i32,
+                    header_h,
+                    hero_h: (h * 0.48).round().clamp(165.0, 340.0) as i32,
+                    hero_resting_bottom: (h * 0.685).round(),
+                    caption_y: (h * 0.745).round() as i32,
+                    dots_y: (h * 0.89).round() as i32,
                     rule_top_y: None,
                     rule_bottom_y: None,
                     console_x,
@@ -463,13 +464,13 @@ impl LayoutGeometry {
                     width,
                     height,
                     pad_x,
-                    header_h: (h * 0.095).round() as i32,
-                    hero_h: (h * 0.48).round().clamp(160.0, 320.0) as i32,
-                    hero_resting_bottom: (h * 0.70).round(),
-                    caption_y: (h * 0.79).round() as i32,
+                    header_h,
+                    hero_h: (h * 0.47).round().clamp(160.0, 320.0) as i32,
+                    hero_resting_bottom: (h * 0.69).round(),
+                    caption_y: (h * 0.785).round() as i32,
                     dots_y: 0,
                     rule_top_y: None,
-                    rule_bottom_y: Some((h * 0.755).round() as i32),
+                    rule_bottom_y: Some((h * 0.745).round() as i32),
                     console_x,
                     console_y,
                     console_w,
@@ -481,7 +482,6 @@ impl LayoutGeometry {
                 }
             }
             LayoutMode::HifiGeometric => {
-                let header_h = (h * 0.10).round() as i32;
                 let console_w = width - pad_x;
                 let console_x = pad_x / 2;
                 Self {
@@ -489,12 +489,12 @@ impl LayoutGeometry {
                     height,
                     pad_x,
                     header_h,
-                    hero_h: (h * 0.50).round().clamp(165.0, 340.0) as i32,
-                    hero_resting_bottom: (h * 0.71).round(),
-                    caption_y: (h * 0.825).round() as i32,
+                    hero_h: (h * 0.48).round().clamp(165.0, 340.0) as i32,
+                    hero_resting_bottom: (h * 0.70).round(),
+                    caption_y: (h * 0.815).round() as i32,
                     dots_y: 0,
                     rule_top_y: Some(header_h),
-                    rule_bottom_y: Some((h * 0.785).round() as i32),
+                    rule_bottom_y: Some((h * 0.77).round() as i32),
                     console_x,
                     console_y,
                     console_w,
@@ -512,11 +512,11 @@ impl LayoutGeometry {
                     width,
                     height,
                     pad_x,
-                    header_h: (h * 0.10).round() as i32,
-                    hero_h: (h * 0.47).round().clamp(155.0, 320.0) as i32,
-                    hero_resting_bottom: (h * 0.65).round(),
-                    caption_y: (h * 0.78).round() as i32,
-                    dots_y: (h * 0.885).round() as i32,
+                    header_h,
+                    hero_h: (h * 0.45).round().clamp(155.0, 310.0) as i32,
+                    hero_resting_bottom: (h * 0.645).round(),
+                    caption_y: (h * 0.76).round() as i32,
+                    dots_y: (h * 0.89).round() as i32,
                     rule_top_y: None,
                     rule_bottom_y: None,
                     console_x,

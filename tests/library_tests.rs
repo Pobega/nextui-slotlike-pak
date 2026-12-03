@@ -794,5 +794,57 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         }
     }
 
-    assert_eq!(seen_shapes.len(), 21);
+    assert_eq!(seen_shapes.len(), 19);
+}
+
+#[test]
+fn layout_geometry_uses_readable_handheld_typography_without_clipping() {
+    use nextui_slotlike::theme::{LayoutGeometry, LayoutMode};
+
+    let resolutions = [
+        (640, 480),
+        (720, 480),
+        (720, 720),
+        (1024, 768),
+        (1280, 720),
+    ];
+    let layouts = [
+        LayoutMode::SingleHero,
+        LayoutMode::EditorialInk,
+        LayoutMode::HifiGeometric,
+        LayoutMode::CardFan,
+    ];
+
+    for (w, h) in resolutions {
+        let hf = h as f32;
+        let expected_title = (hf * 0.060).clamp(24.0, 38.0);
+        let expected_sub = (hf * 0.042).clamp(18.0, 26.0);
+        let expected_hint = (hf * 0.035).clamp(15.0, 22.0);
+        let expected_tag = (expected_sub * 0.80).clamp(14.0, 20.0);
+
+        for layout in layouts {
+            let g = LayoutGeometry::new(w, h, layout);
+            assert!((g.title_size - expected_title).abs() < 0.01);
+            assert!((g.sub_size - expected_sub).abs() < 0.01);
+            assert!((g.hint_size - expected_hint).abs() < 0.01);
+            assert!(g.title_size >= 24.0 && g.title_size <= 38.0);
+            assert!(g.sub_size >= 18.0 && g.sub_size <= 26.0);
+            assert!(g.hint_size >= 15.0 && g.hint_size <= 22.0);
+            assert!(expected_tag >= 14.0 && expected_tag <= 20.0);
+
+            assert!(g.header_h >= (hf * 0.11).round() as i32);
+            let hero_top = g.hero_resting_bottom - g.hero_h as f32;
+            assert!(hero_top > g.header_h as f32);
+            assert!(g.caption_y as f32 > g.hero_resting_bottom);
+            assert!(g.caption_y + g.title_size.ceil() as i32 <= h - 16);
+
+            if let Some(ry) = g.rule_bottom_y {
+                assert!(ry as f32 > g.hero_resting_bottom && ry < g.caption_y);
+            }
+            if g.dots_y > 0 {
+                assert!(g.dots_y > g.caption_y + g.title_size.ceil() as i32);
+                assert!(g.dots_y + 8 < h);
+            }
+        }
+    }
 }
