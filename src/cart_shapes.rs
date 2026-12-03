@@ -290,7 +290,25 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
             let d_arch = ellipse_sdf(rx, ry, w * 0.5, h * 1.45, w * 1.15, h * 1.45);
             smooth_intersect(d_bounds, d_arch, 4.0)
         }
-        MediaShape::Genesis => rounded_rect_4_sdf(rx, ry, 0.0, 0.0, w, h, 12.0, 12.0, 11.0, 11.0),
+        MediaShape::Genesis => {
+            // Straight vertical outer edges (no forward-tilt taper) with gentle
+            // symmetric top/bottom foreshortening as the flanks curve backward.
+            let cx = w * 0.5;
+            let shoulder_t = (((rx - cx).abs() - w * 0.34) / (w * 0.16)).clamp(0.0, 1.0);
+            let curve_foreshorten = shoulder_t * shoulder_t * 2.5;
+            rounded_rect_4_sdf(
+                rx,
+                ry,
+                0.0,
+                curve_foreshorten,
+                w,
+                h - curve_foreshorten * 2.0,
+                7.0,
+                7.0,
+                10.0,
+                10.0,
+            )
+        }
         MediaShape::MasterSystem => {
             let d_main = rounded_rect_sdf(rx, ry, 0.0, 0.0, w, h, 3.0);
             let notch_w = (w * 0.016).max(2.5);
@@ -410,18 +428,19 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
         ),
         MediaShape::Genesis => LabelBounds::asymmetric(
             bx + (bw as f32 * 0.160).round() as i32,
-            by + (bh as f32 * 0.025).round() as i32,
+            by + 1,
             (bw as f32 * 0.680).round() as i32,
-            (bh as f32 * 0.855).round() as i32,
-            2.0,
+            (bh as f32 * 0.865).round() as i32,
+            0.0,
             6.0,
         ),
-        MediaShape::MasterSystem => LabelBounds::uniform(
-            bx + (bw as f32 * 0.036).round() as i32,
-            by + (bh as f32 * 0.028).round() as i32,
-            (bw as f32 * 0.928).round() as i32,
-            (bh as f32 * 0.278).round() as i32,
-            2.5,
+        MediaShape::MasterSystem => LabelBounds::asymmetric(
+            bx + (bw as f32 * 0.032).round() as i32,
+            by + 1,
+            (bw as f32 * 0.936).round() as i32,
+            (bh as f32 * 0.285).round() as i32,
+            0.0,
+            2.0,
         ),
         MediaShape::GameGear => LabelBounds::asymmetric(
             bx + (bw as f32 * 0.105).round() as i32,
@@ -1367,7 +1386,7 @@ fn draw_details_genesis(
     bh: i32,
     pal: &SurfacePalette,
 ) {
-    let shoulder_w = (bw as f32 * 0.115).round().max(8.0) as i32;
+    let shoulder_w = (bw as f32 * 0.160).round().max(12.0) as i32;
     let sheen_y = by + (bh as f32 * 0.05).round() as i32;
     let sheen_h = (bh as f32 * 0.90).round() as i32;
 
@@ -1379,19 +1398,82 @@ fn draw_details_genesis(
         return;
     }
 
-    for col in 0..shoulder_w {
-        let u = col as f32 / shoulder_w.max(1) as f32;
-        let bell = (std::f32::consts::PI * u).sin();
-        let a = (bell * 44.0).round() as u8;
-        if a > 0 {
-            let sheen = pal.groove_light.with_alpha(a);
-            canvas.fill_rect_blend(bx + 2 + col, sheen_y, 1, sheen_h, sheen);
-            canvas.fill_rect_blend(bx + bw - 3 - col, sheen_y, 1, sheen_h, sheen);
+    let y0 = by.max(0);
+    let y1 = (by + bh).min(canvas.height);
+    for py in y0..y1 {
+        let fy = py as f32 + 0.5;
+        let ny = ((fy - by as f32) / bh.max(1) as f32).clamp(0.0, 1.0);
+        let left_outer = bx as f32;
+        let right_outer = bx as f32 + bw as f32;
+        let v_fade = (ny / 0.05).min(1.0).min(((1.0 - ny) / 0.07).min(1.0));
+
+        for side in 0..2 {
+            let is_left = side == 0;
+            let x_start = if is_left {
+                left_outer.floor() as i32
+            } else {
+                (right_outer - shoulder_w as f32).floor() as i32
+            };
+            let x_end = if is_left {
+                (left_outer + shoulder_w as f32).ceil() as i32
+            } else {
+                right_outer.ceil() as i32
+            };
+
+            for px in x_start.max(0)..x_end.min(canvas.width) {
+                let fx = px as f32 + 0.5;
+                if shell_sdf(
+                    MediaShape::Genesis,
+                    fx - bx as f32,
+                    fy - by as f32,
+                    bw as f32,
+                    bh as f32,
+                ) > -0.7
+                {
+                    continue;
+                }
+                // u = 0.0 at outer curved silhouette rim, 1.0 at flat label edge.
+                let u = if is_left {
+                    ((fx - left_outer) / shoulder_w as f32).clamp(0.0, 1.0)
+                } else {
+                    ((right_outer - fx) / shoulder_w as f32).clamp(0.0, 1.0)
+                };
+                // Cylindrical turn angle: 0 rad at flat center, ~pi/2 curving backward at rim.
+                let theta = (1.0 - u) * (std::f32::consts::FRAC_PI_2 * 0.94);
+                let wrap_dark = (1.0 - theta.cos()).powf(1.25);
+                let dark_strength = if is_left { 155.0 } else { 185.0 };
+                let dark_a = (wrap_dark * dark_strength * v_fade).round() as u8;
+                if dark_a > 0 {
+                    canvas.blend_px(px, py, Color::rgba(6, 7, 10, dark_a));
+                }
+
+                // Glossy cylindrical specular reflection band catching studio light
+                // where the curved shoulder turns away from the flat front face.
+                let peak_angle = if is_left { 0.62 } else { 0.78 };
+                let spec_width = if is_left { 0.34 } else { 0.28 };
+                let diff = (theta - peak_angle) / spec_width;
+                let spec = (-diff * diff).exp();
+                let spec_strength = if is_left { 112.0 } else { 88.0 };
+                let spec_a = (spec * spec_strength * v_fade).round() as u8;
+                if spec_a > 0 {
+                    canvas.blend_px(px, py, pal.groove_light.with_alpha(spec_a));
+                }
+
+                // Crisp rim bounce light just inside the outer edge so the curved
+                // silhouette reads cleanly against dark backgrounds too.
+                if (0.04..0.16).contains(&u) {
+                    let rim = 1.0 - ((u - 0.10) / 0.06).abs();
+                    let rim_a = (rim * 34.0 * v_fade).round() as u8;
+                    if rim_a > 0 {
+                        canvas.blend_px(px, py, pal.groove_light.with_alpha(rim_a));
+                    }
+                }
+            }
         }
     }
 }
 
-const SMS_RIB_Y_RATIOS: [f32; 3] = [0.345, 0.375, 0.405];
+const SMS_RIB_Y_RATIOS: [f32; 3] = [0.320, 0.350, 0.380];
 
 fn draw_details_sms(
     canvas: &mut PixelCanvas,
@@ -1410,41 +1492,6 @@ fn draw_details_sms(
             canvas.fill_rect_blend(bx + 1, ry + 1, bw - 2, 1, pal.groove_light.with_alpha(120));
         }
     }
-
-    let panel_x = bx + (bw as f32 * 0.048).round() as i32;
-    let panel_y = by + (bh as f32 * 0.450).round() as i32;
-    let panel_w = (bw as f32 * 0.904).round() as i32;
-    let panel_h = (bh as f32 * 0.490).round() as i32;
-    let seam_col = if pal.is_ink {
-        pal.seam_dark
-    } else {
-        pal.groove_dark.with_alpha(115)
-    };
-    canvas.fill_stroke_rounded_rect(
-        panel_x,
-        panel_y,
-        panel_w,
-        panel_h,
-        3.0,
-        1.1,
-        Color::rgba(0, 0, 0, 0),
-        seam_col,
-    );
-    if !pal.is_ink {
-        canvas.fill_rect_blend(
-            panel_x + 3,
-            panel_y + 1,
-            (panel_w - 6).max(2),
-            1,
-            pal.groove_light.with_alpha(42),
-        );
-    }
-
-    let tri_cx = bx + (bw as f32 * 0.115).round() as i32;
-    let tri_y = by + (bh as f32 * 0.835).round() as i32;
-    let tri_half_w = (bw as f32 * 0.034).round().max(6.0) as i32;
-    let tri_h = (bh as f32 * 0.062).round().max(8.0) as i32;
-    draw_wide_down_triangle(canvas, tri_cx, tri_y, tri_half_w, tri_h, pal);
 }
 
 fn draw_details_gg(
@@ -2065,6 +2112,43 @@ fn draw_details_dreamcast(
     draw_jewel_acrylic_chrome(canvas, bx, by, bw, bh, spine_w, pal);
 }
 
+fn draw_top_wrap_label_fold(
+    canvas: &mut PixelCanvas,
+    label_rect: &LabelBounds,
+    is_ink: bool,
+    ink: Color,
+) {
+    let x = label_rect.x;
+    let y = label_rect.y;
+    let w = label_rect.w.max(0);
+    if w <= 0 || label_rect.h <= 8 {
+        return;
+    }
+    if is_ink {
+        canvas.fill_rect_blend(x, y, w, 1, ink);
+        canvas.fill_rect_blend(x + 1, y + 4, (w - 2).max(1), 1, ink.with_alpha(120));
+        return;
+    }
+    // Simulated top-edge wrap fold: slight curve-back shadow at the very top
+    // edge, a glossy specular crease where light catches the bend, then soft
+    // grounding into the flat front face.
+    let fold_rows: [(Color, i32); 7] = [
+        (Color::rgba(14, 16, 20, 96), 0),
+        (Color::rgba(14, 16, 20, 42), 1),
+        (Color::rgba(255, 255, 255, 76), 2),
+        (Color::rgba(255, 255, 255, 48), 3),
+        (Color::rgba(255, 255, 255, 18), 4),
+        (Color::rgba(0, 0, 0, 22), 5),
+        (Color::rgba(0, 0, 0, 10), 6),
+    ];
+    for (col, dy) in fold_rows {
+        canvas.fill_rect_blend(x, y + dy, w, 1, col);
+    }
+    // Subtle vertical seam edges along the left/right boundaries of the wrap.
+    canvas.fill_rect_blend(x, y, 1, label_rect.h, Color::rgba(0, 0, 0, 72));
+    canvas.fill_rect_blend(x + w - 1, y, 1, label_rect.h, Color::rgba(0, 0, 0, 72));
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn draw_post_label_overlay(
     canvas: &mut PixelCanvas,
@@ -2097,6 +2181,11 @@ pub fn draw_post_label_overlay(
                 canvas.stroke_circle(cx, cy, hub_r - 0.5, 1.2, Color::rgba(182, 190, 204, 190));
             }
         }
+        return;
+    }
+
+    if matches!(shape, MediaShape::MasterSystem | MediaShape::Genesis) {
+        draw_top_wrap_label_fold(canvas, label_rect, is_ink, ink);
         return;
     }
 
