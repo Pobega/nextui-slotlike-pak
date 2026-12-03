@@ -4,6 +4,7 @@ use crate::art_cache::ArtCache;
 use crate::cart_renderer::{disc_well_layout, MediaRenderVariant};
 use crate::library::GameEntry;
 use crate::media_style::{ConsoleDeckKind, MediaShape, MediaStyle};
+use crate::osd::{OsdKind, OsdView};
 use crate::sdl::{Color, SdlFPoint, SdlFRect, SdlRect, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
 use crate::theme::{LayoutGeometry, LayoutMode, Theme};
@@ -1552,6 +1553,187 @@ pub fn draw_toast(
         m.hint_size,
         theme.text_primary.with_alpha(alpha),
     );
+}
+
+pub fn draw_hardware_osd(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    m: &UiMetrics,
+    osd: &OsdView,
+    accent: Color,
+    theme: &Theme,
+) {
+    let alpha_f = osd.alpha.clamp(0.0, 1.0);
+    let alpha_u8 = (alpha_f * 255.0).round() as u8;
+    if alpha_u8 == 0 {
+        return;
+    }
+
+    let g = m.layout(theme);
+    let pill_w = ((g.width as f32) * 0.44).round().clamp(240.0, 360.0) as i32;
+    let pill_h = ((g.height as f32) * 0.088).round().clamp(42.0, 50.0) as i32;
+    let pill_x = (g.width - pill_w) / 2;
+    let pill_y = g.header_h + 10;
+    let radius = pill_h / 2;
+
+    let shadow_a = ((alpha_u8 as u32 * 44) / 255) as u8;
+    fill_rounded_pill_sdl(
+        renderer,
+        pill_x,
+        pill_y + 2,
+        pill_w,
+        pill_h,
+        radius,
+        Color::rgba(0, 0, 0, shadow_a),
+    );
+
+    let border_a = ((alpha_u8 as u32 * theme.overlay_border.a as u32) / 255) as u8;
+    let bg_a = ((alpha_u8 as u32 * 246) / 255) as u8;
+    fill_rounded_pill_sdl(
+        renderer,
+        pill_x,
+        pill_y,
+        pill_w,
+        pill_h,
+        radius,
+        theme.overlay_border.with_alpha(border_a),
+    );
+    fill_rounded_pill_sdl(
+        renderer,
+        pill_x + 1,
+        pill_y + 1,
+        pill_w - 2,
+        pill_h - 2,
+        (radius - 1).max(0),
+        theme.overlay_bg.with_alpha(bg_a),
+    );
+
+    let fg = theme.text_primary.with_alpha(alpha_u8);
+    let fill_col = theme.resolved_accent(accent).with_alpha(alpha_u8);
+    let icon_cx = pill_x + 24;
+    let icon_cy = pill_y + pill_h / 2;
+    draw_osd_icon(renderer, osd, icon_cx, icon_cy, fg, fill_col);
+
+    let label = if osd.muted {
+        "Muted".to_string()
+    } else {
+        match osd.kind {
+            OsdKind::Volume | OsdKind::Brightness => {
+                let pct = if osd.max > 0 {
+                    ((osd.value.clamp(0, osd.max) * 100) + osd.max / 2) / osd.max
+                } else {
+                    0
+                };
+                format!("{pct}%")
+            }
+            OsdKind::ColorTemp => format!("{}/{}", osd.value.clamp(0, osd.max), osd.max),
+        }
+    };
+
+    let label_size = g.hint_size;
+    let label_w = text.measure_width(&label, label_size);
+    let label_slot_w = text
+        .measure_width("100%", label_size)
+        .max(text.measure_width("Muted", label_size))
+        .max(label_w);
+    let label_x = pill_x + pill_w - 16 - label_w;
+    let label_y = pill_y + (pill_h - text.line_height(label_size)) / 2;
+    text.draw_ui(renderer, &label, label_x, label_y, label_size, fg);
+
+    let track_x = icon_cx + 18;
+    let track_right = pill_x + pill_w - 16 - label_slot_w - 10;
+    let track_w = (track_right - track_x).max(40);
+    let track_h = 8;
+    let track_y = pill_y + (pill_h - track_h) / 2;
+    let track_r = track_h / 2;
+
+    let track_col = theme
+        .overlay_bg
+        .lerp(theme.text_primary, 0.16)
+        .with_alpha(alpha_u8);
+    fill_rounded_pill_sdl(
+        renderer,
+        track_x,
+        track_y,
+        track_w,
+        track_h,
+        track_r,
+        track_col,
+    );
+
+    if !osd.muted && osd.value > 0 && osd.max > 0 {
+        let frac = (osd.value as f32 / osd.max as f32).clamp(0.0, 1.0);
+        let raw_fill_w = ((track_w as f32) * frac).round() as i32;
+        if raw_fill_w > 0 {
+            let fill_w = raw_fill_w.max(track_h).min(track_w);
+            fill_rounded_pill_sdl(renderer, track_x, track_y, fill_w, track_h, track_r, fill_col);
+        }
+    }
+}
+
+fn draw_osd_icon(
+    renderer: &SdlRenderer,
+    osd: &OsdView,
+    cx: i32,
+    cy: i32,
+    fg: Color,
+    accent: Color,
+) {
+    match osd.kind {
+        OsdKind::Volume => {
+            renderer.fill_rect(
+                SdlRect {
+                    x: cx - 7,
+                    y: cy - 3,
+                    w: 4,
+                    h: 6,
+                },
+                fg,
+            );
+            renderer.fill_rect(
+                SdlRect {
+                    x: cx - 3,
+                    y: cy - 5,
+                    w: 3,
+                    h: 10,
+                },
+                fg,
+            );
+            renderer.fill_rect(
+                SdlRect {
+                    x: cx,
+                    y: cy - 6,
+                    w: 2,
+                    h: 12,
+                },
+                fg,
+            );
+            if osd.muted || osd.value == 0 {
+                renderer.draw_line(cx - 8, cy + 6, cx + 8, cy - 6, accent);
+                renderer.draw_line(cx - 8, cy + 7, cx + 8, cy - 5, accent);
+            } else {
+                fill_circle_sdl(renderer, cx + 5, cy, 2, fg);
+                if osd.value > osd.max / 2 {
+                    fill_circle_sdl(renderer, cx + 9, cy - 2, 1, fg);
+                    fill_circle_sdl(renderer, cx + 9, cy + 2, 1, fg);
+                }
+            }
+        }
+        OsdKind::Brightness => {
+            fill_circle_sdl(renderer, cx, cy, 4, fg);
+            for i in 0..8 {
+                let ang = (i as f32) * std::f32::consts::FRAC_PI_4;
+                let dx = (ang.cos() * 8.0).round() as i32;
+                let dy = (ang.sin() * 8.0).round() as i32;
+                fill_circle_sdl(renderer, cx + dx, cy + dy, 1, fg);
+            }
+        }
+        OsdKind::ColorTemp => {
+            fill_circle_sdl(renderer, cx, cy, 7, fg);
+            fill_circle_sdl(renderer, cx, cy, 4, accent);
+            fill_circle_sdl(renderer, cx, cy, 2, fg);
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

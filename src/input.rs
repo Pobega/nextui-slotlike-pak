@@ -23,6 +23,8 @@ const CODE_UP: u16 = 103;
 const CODE_DOWN: u16 = 108;
 const CODE_LEFT: u16 = 105;
 const CODE_RIGHT: u16 = 106;
+const CODE_VOL_DOWN: u16 = 114;
+const CODE_VOL_UP: u16 = 115;
 const H700_CODE_A: u16 = 304;
 const H700_CODE_B: u16 = 305;
 const H700_CODE_Y: u16 = 306;
@@ -35,7 +37,10 @@ const H700_CODE_MENU: u16 = 312;
 const CODE_MENU_ALT_IGNORED: u16 = 354;
 
 const TRIMUI_CODE_B: u16 = 304;
+const TRIMUI_CODE_SELECT: u16 = 314;
 const TRIMUI_CODE_MENU: u16 = 316;
+
+const MOD_HOLD_CONSUME_MS: u32 = 350;
 
 const ABS_HAT0X: u16 = 16;
 const ABS_HAT0Y: u16 = 17;
@@ -110,11 +115,53 @@ const REPEATABLE_ACTIONS: &[Action] = &[
     Action::ShelfNext,
 ];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HardwareInput {
+    pub vol_pressed: bool,
+    pub brightness_mod_held: bool,
+    pub colortemp_mod_held: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ChordButtonState {
+    pub down: bool,
+    pub pressed_at_ms: u32,
+    pub consumed_as_mod: bool,
+}
+
+impl ChordButtonState {
+    pub fn update(&mut self, down: bool, vol_pressed: bool, now_ms: u32) -> bool {
+        let mut trigger_tap = false;
+        if down && !self.down {
+            self.down = true;
+            self.pressed_at_ms = now_ms;
+            self.consumed_as_mod = vol_pressed;
+        } else if down && self.down {
+            if vol_pressed || now_ms.saturating_sub(self.pressed_at_ms) >= MOD_HOLD_CONSUME_MS {
+                self.consumed_as_mod = true;
+            }
+        } else if !down && self.down {
+            if !self.consumed_as_mod && !vol_pressed {
+                trigger_tap = true;
+            }
+            self.down = false;
+            self.pressed_at_ms = 0;
+            self.consumed_as_mod = false;
+        }
+        trigger_tap
+    }
+
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InputFrame {
     pub pressed: [bool; ACTION_COUNT],
     pub just_pressed: [bool; ACTION_COUNT],
     pub repeated: [bool; ACTION_COUNT],
+    pub hardware: HardwareInput,
 }
 
 impl InputFrame {
@@ -139,6 +186,13 @@ pub struct InputManager {
     joy_axis_state: [bool; 4],
     prev_combined: [bool; ACTION_COUNT],
     repeat_at_ms: [u32; ACTION_COUNT],
+    evdev_menu_down: bool,
+    evdev_select_down: bool,
+    joy_menu_down: bool,
+    joy_select_down: bool,
+    vol_pressed_this_frame: bool,
+    menu_chord: ChordButtonState,
+    select_chord: ChordButtonState,
 }
 
 impl InputManager {
@@ -156,22 +210,33 @@ impl InputManager {
             joy_axis_state: [false; 4],
             prev_combined: [false; ACTION_COUNT],
             repeat_at_ms: [0; ACTION_COUNT],
+            evdev_menu_down: false,
+            evdev_select_down: false,
+            joy_menu_down: false,
+            joy_select_down: false,
+            vol_pressed_this_frame: false,
+            menu_chord: ChordButtonState::default(),
+            select_chord: ChordButtonState::default(),
         };
-        if profile == InputProfile::H700 {
-            mgr.scan_evdev(0);
-        }
+        mgr.scan_evdev(0);
         mgr.open_joysticks();
         mgr
     }
 
     pub fn poll(&mut self, now_ms: u32) -> InputFrame {
-        if self.profile == InputProfile::H700 {
-            self.scan_evdev(now_ms);
-        }
+        self.vol_pressed_this_frame = false;
+        self.scan_evdev(now_ms);
         self.poll_sdl_events();
-        if self.profile == InputProfile::H700 {
-            self.poll_evdev_events();
-        }
+        self.poll_evdev_events();
+
+        let menu_down = self.evdev_menu_down || self.joy_menu_down;
+        let select_down = self.evdev_select_down || self.joy_select_down;
+        let menu_tap = self
+            .menu_chord
+            .update(menu_down, self.vol_pressed_this_frame, now_ms);
+        let select_tap = self
+            .select_chord
+            .update(select_down, self.vol_pressed_this_frame, now_ms);
 
         let mut frame = InputFrame::default();
         for idx in 0..ACTION_COUNT {
@@ -188,6 +253,17 @@ impl InputManager {
             }
             self.prev_combined[idx] = down;
         }
+        if menu_tap {
+            frame.just_pressed[Action::Menu as usize] = true;
+        }
+        if select_tap {
+            frame.just_pressed[Action::Info as usize] = true;
+        }
+        frame.hardware = HardwareInput {
+            vol_pressed: self.vol_pressed_this_frame,
+            brightness_mod_held: self.menu_chord.down,
+            colortemp_mod_held: self.select_chord.down,
+        };
         frame
     }
 
@@ -221,6 +297,13 @@ impl InputManager {
         self.joy_axis_state = [false; 4];
         self.prev_combined = [false; ACTION_COUNT];
         self.repeat_at_ms = [0; ACTION_COUNT];
+        self.evdev_menu_down = false;
+        self.evdev_select_down = false;
+        self.joy_menu_down = false;
+        self.joy_select_down = false;
+        self.vol_pressed_this_frame = false;
+        self.menu_chord.reset();
+        self.select_chord.reset();
     }
 
     fn scan_evdev(&mut self, now_ms: u32) {
@@ -283,6 +366,16 @@ impl InputManager {
                 SDL_JOYBUTTONDOWN | SDL_JOYBUTTONUP => {
                     let jb = unsafe { ev.jbutton };
                     let pressed = jb.state == SDL_PRESSED;
+                    if self.profile == InputProfile::Trimui {
+                        if jb.button == JOY_BTN_8 {
+                            self.joy_menu_down = pressed;
+                            continue;
+                        }
+                        if jb.button == JOY_BTN_6 {
+                            self.joy_select_down = pressed;
+                            continue;
+                        }
+                    }
                     if let Some(action) = map_joy_button_for_profile(self.profile, jb.button) {
                         self.joy_state[action as usize] = pressed;
                     }
@@ -358,11 +451,30 @@ impl InputManager {
                     return;
                 }
                 let pressed = ev.value != 0;
-                if let Some(action) = map_evdev_key(ev.code) {
-                    self.evdev_state[action as usize] = pressed;
+                if ev.code == CODE_VOL_UP || ev.code == CODE_VOL_DOWN {
+                    if pressed {
+                        self.vol_pressed_this_frame = true;
+                    }
+                    return;
+                }
+                match self.profile {
+                    InputProfile::H700 => match ev.code {
+                        H700_CODE_MENU => self.evdev_menu_down = pressed,
+                        H700_CODE_SELECT => self.evdev_select_down = pressed,
+                        _ => {
+                            if let Some(action) = map_evdev_key(ev.code) {
+                                self.evdev_state[action as usize] = pressed;
+                            }
+                        }
+                    },
+                    InputProfile::Trimui => match ev.code {
+                        TRIMUI_CODE_MENU => self.evdev_menu_down = pressed,
+                        TRIMUI_CODE_SELECT => self.evdev_select_down = pressed,
+                        _ => {}
+                    },
                 }
             }
-            EV_ABS => {
+            EV_ABS if self.profile == InputProfile::H700 => {
                 if ev.code == ABS_HAT0X {
                     self.evdev_state[Action::Left as usize] = ev.value < 0;
                     self.evdev_state[Action::Right as usize] = ev.value > 0;
@@ -475,10 +587,10 @@ fn map_evdev_key(code: u16) -> Option<Action> {
         H700_CODE_A => Some(Action::Confirm),
         H700_CODE_B => Some(Action::Back),
         H700_CODE_Y => Some(Action::Favorite),
-        H700_CODE_X | H700_CODE_SELECT => Some(Action::Info),
+        H700_CODE_X => Some(Action::Info),
         H700_CODE_L1 => Some(Action::ShelfPrev),
         H700_CODE_R1 => Some(Action::ShelfNext),
-        H700_CODE_START | H700_CODE_MENU => Some(Action::Menu),
+        H700_CODE_START => Some(Action::Menu),
         _ => None,
     }
 }

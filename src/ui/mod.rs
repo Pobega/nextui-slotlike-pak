@@ -15,6 +15,7 @@ use crate::library::{
     scan_system_games, write_next_launch_cmd, GameEntry, ShelfCollection, SystemFolder,
 };
 use crate::media_style::MediaStyle;
+use crate::osd::HardwareOsd;
 use crate::power::{enter_sleep_and_wait_for_wake, PowerEvent, PowerMonitor};
 use crate::preview;
 use crate::sdl::{
@@ -25,7 +26,7 @@ use crate::theme::{Theme, ThemeRegistry};
 use crate::ui::anim::{BackdropBlend, InsertPhase, LaunchAnimKind, Spring, ToastState};
 use crate::ui::draw::{
     console_rise_progress, draw_backdrop, draw_carousel, draw_console_back, draw_console_front,
-    draw_empty_state, draw_focus_caption, draw_header, draw_menu_overlay,
+    draw_empty_state, draw_focus_caption, draw_hardware_osd, draw_header, draw_menu_overlay,
     draw_overlay_footer_hints, draw_picker_overlay, draw_toast, SystemStatus, UiMetrics,
 };
 
@@ -111,6 +112,7 @@ struct AppState {
     boot_enabled: bool,
     toast: ToastState,
     status: SystemStatus,
+    osd: HardwareOsd,
     last_status_poll_ms: u32,
     pending_launch: Option<GameEntry>,
     should_exit: bool,
@@ -171,6 +173,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         InsertPhase::Idle
     };
 
+    let osd = HardwareOsd::new(paths.platform == "tg5040" || paths.platform == "tg5050");
     let mut app = AppState {
         paths,
         opts,
@@ -188,6 +191,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         boot_enabled,
         toast: ToastState::new(),
         status: SystemStatus::read_live(),
+        osd,
         last_status_poll_ms: sdl::ticks(),
         pending_launch: None,
         should_exit: false,
@@ -210,6 +214,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
                         &renderer,
                     );
                     input.drain();
+                    app.osd.resync_silent();
                     app.status = SystemStatus::read_live();
                     app.last_status_poll_ms = sdl::ticks();
                     prev_ticks = app.last_status_poll_ms;
@@ -235,6 +240,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         }
 
         let frame = input.poll(now);
+        app.osd.poll(frame.hardware, dt);
         handle_input(&mut app, &frame, &mut sfx);
         step_animations(&mut app, dt, &mut sfx);
         sync_theme_font(&mut app, &mut text);
@@ -1095,6 +1101,10 @@ fn render_frame(
     }
 
     draw_toast(renderer, text, m, &app.toast.text, app.toast.alpha(), theme);
+
+    if let Some(view) = app.osd.active_view() {
+        draw_hardware_osd(renderer, text, m, &view, style.accent_color, theme);
+    }
 }
 
 impl AppState {

@@ -1049,3 +1049,228 @@ fn builtin_and_custom_themes_resolve_light_and_dark_counterparts() {
     assert!(auto_light.backdrop_top.luminance() > 0.75);
     assert!(auto_light.text_primary.luminance() < 0.25);
 }
+
+#[test]
+fn shared_settings_parser_handles_h700_v1_and_trimui_v11() {
+    use nextui_slotlike::osd::{
+        parse_shared_settings_words, HardwareSettingsSnapshot, BRIGHTNESS_MAX, COLORTEMP_MAX,
+        VOLUME_MAX,
+    };
+
+    assert_eq!(parse_shared_settings_words(&[1, 5, 20, 12], false), None);
+
+    // H700 SettingsV1: jack at word 10
+    let mut h700_words = [0i32; 12];
+    h700_words[0] = 1;
+    h700_words[1] = 7;
+    h700_words[2] = 18;
+    h700_words[3] = 9;
+    h700_words[4] = 14;
+    h700_words[10] = 0;
+    assert_eq!(
+        parse_shared_settings_words(&h700_words, false),
+        Some(HardwareSettingsSnapshot {
+            brightness: 7,
+            colortemp: 18,
+            volume: 14,
+            muted: false,
+            headphones: false,
+        })
+    );
+
+    h700_words[10] = 1;
+    assert_eq!(
+        parse_shared_settings_words(&h700_words, false),
+        Some(HardwareSettingsSnapshot {
+            brightness: 7,
+            colortemp: 18,
+            volume: 9,
+            muted: false,
+            headphones: true,
+        })
+    );
+
+    // tg5040 SettingsV11: muted at word 5, jack at word 27
+    let mut trimui_words = [0i32; 30];
+    trimui_words[0] = 11;
+    trimui_words[1] = 99; // clamps to BRIGHTNESS_MAX
+    trimui_words[2] = 99; // clamps to COLORTEMP_MAX
+    trimui_words[3] = 6;
+    trimui_words[4] = 99; // clamps to VOLUME_MAX
+    trimui_words[5] = 0;
+    trimui_words[27] = 0;
+    assert_eq!(
+        parse_shared_settings_words(&trimui_words, true),
+        Some(HardwareSettingsSnapshot {
+            brightness: BRIGHTNESS_MAX,
+            colortemp: COLORTEMP_MAX,
+            volume: VOLUME_MAX,
+            muted: false,
+            headphones: false,
+        })
+    );
+
+    trimui_words[5] = 1;
+    trimui_words[27] = 1;
+    assert_eq!(
+        parse_shared_settings_words(&trimui_words, true),
+        Some(HardwareSettingsSnapshot {
+            brightness: BRIGHTNESS_MAX,
+            colortemp: COLORTEMP_MAX,
+            volume: 6,
+            muted: true,
+            headphones: true,
+        })
+    );
+}
+
+#[test]
+fn hardware_osd_state_tracks_changes_hotkeys_and_modifier_previews() {
+    use nextui_slotlike::input::HardwareInput;
+    use nextui_slotlike::osd::{
+        HardwareOsdState, HardwareSettingsSnapshot, OsdKind, BRIGHTNESS_MAX, COLORTEMP_MAX,
+        MOD_PREVIEW_DELAY_SECS, MOD_RELEASE_HOLD_SECS, OSD_FADE_SECS, OSD_HOLD_SECS, VOLUME_MAX,
+    };
+
+    let mut osd = HardwareOsdState::new();
+    let base = HardwareSettingsSnapshot {
+        brightness: 5,
+        colortemp: 20,
+        volume: 10,
+        muted: false,
+        headphones: false,
+    };
+
+    // Silent on initial snapshot
+    osd.update(Some(base), HardwareInput::default(), 0.016);
+    assert_eq!(osd.active_view(), None);
+
+    // Volume / mute changes pop Volume OSD
+    let mut s_vol = base;
+    s_vol.volume = 12;
+    osd.update(Some(s_vol), HardwareInput::default(), 0.016);
+    let view = osd.active_view().expect("volume osd");
+    assert_eq!(view.kind, OsdKind::Volume);
+    assert_eq!(view.value, 12);
+    assert_eq!(view.max, VOLUME_MAX);
+    assert!(!view.muted);
+    assert!((view.alpha - 1.0).abs() < 0.001);
+
+    let mut s_mute = s_vol;
+    s_mute.muted = true;
+    osd.update(Some(s_mute), HardwareInput::default(), 0.016);
+    let view_mute = osd.active_view().expect("mute osd");
+    assert_eq!(view_mute.kind, OsdKind::Volume);
+    assert!(view_mute.muted);
+
+    // Brightness change pops Brightness OSD
+    let mut s_bright = s_mute;
+    s_bright.brightness = BRIGHTNESS_MAX;
+    osd.update(Some(s_bright), HardwareInput::default(), 0.016);
+    let view_bright = osd.active_view().expect("brightness osd");
+    assert_eq!(view_bright.kind, OsdKind::Brightness);
+    assert_eq!(view_bright.value, BRIGHTNESS_MAX);
+    assert_eq!(view_bright.max, BRIGHTNESS_MAX);
+
+    // ColorTemp change pops ColorTemp OSD
+    let mut s_temp = s_bright;
+    s_temp.colortemp = 28;
+    osd.update(Some(s_temp), HardwareInput::default(), 0.016);
+    let view_temp = osd.active_view().expect("colortemp osd");
+    assert_eq!(view_temp.kind, OsdKind::ColorTemp);
+    assert_eq!(view_temp.value, 28);
+    assert_eq!(view_temp.max, COLORTEMP_MAX);
+
+    // Let OSD expire completely
+    osd.update(Some(s_temp), HardwareInput::default(), OSD_HOLD_SECS + 0.05);
+    assert_eq!(osd.active_view(), None);
+
+    // Pressing Vol+ while value is unchanged (already at max/min) still activates OSD
+    osd.update(
+        Some(s_temp),
+        HardwareInput {
+            vol_pressed: true,
+            brightness_mod_held: true,
+            colortemp_mod_held: false,
+        },
+        0.016,
+    );
+    assert_eq!(osd.active_view().map(|v| v.kind), Some(OsdKind::Brightness));
+
+    osd.update(
+        Some(s_temp),
+        HardwareInput {
+            vol_pressed: true,
+            brightness_mod_held: false,
+            colortemp_mod_held: false,
+        },
+        0.016,
+    );
+    assert_eq!(osd.active_view().map(|v| v.kind), Some(OsdKind::Volume));
+
+    osd.resync_silent(Some(s_temp));
+    assert_eq!(osd.active_view(), None);
+
+    // Holding brightness_mod_held >= 0.25s shows Brightness preview and fades cleanly on release
+    osd.update(
+        Some(s_temp),
+        HardwareInput {
+            vol_pressed: false,
+            brightness_mod_held: true,
+            colortemp_mod_held: false,
+        },
+        MOD_PREVIEW_DELAY_SECS - 0.05,
+    );
+    assert_eq!(osd.active_view(), None);
+
+    osd.update(
+        Some(s_temp),
+        HardwareInput {
+            vol_pressed: false,
+            brightness_mod_held: true,
+            colortemp_mod_held: false,
+        },
+        0.06,
+    );
+    let preview = osd.active_view().expect("preview osd");
+    assert_eq!(preview.kind, OsdKind::Brightness);
+    assert!((preview.alpha - 1.0).abs() < 0.001);
+
+    // Release modifier and step into final fade window
+    osd.update(
+        Some(s_temp),
+        HardwareInput::default(),
+        MOD_RELEASE_HOLD_SECS - OSD_FADE_SECS * 0.5,
+    );
+    let fading = osd.active_view().expect("fading osd");
+    assert!(fading.alpha > 0.0 && fading.alpha < 1.0);
+
+    osd.update(Some(s_temp), HardwareInput::default(), OSD_FADE_SECS);
+    assert_eq!(osd.active_view(), None);
+}
+
+#[test]
+fn chord_button_distinguishes_tap_from_vol_chord_and_long_hold() {
+    use nextui_slotlike::input::ChordButtonState;
+
+    let mut chord = ChordButtonState::default();
+
+    // Quick tap (< 350ms, no Vol+/-) fires on release
+    assert!(!chord.update(true, false, 1_000));
+    assert!(chord.down);
+    assert!(!chord.update(true, false, 1_150));
+    assert!(chord.update(false, false, 1_200));
+    assert!(!chord.down);
+
+    // Holding + pressing Vol+ consumes chord and suppresses tap on release
+    assert!(!chord.update(true, false, 2_000));
+    assert!(!chord.update(true, true, 2_080));
+    assert!(chord.consumed_as_mod);
+    assert!(!chord.update(false, false, 2_120));
+
+    // Long hold (>= 350ms) consumes chord and suppresses tap on release
+    assert!(!chord.update(true, false, 3_000));
+    assert!(!chord.update(true, false, 3_350));
+    assert!(chord.consumed_as_mod);
+    assert!(!chord.update(false, false, 3_500));
+}
