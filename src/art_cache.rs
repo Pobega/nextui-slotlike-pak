@@ -115,7 +115,7 @@ impl ArtCache {
 
         let key = CartCacheKey {
             game_id: game.id.clone(),
-            theme_id: theme.id.clone(),
+            theme_id: theme.cache_key(),
             variant,
         };
 
@@ -159,7 +159,7 @@ impl ArtCache {
     ) -> Option<(&SdlTexture, &SdlTexture)> {
         let key = DiscCacheKey {
             game_id: game.id.clone(),
-            theme_id: theme.id.clone(),
+            theme_id: theme.cache_key(),
         };
         let needs_render = !matches!(&self.active_disc, Some((k, _, _)) if k == &key);
         if needs_render {
@@ -190,7 +190,7 @@ impl ArtCache {
         let key = BackdropKey {
             width,
             height,
-            theme_id: theme.id.clone(),
+            theme_id: theme.cache_key(),
             layout: theme.layout,
             system_bg_q: quantize_rgb(system_bg),
             system_accent_q: quantize_rgb(system_accent),
@@ -217,7 +217,7 @@ impl ArtCache {
         let key = ConsoleBackKey {
             width,
             height,
-            theme_id: theme.id.clone(),
+            theme_id: theme.cache_key(),
             layout: theme.layout,
             deck_kind,
         };
@@ -244,7 +244,7 @@ impl ArtCache {
         let key = ConsoleFrontKey {
             width,
             height,
-            theme_id: theme.id.clone(),
+            theme_id: theme.cache_key(),
             layout: theme.layout,
             deck_kind,
             led_active,

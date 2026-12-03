@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::cart_renderer::{load_image_rgba, shift_color, PixelCanvas};
-use crate::config::NextUiPaths;
+use crate::config::{AppearanceMode, NextUiPaths};
 use crate::media_style::{ConsoleDeckKind, MediaShape};
 use crate::sdl::Color;
 
@@ -41,6 +41,28 @@ pub struct LabelRect {
     pub h: f32,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ThemePaletteOverride {
+    pub backdrop_top: Option<Color>,
+    pub backdrop_bottom: Option<Color>,
+    pub spotlight_color: Option<Option<Color>>,
+    pub spotlight_alpha: Option<u8>,
+    pub text_primary: Option<Color>,
+    pub text_muted: Option<Color>,
+    pub accent_override: Option<Option<Color>>,
+    pub led_color: Option<Color>,
+    pub rule_color: Option<Color>,
+    pub pill_bg: Option<Color>,
+    pub pill_text: Option<Color>,
+    pub console_body: Option<Color>,
+    pub console_slot: Option<Color>,
+    pub console_outline: Option<Color>,
+    pub overlay_bg: Option<Color>,
+    pub overlay_border: Option<Color>,
+    pub overlay_scrim: Option<Color>,
+    pub shadow_strength: Option<f32>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
     pub id: String,
@@ -73,6 +95,8 @@ pub struct Theme {
     pub fan_angle_deg: f32,
     pub fan_arc_drop: f32,
     pub media_labels: HashMap<String, LabelRect>,
+    pub dark_override: Option<ThemePaletteOverride>,
+    pub light_override: Option<ThemePaletteOverride>,
 }
 
 impl Default for Theme {
@@ -108,8 +132,17 @@ impl Default for Theme {
             fan_angle_deg: 6.0,
             fan_arc_drop: 18.0,
             media_labels: HashMap::new(),
+            dark_override: None,
+            light_override: None,
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CfgSection {
+    Base,
+    Dark,
+    Light,
 }
 
 impl Theme {
@@ -124,12 +157,26 @@ impl Theme {
             asset_dir,
             ..Self::default()
         };
+        let mut section = CfgSection::Base;
 
         for line in raw.lines() {
             let trimmed = line.trim();
             if trimmed.is_empty() || trimmed.starts_with('#') {
                 continue;
             }
+            if trimmed.starts_with('[') && trimmed.ends_with(']') {
+                section = match trimmed[1..trimmed.len() - 1]
+                    .trim()
+                    .to_ascii_lowercase()
+                    .as_str()
+                {
+                    "dark" => CfgSection::Dark,
+                    "light" => CfgSection::Light,
+                    _ => CfgSection::Base,
+                };
+                continue;
+            }
+
             let Some((raw_key, raw_val)) = trimmed.split_once('=') else {
                 continue;
             };
@@ -137,6 +184,24 @@ impl Theme {
             let val = raw_val.trim();
             if val.is_empty() {
                 continue;
+            }
+
+            match section {
+                CfgSection::Dark => {
+                    let ov = theme
+                        .dark_override
+                        .get_or_insert_with(ThemePaletteOverride::default);
+                    apply_palette_override_key(ov, key, val);
+                    continue;
+                }
+                CfgSection::Light => {
+                    let ov = theme
+                        .light_override
+                        .get_or_insert_with(ThemePaletteOverride::default);
+                    apply_palette_override_key(ov, key, val);
+                    continue;
+                }
+                CfgSection::Base => {}
             }
 
             if let Some(media_key) = parse_media_label_key(key) {
@@ -159,10 +224,8 @@ impl Theme {
                     }
                 }
                 "spotlight_color" => {
-                    if val.eq_ignore_ascii_case("none") || val.eq_ignore_ascii_case("system") {
-                        theme.spotlight_color = None;
-                    } else if let Some(c) = parse_hex_color(val) {
-                        theme.spotlight_color = Some(c);
+                    if let Some(parsed) = parse_optional_color(val) {
+                        theme.spotlight_color = parsed;
                     }
                 }
                 "spotlight_alpha" => {
@@ -173,10 +236,8 @@ impl Theme {
                 "text_primary" => assign_color(&mut theme.text_primary, val),
                 "text_muted" => assign_color(&mut theme.text_muted, val),
                 "accent_override" => {
-                    if val.eq_ignore_ascii_case("none") || val.eq_ignore_ascii_case("system") {
-                        theme.accent_override = None;
-                    } else if let Some(c) = parse_hex_color(val) {
-                        theme.accent_override = Some(c);
+                    if let Some(parsed) = parse_optional_color(val) {
+                        theme.accent_override = parsed;
                     }
                 }
                 "led_color" => assign_color(&mut theme.led_color, val),
@@ -218,6 +279,46 @@ impl Theme {
             }
         }
         theme
+    }
+
+    pub fn cache_key(&self) -> String {
+        format!(
+            "{}:{}",
+            self.id,
+            if self.is_light { "light" } else { "dark" }
+        )
+    }
+
+    pub fn resolved_for_appearance(&self, mode: AppearanceMode) -> Theme {
+        match mode {
+            AppearanceMode::Auto => self.clone(),
+            AppearanceMode::Light => {
+                if self.is_light {
+                    return self.clone();
+                }
+                let mut resolved = self.clone();
+                resolved.is_light = true;
+                if let Some(ov) = &self.light_override {
+                    apply_palette_override(&mut resolved, ov);
+                } else {
+                    derive_auto_light(&mut resolved);
+                }
+                resolved
+            }
+            AppearanceMode::Dark => {
+                if !self.is_light {
+                    return self.clone();
+                }
+                let mut resolved = self.clone();
+                resolved.is_light = false;
+                if let Some(ov) = &self.dark_override {
+                    apply_palette_override(&mut resolved, ov);
+                } else {
+                    derive_auto_dark(&mut resolved);
+                }
+                resolved
+            }
+        }
     }
 
     pub fn resolved_accent(&self, system_accent: Color) -> Color {
@@ -1003,6 +1104,190 @@ fn apply_backdrop_pattern(
 fn assign_color(dst: &mut Color, val: &str) {
     if let Some(c) = parse_hex_color(val) {
         *dst = c;
+    }
+}
+
+fn parse_optional_color(val: &str) -> Option<Option<Color>> {
+    if val.eq_ignore_ascii_case("none") || val.eq_ignore_ascii_case("system") {
+        Some(None)
+    } else {
+        parse_hex_color(val).map(Some)
+    }
+}
+
+fn apply_palette_override_key(ov: &mut ThemePaletteOverride, key: &str, val: &str) {
+    match key {
+        "backdrop_top" => ov.backdrop_top = parse_hex_color(val).or(ov.backdrop_top),
+        "backdrop_bottom" => ov.backdrop_bottom = parse_hex_color(val).or(ov.backdrop_bottom),
+        "spotlight_color" => {
+            if let Some(parsed) = parse_optional_color(val) {
+                ov.spotlight_color = Some(parsed);
+            }
+        }
+        "spotlight_alpha" => {
+            if let Ok(v) = val.parse::<u8>() {
+                ov.spotlight_alpha = Some(v);
+            }
+        }
+        "text_primary" => ov.text_primary = parse_hex_color(val).or(ov.text_primary),
+        "text_muted" => ov.text_muted = parse_hex_color(val).or(ov.text_muted),
+        "accent_override" => {
+            if let Some(parsed) = parse_optional_color(val) {
+                ov.accent_override = Some(parsed);
+            }
+        }
+        "led_color" => ov.led_color = parse_hex_color(val).or(ov.led_color),
+        "rule_color" => ov.rule_color = parse_hex_color(val).or(ov.rule_color),
+        "pill_bg" => ov.pill_bg = parse_hex_color(val).or(ov.pill_bg),
+        "pill_text" => ov.pill_text = parse_hex_color(val).or(ov.pill_text),
+        "console_body" => ov.console_body = parse_hex_color(val).or(ov.console_body),
+        "console_slot" => ov.console_slot = parse_hex_color(val).or(ov.console_slot),
+        "console_outline" => ov.console_outline = parse_hex_color(val).or(ov.console_outline),
+        "overlay_bg" => ov.overlay_bg = parse_hex_color(val).or(ov.overlay_bg),
+        "overlay_border" => ov.overlay_border = parse_hex_color(val).or(ov.overlay_border),
+        "overlay_scrim" => ov.overlay_scrim = parse_hex_color(val).or(ov.overlay_scrim),
+        "shadow_strength" => {
+            if let Ok(v) = val.parse::<f32>() {
+                ov.shadow_strength = Some(v.clamp(0.0, 2.0));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn apply_palette_override(theme: &mut Theme, ov: &ThemePaletteOverride) {
+    if let Some(c) = ov.backdrop_top {
+        theme.backdrop_top = c;
+    }
+    if let Some(c) = ov.backdrop_bottom {
+        theme.backdrop_bottom = c;
+    }
+    if let Some(c) = ov.spotlight_color {
+        theme.spotlight_color = c;
+    }
+    if let Some(a) = ov.spotlight_alpha {
+        theme.spotlight_alpha = a;
+    }
+    if let Some(c) = ov.text_primary {
+        theme.text_primary = c;
+    }
+    if let Some(c) = ov.text_muted {
+        theme.text_muted = c;
+    }
+    if let Some(c) = ov.accent_override {
+        theme.accent_override = c;
+    }
+    if let Some(c) = ov.led_color {
+        theme.led_color = c;
+    }
+    if let Some(c) = ov.rule_color {
+        theme.rule_color = c;
+    }
+    if let Some(c) = ov.pill_bg {
+        theme.pill_bg = c;
+    }
+    if let Some(c) = ov.pill_text {
+        theme.pill_text = c;
+    }
+    if let Some(c) = ov.console_body {
+        theme.console_body = c;
+    }
+    if let Some(c) = ov.console_slot {
+        theme.console_slot = c;
+    }
+    if let Some(c) = ov.console_outline {
+        theme.console_outline = c;
+    }
+    if let Some(c) = ov.overlay_bg {
+        theme.overlay_bg = c;
+    }
+    if let Some(c) = ov.overlay_border {
+        theme.overlay_border = c;
+    }
+    if let Some(c) = ov.overlay_scrim {
+        theme.overlay_scrim = c;
+    }
+    if let Some(s) = ov.shadow_strength {
+        theme.shadow_strength = s;
+    }
+}
+
+fn derive_auto_dark(theme: &mut Theme) {
+    const DARK_TOP_BASE: Color = Color::rgb(23, 25, 29);
+    const DARK_BOTTOM_BASE: Color = Color::rgb(17, 19, 23);
+    const DARK_PRIMARY_TEXT: Color = Color::rgb(240, 239, 234);
+    const DARK_MUTED_TEXT: Color = Color::rgb(144, 142, 136);
+
+    theme.backdrop_top = DARK_TOP_BASE.lerp(theme.backdrop_top, 0.08);
+    theme.backdrop_bottom = DARK_BOTTOM_BASE.lerp(theme.backdrop_bottom, 0.08);
+    theme.text_primary = DARK_PRIMARY_TEXT;
+    theme.text_muted = DARK_MUTED_TEXT;
+    theme.overlay_bg = Color::rgb(29, 32, 37);
+    theme.overlay_border = Color::rgb(56, 60, 68);
+    theme.overlay_scrim = Color::rgba(9, 11, 14, 184);
+
+    if theme.layout == LayoutMode::EditorialInk {
+        theme.rule_color = DARK_PRIMARY_TEXT;
+        theme.pill_bg = theme.backdrop_top;
+        theme.pill_text = DARK_PRIMARY_TEXT;
+        theme.console_body = theme.backdrop_top;
+        theme.console_slot = Color::rgb(9, 9, 11);
+        theme.console_outline = DARK_PRIMARY_TEXT;
+        theme.overlay_bg = theme.backdrop_top;
+        theme.overlay_border = DARK_PRIMARY_TEXT;
+    } else {
+        theme.rule_color = Color::rgb(52, 55, 62);
+        theme.pill_bg = Color::rgb(40, 44, 52);
+        theme.pill_text = Color::rgb(220, 218, 212);
+        if theme.shadow_strength > 0.0 {
+            theme.shadow_strength = (theme.shadow_strength * 1.25).min(1.5);
+        }
+    }
+
+    if let Some(spot) = theme.spotlight_color {
+        theme.spotlight_color = Some(spot.lerp(Color::rgb(42, 46, 54), 0.78));
+    }
+}
+
+fn derive_auto_light(theme: &mut Theme) {
+    const LIGHT_TOP_BASE: Color = Color::rgb(241, 240, 236);
+    const LIGHT_BOTTOM_BASE: Color = Color::rgb(233, 231, 225);
+    const LIGHT_PRIMARY_TEXT: Color = Color::rgb(26, 28, 32);
+    const LIGHT_MUTED_TEXT: Color = Color::rgb(110, 108, 102);
+
+    theme.backdrop_top = LIGHT_TOP_BASE.lerp(theme.backdrop_top, 0.06);
+    theme.backdrop_bottom = LIGHT_BOTTOM_BASE.lerp(theme.backdrop_bottom, 0.06);
+    theme.text_primary = LIGHT_PRIMARY_TEXT;
+    theme.text_muted = LIGHT_MUTED_TEXT;
+    theme.overlay_bg = Color::rgb(248, 246, 242);
+    theme.overlay_border = Color::rgb(210, 206, 196);
+    theme.overlay_scrim = Color::rgba(26, 28, 32, 136);
+
+    if theme.layout == LayoutMode::EditorialInk {
+        theme.rule_color = LIGHT_PRIMARY_TEXT;
+        theme.pill_bg = theme.backdrop_top;
+        theme.pill_text = LIGHT_PRIMARY_TEXT;
+        theme.console_body = theme.backdrop_top;
+        theme.console_slot = LIGHT_PRIMARY_TEXT;
+        theme.console_outline = LIGHT_PRIMARY_TEXT;
+        theme.overlay_bg = theme.backdrop_top;
+        theme.overlay_border = LIGHT_PRIMARY_TEXT;
+    } else {
+        theme.rule_color = Color::rgb(212, 208, 198);
+        theme.pill_bg = Color::rgb(224, 221, 214);
+        theme.pill_text = Color::rgb(56, 54, 50);
+        if theme.shadow_strength > 0.0 {
+            theme.shadow_strength = (theme.shadow_strength * 0.80).max(0.55);
+        }
+    }
+
+    if let Some(accent) = theme.accent_override {
+        if accent.luminance() > 0.75 {
+            theme.accent_override = Some(accent.lerp(Color::rgb(32, 42, 38), 0.45));
+        }
+    }
+    if theme.spotlight_color.is_some() {
+        theme.spotlight_color = Some(Color::rgb(255, 255, 255));
     }
 }
 

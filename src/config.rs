@@ -94,10 +94,61 @@ impl NextUiPaths {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum AppearanceMode {
+    #[default]
+    Auto,
+    Light,
+    Dark,
+}
+
+impl AppearanceMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Theme Default",
+            Self::Light => "Light",
+            Self::Dark => "Dark",
+        }
+    }
+
+    pub fn as_cfg_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+
+    pub fn from_cfg_str(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "light" => Self::Light,
+            "dark" => Self::Dark,
+            _ => Self::Auto,
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Auto => Self::Light,
+            Self::Light => Self::Dark,
+            Self::Dark => Self::Auto,
+        }
+    }
+
+    pub fn prev(self) -> Self {
+        match self {
+            Self::Auto => Self::Dark,
+            Self::Light => Self::Auto,
+            Self::Dark => Self::Light,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserConfig {
     pub collection: String,
     pub theme: String,
+    pub appearance: AppearanceMode,
     pub last_game: String,
     pub sfx_enabled: bool,
     pub simple_mode: bool,
@@ -108,6 +159,7 @@ impl Default for UserConfig {
         Self {
             collection: "Slotlike".to_string(),
             theme: "single-zen".to_string(),
+            appearance: AppearanceMode::Auto,
             last_game: String::new(),
             sfx_enabled: true,
             simple_mode: true,
@@ -132,6 +184,7 @@ impl UserConfig {
                 match k {
                     "collection" if !v.is_empty() => cfg.collection = v.to_string(),
                     "theme" if !v.is_empty() => cfg.theme = v.to_string(),
+                    "appearance" => cfg.appearance = AppearanceMode::from_cfg_str(v),
                     "last_game" => cfg.last_game = v.to_string(),
                     "sfx_enabled" => cfg.sfx_enabled = parse_bool(v, true),
                     "simple_mode" => cfg.simple_mode = parse_bool(v, true),
@@ -147,9 +200,10 @@ impl UserConfig {
             fs::create_dir_all(parent)?;
         }
         let body = format!(
-            "collection={}\ntheme={}\nlast_game={}\nsfx_enabled={}\nsimple_mode={}\n",
+            "collection={}\ntheme={}\nappearance={}\nlast_game={}\nsfx_enabled={}\nsimple_mode={}\n",
             sanitize_cfg_value(&self.collection),
             sanitize_cfg_value(&self.theme),
+            self.appearance.as_cfg_str(),
             sanitize_cfg_value(&self.last_game),
             if self.sfx_enabled { "1" } else { "0" },
             if self.simple_mode { "1" } else { "0" }

@@ -86,6 +86,7 @@ enum MenuAction {
     AddGame,
     RemoveGame,
     CycleTheme,
+    CycleAppearance,
     ToggleBootHook,
     ToggleSimpleMode,
     ToggleSfx,
@@ -99,6 +100,7 @@ struct AppState {
     cfg: UserConfig,
     themes: ThemeRegistry,
     theme_idx: usize,
+    resolved_theme: Theme,
     loaded_theme_font: Option<PathBuf>,
     collection: ShelfCollection,
     game_idx: usize,
@@ -137,7 +139,10 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
     };
     let themes = ThemeRegistry::load(&paths);
     let theme_idx = themes.find_index(&cfg.theme);
-    let initial_theme_font = themes.get(theme_idx).font_path();
+    let resolved_theme = themes
+        .get(theme_idx)
+        .resolved_for_appearance(cfg.appearance);
+    let initial_theme_font = resolved_theme.font_path();
     let mut text = TextEngine::load_with_fallback(
         initial_theme_font.as_deref(),
         Some(&paths.system_font_path()),
@@ -172,6 +177,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         cfg,
         themes,
         theme_idx,
+        resolved_theme,
         loaded_theme_font: initial_theme_font,
         collection,
         game_idx,
@@ -359,6 +365,10 @@ fn handle_menu_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank
         cycle_theme(app, -1, sfx);
     } else if cur_action == MenuAction::CycleTheme && frame.triggered(Action::Right) {
         cycle_theme(app, 1, sfx);
+    } else if cur_action == MenuAction::CycleAppearance && frame.triggered(Action::Left) {
+        cycle_appearance(app, false, sfx);
+    } else if cur_action == MenuAction::CycleAppearance && frame.triggered(Action::Right) {
+        cycle_appearance(app, true, sfx);
     } else if frame.just(Action::Confirm) {
         execute_menu_action(app, cur_action, sfx);
     }
@@ -512,6 +522,9 @@ fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBa
         MenuAction::CycleTheme => {
             cycle_theme(app, 1, sfx);
         }
+        MenuAction::CycleAppearance => {
+            cycle_appearance(app, true, sfx);
+        }
         MenuAction::ToggleBootHook => {
             if app.opts.preview {
                 sfx.play(SoundEffect::Toggle);
@@ -569,11 +582,27 @@ fn cycle_theme(app: &mut AppState, delta: isize, sfx: &SoundBank) {
         return;
     }
     app.theme_idx = ((app.theme_idx as isize + delta).rem_euclid(count as isize)) as usize;
+    app.refresh_resolved_theme();
     app.cfg.theme = app.current_theme().id.clone();
     sfx.play(SoundEffect::Toggle);
     if !app.opts.preview {
         let _ = app.cfg.save(&app.paths.config_path());
     }
+}
+
+fn cycle_appearance(app: &mut AppState, forward: bool, sfx: &SoundBank) {
+    app.cfg.appearance = if forward {
+        app.cfg.appearance.next()
+    } else {
+        app.cfg.appearance.prev()
+    };
+    app.refresh_resolved_theme();
+    sfx.play(SoundEffect::Tick);
+    if !app.opts.preview {
+        let _ = app.cfg.save(&app.paths.config_path());
+    }
+    app.toast
+        .show(format!("Appearance: {}", app.cfg.appearance.label()));
 }
 
 fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction)> {
@@ -598,6 +627,10 @@ fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction
             items.push((
                 format!("Theme: {}", app.current_theme().name),
                 MenuAction::CycleTheme,
+            ));
+            items.push((
+                format!("Appearance: {}", app.cfg.appearance.label()),
+                MenuAction::CycleAppearance,
             ));
             items.push((
                 format!(
@@ -1070,7 +1103,14 @@ impl AppState {
     }
 
     fn current_theme(&self) -> &Theme {
-        self.themes.get(self.theme_idx)
+        &self.resolved_theme
+    }
+
+    fn refresh_resolved_theme(&mut self) {
+        self.resolved_theme = self
+            .themes
+            .get(self.theme_idx)
+            .resolved_for_appearance(self.cfg.appearance);
     }
 }
 

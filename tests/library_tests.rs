@@ -282,9 +282,11 @@ fn recents_launch_quoting_and_config_roundtrip_work() {
     assert_eq!(recent_after.len(), 1);
     assert_eq!(recent_after[0].rel_path, game.rel_path);
 
+    use nextui_slotlike::config::AppearanceMode;
     let cfg = UserConfig {
         collection: "Favorites".to_string(),
         theme: "editorial-ink".to_string(),
+        appearance: AppearanceMode::Dark,
         last_game: game.rel_path.clone(),
         sfx_enabled: false,
         simple_mode: false,
@@ -293,6 +295,7 @@ fn recents_launch_quoting_and_config_roundtrip_work() {
     let loaded = UserConfig::load(&paths.config_path());
     assert_eq!(loaded, cfg);
     assert_eq!(UserConfig::default().theme, "single-zen");
+    assert_eq!(UserConfig::default().appearance, AppearanceMode::Auto);
     assert!(UserConfig::default().simple_mode);
 }
 
@@ -958,4 +961,91 @@ fn iconic_special_cartridge_shells_apply_across_consoles() {
     assert!(pink_kirby.r > 200 && pink_kirby.b > 140);
     let emerald = MediaStyle::for_system("GBA", "Pokemon Emerald Rogue").shell_color;
     assert!(emerald.g > emerald.r + 80);
+}
+
+#[test]
+fn appearance_mode_config_roundtrips_and_cycles() {
+    use nextui_slotlike::config::AppearanceMode;
+
+    assert_eq!(AppearanceMode::Auto.label(), "Theme Default");
+    assert_eq!(AppearanceMode::Light.label(), "Light");
+    assert_eq!(AppearanceMode::Dark.label(), "Dark");
+
+    assert_eq!(AppearanceMode::Auto.next(), AppearanceMode::Light);
+    assert_eq!(AppearanceMode::Light.next(), AppearanceMode::Dark);
+    assert_eq!(AppearanceMode::Dark.next(), AppearanceMode::Auto);
+
+    assert_eq!(AppearanceMode::Auto.prev(), AppearanceMode::Dark);
+    assert_eq!(AppearanceMode::Dark.prev(), AppearanceMode::Light);
+    assert_eq!(AppearanceMode::Light.prev(), AppearanceMode::Auto);
+
+    assert_eq!(AppearanceMode::from_cfg_str("LIGHT"), AppearanceMode::Light);
+    assert_eq!(AppearanceMode::from_cfg_str("dark"), AppearanceMode::Dark);
+    assert_eq!(AppearanceMode::from_cfg_str("auto"), AppearanceMode::Auto);
+    assert_eq!(AppearanceMode::from_cfg_str("invalid"), AppearanceMode::Auto);
+
+    let sd = TempSd::new("appearance_cfg");
+    let cfg_path = sd.paths().config_path();
+    for mode in [
+        AppearanceMode::Auto,
+        AppearanceMode::Light,
+        AppearanceMode::Dark,
+    ] {
+        let mut cfg = UserConfig::default();
+        cfg.appearance = mode;
+        cfg.save(&cfg_path).unwrap();
+        assert_eq!(UserConfig::load(&cfg_path).appearance, mode);
+    }
+}
+
+#[test]
+fn builtin_and_custom_themes_resolve_light_and_dark_counterparts() {
+    use nextui_slotlike::config::AppearanceMode;
+    use nextui_slotlike::sdl::Color;
+    use nextui_slotlike::theme::{render_backdrop, Theme, ThemeRegistry};
+
+    let registry = ThemeRegistry::builtin_only();
+    let sys_bg = Color::rgb(70, 90, 120);
+    let sys_accent = Color::rgb(200, 80, 60);
+
+    for base in registry.themes() {
+        let light = base.resolved_for_appearance(AppearanceMode::Light);
+        let dark = base.resolved_for_appearance(AppearanceMode::Dark);
+        let auto = base.resolved_for_appearance(AppearanceMode::Auto);
+
+        assert_eq!(auto.is_light, base.is_light);
+        assert!(light.is_light);
+        assert!(!dark.is_light);
+        assert_ne!(light.cache_key(), dark.cache_key());
+        assert_eq!(light.cache_key(), format!("{}:light", base.id));
+        assert_eq!(dark.cache_key(), format!("{}:dark", base.id));
+
+        assert!(light.backdrop_top.luminance() > dark.backdrop_top.luminance());
+        assert!(light.text_primary.luminance() < dark.text_primary.luminance());
+
+        let light_canvas = render_backdrop(64, 64, &light, sys_bg, sys_accent);
+        let dark_canvas = render_backdrop(64, 64, &dark, sys_bg, sys_accent);
+        assert_ne!(light_canvas.data, dark_canvas.data);
+    }
+
+    // Custom theme without [dark]/[light] sections gets sensible auto counterparts
+    let custom_light = Theme::parse_cfg(
+        "custom-bright",
+        "name=Custom Bright\nis_light=true\nbackdrop_top=#FAF8F2\nbackdrop_bottom=#F0ECE0\ntext_primary=#202024\n",
+    );
+    let auto_dark = custom_light.resolved_for_appearance(AppearanceMode::Dark);
+    assert!(!auto_dark.is_light);
+    assert_eq!(auto_dark.cache_key(), "custom-bright:dark");
+    assert!(auto_dark.backdrop_top.luminance() < 0.25);
+    assert!(auto_dark.text_primary.luminance() > 0.75);
+
+    let custom_dark = Theme::parse_cfg(
+        "custom-night",
+        "name=Custom Night\nis_light=false\nbackdrop_top=#12141A\nbackdrop_bottom=#0C0E12\ntext_primary=#ECEEF2\n",
+    );
+    let auto_light = custom_dark.resolved_for_appearance(AppearanceMode::Light);
+    assert!(auto_light.is_light);
+    assert_eq!(auto_light.cache_key(), "custom-night:light");
+    assert!(auto_light.backdrop_top.luminance() > 0.75);
+    assert!(auto_light.text_primary.luminance() < 0.25);
 }
