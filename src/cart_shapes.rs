@@ -35,6 +35,7 @@ pub struct LabelBounds {
     pub top_radius: f32,
     pub bottom_radius: f32,
     pub bl_chamfer: f32,
+    pub top_arch: f32,
 }
 
 impl LabelBounds {
@@ -47,6 +48,7 @@ impl LabelBounds {
             top_radius: radius,
             bottom_radius: radius,
             bl_chamfer: 0.0,
+            top_arch: 0.0,
         }
     }
 
@@ -59,11 +61,17 @@ impl LabelBounds {
             top_radius,
             bottom_radius,
             bl_chamfer: 0.0,
+            top_arch: 0.0,
         }
     }
 
     pub fn with_bl_chamfer(mut self, chamfer: f32) -> Self {
         self.bl_chamfer = chamfer;
+        self
+    }
+
+    pub fn with_top_arch(mut self, arch: f32) -> Self {
+        self.top_arch = arch;
         self
     }
 
@@ -81,6 +89,7 @@ impl LabelBounds {
             } else {
                 0.0
             },
+            top_arch: self.top_arch,
         }
     }
 
@@ -90,7 +99,7 @@ impl LabelBounds {
         } else {
             self.bottom_radius
         };
-        let d_box = rounded_rect_4_sdf(
+        let mut d = rounded_rect_4_sdf(
             px,
             py,
             self.x as f32,
@@ -102,14 +111,23 @@ impl LabelBounds {
             self.bottom_radius,
             r_bl,
         );
+        if self.top_arch > 0.0 {
+            let hw = (self.w as f32 * 0.5).max(1.0);
+            let s = self.top_arch;
+            let arch_r = (hw * hw + s * s) / (2.0 * s);
+            let cx = self.x as f32 + hw;
+            let cy = self.y as f32 + arch_r;
+            let d_arch = ((px - cx).hypot(py - cy)) - arch_r;
+            d = smooth_intersect(d, d_arch, 5.5);
+        }
         if self.bl_chamfer <= 0.0 {
-            return d_box;
+            return d;
         }
         let diag = ((self.x as f32 + self.bl_chamfer - px)
             + (py - (self.y as f32 + self.h as f32 - self.bl_chamfer))
             - self.bl_chamfer)
             * std::f32::consts::FRAC_1_SQRT_2;
-        d_box.max(diag)
+        d.max(diag)
     }
 }
 
@@ -405,11 +423,12 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             (bh as f32 * 0.670).round() as i32,
             6.5,
         ),
-        MediaShape::Nes => LabelBounds::uniform(
+        MediaShape::Nes => LabelBounds::asymmetric(
             bx + (bw as f32 * 0.418).round() as i32,
-            by + (bh as f32 * 0.025).round() as i32,
+            by,
             (bw as f32 * 0.450).round() as i32,
-            (bh as f32 * 0.660).round() as i32,
+            (bh as f32 * 0.675).round() as i32,
+            0.0,
             2.5,
         ),
         MediaShape::Snes => LabelBounds::uniform(
@@ -419,13 +438,15 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             (bh as f32 * 0.465).round() as i32,
             2.5,
         ),
-        MediaShape::N64 => LabelBounds::uniform(
-            bx + (bw as f32 * 0.270).round() as i32,
-            by + (bh as f32 * 0.110).round() as i32,
-            (bw as f32 * 0.460).round() as i32,
-            (bh as f32 * 0.820).round() as i32,
-            10.0,
-        ),
+        MediaShape::N64 => LabelBounds::asymmetric(
+            bx + (bw as f32 * 0.255).round() as i32,
+            by + (bh as f32 * 0.068).round() as i32,
+            (bw as f32 * 0.490).round() as i32,
+            (bh as f32 * 0.855).round() as i32,
+            9.0,
+            8.0,
+        )
+        .with_top_arch(7.5),
         MediaShape::Genesis => LabelBounds::asymmetric(
             bx + (bw as f32 * 0.160).round() as i32,
             by + 1,
@@ -1329,8 +1350,8 @@ fn draw_details_n64(
     bh: i32,
     pal: &SurfacePalette,
 ) {
-    let seam_l = bx + (bw as f32 * 0.195).round() as i32;
-    let seam_r = bx + (bw as f32 * 0.805).round() as i32;
+    let seam_l = bx + (bw as f32 * 0.205).round() as i32;
+    let seam_r = bx + (bw as f32 * 0.795).round() as i32;
     let seam_y = by + (bh as f32 * 0.055).round() as i32;
     let seam_h = (by + bh - 2 - seam_y).max(8);
     draw_seam_v(canvas, seam_l, seam_y, seam_h, pal);
@@ -2114,6 +2135,7 @@ fn draw_details_dreamcast(
 
 fn draw_top_wrap_label_fold(
     canvas: &mut PixelCanvas,
+    shape: MediaShape,
     label_rect: &LabelBounds,
     is_ink: bool,
     ink: Color,
@@ -2129,9 +2151,15 @@ fn draw_top_wrap_label_fold(
         canvas.fill_rect_blend(x + 1, y + 4, (w - 2).max(1), 1, ink.with_alpha(120));
         return;
     }
-    // Simulated top-edge wrap fold: slight curve-back shadow at the very top
-    // edge, a glossy specular crease where light catches the bend, then soft
-    // grounding into the flat front face.
+    if shape == MediaShape::Nes {
+        // NES label sits flush with the flat top edge without a dark recessed drop.
+        canvas.fill_rect_blend(x, y, w, 1, Color::rgba(255, 255, 255, 42));
+        canvas.fill_rect_blend(x, y + 1, w, 1, Color::rgba(255, 255, 255, 20));
+        return;
+    }
+    // Simulated top-edge wrap fold for curved-top Sega carts: slight curve-back
+    // shadow at the very top edge, a glossy specular crease where light catches
+    // the bend, then soft grounding into the flat front face.
     let fold_rows: [(Color, i32); 7] = [
         (Color::rgba(14, 16, 20, 96), 0),
         (Color::rgba(14, 16, 20, 42), 1),
@@ -2184,8 +2212,11 @@ pub fn draw_post_label_overlay(
         return;
     }
 
-    if matches!(shape, MediaShape::MasterSystem | MediaShape::Genesis) {
-        draw_top_wrap_label_fold(canvas, label_rect, is_ink, ink);
+    if matches!(
+        shape,
+        MediaShape::MasterSystem | MediaShape::Genesis | MediaShape::Nes
+    ) {
+        draw_top_wrap_label_fold(canvas, shape, label_rect, is_ink, ink);
         return;
     }
 

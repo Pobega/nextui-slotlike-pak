@@ -128,10 +128,9 @@ impl PixelCanvas {
         self.fill_label(rect, Color::rgb(26, 28, 32));
     }
 
-    /// Recessed label pocket for top-wrapping stickers (Genesis, SMS): expands
-    /// slightly left, right, and down while staying flush with the top edge.
-    pub fn draw_top_wrap_recessed_well(&mut self, rect: &LabelBounds, shell: Color) {
-        let pad = 3;
+    /// Recessed label pocket for top-wrapping stickers (Genesis, SMS, NES):
+    /// expands slightly left, right, and down while staying flush with the top edge.
+    pub fn draw_top_wrap_recessed_well(&mut self, rect: &LabelBounds, shell: Color, pad: i32) {
         let outer = LabelBounds::asymmetric(
             rect.x - pad,
             rect.y,
@@ -148,17 +147,18 @@ impl PixelCanvas {
             0.0,
             rect.bottom_radius + pad as f32,
         );
+        let inner_pad = (pad - 1).max(0);
         let tray = LabelBounds::asymmetric(
-            rect.x - 2,
+            rect.x - inner_pad,
             rect.y,
-            rect.w + 4,
-            rect.h + 2,
+            rect.w + inner_pad * 2,
+            rect.h + inner_pad,
             0.0,
-            rect.bottom_radius + 2.0,
+            rect.bottom_radius + inner_pad as f32,
         );
-        self.fill_label(&outer, shift_color(shell, 26));
+        self.fill_label(&outer, shift_color(shell, 22));
         self.fill_label(&lip, shift_color(shell, -24));
-        self.fill_label(&tray, Color::rgb(20, 22, 26));
+        self.fill_label(&tray, shift_color(shell, -14));
     }
 
     pub fn blit_cover_fit_label(&mut self, src: &[u8], src_w: u32, src_h: u32, rect: &LabelBounds) {
@@ -691,10 +691,16 @@ fn render_standard_cartridge(
 
     let label_rect = render_shaded_shell(&mut canvas, style, finish, bx, by, bw, bh);
 
-    if matches!(style.shape, MediaShape::MasterSystem | MediaShape::Genesis) {
-        canvas.draw_top_wrap_recessed_well(&label_rect, style.shell_color);
-    } else {
-        canvas.draw_recessed_label_well(&label_rect, style.shell_color);
+    match style.shape {
+        MediaShape::MasterSystem | MediaShape::Genesis => {
+            canvas.draw_top_wrap_recessed_well(&label_rect, style.shell_color, 3);
+        }
+        MediaShape::Nes => {
+            canvas.draw_top_wrap_recessed_well(&label_rect, style.shell_color, 1);
+        }
+        _ => {
+            canvas.draw_recessed_label_well(&label_rect, style.shell_color);
+        }
     }
 
     let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
@@ -713,6 +719,7 @@ fn render_standard_cartridge(
             | MediaShape::UmdCase
             | MediaShape::MasterSystem
             | MediaShape::Genesis
+            | MediaShape::Nes
     ) {
         draw_post_label_overlay(
             &mut canvas,
