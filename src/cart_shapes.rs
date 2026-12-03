@@ -1876,7 +1876,7 @@ pub fn draw_post_label_overlay(
         return;
     }
 
-    if shape == MediaShape::DreamcastCase {
+    if shape == MediaShape::DreamcastCase && !has_boxart {
         let band_edge_w = (label_rect.w as f32 * 0.165).max(24.0);
         let band_mid_w = (label_rect.w as f32 * 0.115).max(16.0);
         let sag = band_edge_w - band_mid_w;
