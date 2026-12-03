@@ -15,6 +15,7 @@ use crate::library::{
     scan_system_games, write_next_launch_cmd, GameEntry, ShelfCollection, SystemFolder,
 };
 use crate::media_style::MediaStyle;
+use crate::power::{enter_sleep_and_wait_for_wake, PowerEvent, PowerMonitor};
 use crate::preview;
 use crate::sdl::{
     self, SdlContext, SdlRenderer, SdlWindow, SDL_INIT_AUDIO, SDL_INIT_JOYSTICK, SDL_INIT_VIDEO,
@@ -186,11 +187,36 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         should_exit: false,
     };
 
+    let mut power_monitor = PowerMonitor::new(!app.opts.preview);
     let mut prev_ticks = sdl::ticks();
     while !app.should_exit && app.pending_launch.is_none() {
         let now = sdl::ticks();
         let dt = ((now.saturating_sub(prev_ticks)) as f32 / 1000.0).clamp(0.001, 0.05);
         prev_ticks = now;
+
+        if let Some(power_ev) = power_monitor.poll(now) {
+            match power_ev {
+                PowerEvent::Sleep => {
+                    enter_sleep_and_wait_for_wake(
+                        &app.paths,
+                        &mut power_monitor,
+                        &mut sfx,
+                        &renderer,
+                    );
+                    input.drain();
+                    app.status = SystemStatus::read_live();
+                    app.last_status_poll_ms = sdl::ticks();
+                    prev_ticks = app.last_status_poll_ms;
+                    continue;
+                }
+                PowerEvent::PowerOff => {
+                    sfx.play(SoundEffect::Back);
+                    let _ = fs::write(Path::new("/tmp/poweroff"), b"1\n");
+                    app.should_exit = true;
+                    break;
+                }
+            }
+        }
 
         let (rw, rh) = renderer.output_size();
         if rw != metrics.width || rh != metrics.height {

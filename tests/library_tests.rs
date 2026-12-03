@@ -848,3 +848,70 @@ fn layout_geometry_uses_readable_handheld_typography_without_clipping() {
         }
     }
 }
+
+#[test]
+fn power_key_tap_sleeps_and_long_hold_powers_off() {
+    use nextui_slotlike::power::{PowerEvent, PowerStateMachine};
+
+    let mut sm = PowerStateMachine::new(None);
+
+    // Short tap (< 1200ms) -> Sleep on release
+    assert_eq!(sm.on_power_key(1, 1_000), None);
+    assert_eq!(sm.poll_hold(2_199), None);
+    assert_eq!(sm.on_power_key(0, 2_199), Some(PowerEvent::Sleep));
+
+    // Mid-range hold (1200ms..1500ms) released early -> neither Sleep nor PowerOff
+    assert_eq!(sm.on_power_key(1, 3_000), None);
+    assert_eq!(sm.poll_hold(4_300), None);
+    assert_eq!(sm.on_power_key(0, 4_300), None);
+
+    // Long hold (>= 1500ms) with evdev auto-repeat (value == 2) -> PowerOff once
+    assert_eq!(sm.on_power_key(1, 5_000), None);
+    assert_eq!(sm.on_power_key(2, 5_600), None);
+    assert_eq!(sm.poll_hold(6_499), None);
+    assert_eq!(sm.poll_hold(6_500), Some(PowerEvent::PowerOff));
+    assert_eq!(sm.poll_hold(7_000), None);
+    assert_eq!(sm.on_power_key(0, 7_100), None);
+}
+
+#[test]
+fn lid_hall_sensor_triggers_sleep_only_on_open_to_close_transition() {
+    use nextui_slotlike::power::{
+        parse_hallkey_value, parse_suspend_timeout_cfg, read_suspend_timeout, PowerEvent,
+        PowerStateMachine,
+    };
+    use std::time::Duration;
+
+    assert_eq!(parse_hallkey_value("1\n"), Some(true));
+    assert_eq!(parse_hallkey_value("0\n"), Some(false));
+    assert_eq!(parse_hallkey_value("invalid"), None);
+
+    let mut sm = PowerStateMachine::new(Some(true));
+    assert_eq!(sm.on_lid_state(Some(true)), None);
+    assert_eq!(sm.on_lid_state(None), None);
+    assert_eq!(sm.on_lid_state(Some(false)), Some(PowerEvent::Sleep));
+    assert_eq!(sm.on_lid_state(Some(false)), None);
+
+    // Opening lid does not sleep, and re-arms next close transition
+    assert_eq!(sm.on_lid_state(Some(true)), None);
+    assert_eq!(sm.on_lid_state(Some(false)), Some(PowerEvent::Sleep));
+
+    // Reset after wake with lid open prevents duplicate sleep trigger
+    sm.reset_after_wake(Some(true));
+    assert_eq!(sm.on_lid_state(Some(true)), None);
+
+    // Suspend timeout parsing from NextUI settings
+    assert_eq!(
+        parse_suspend_timeout_cfg("screenTimeout=60\nsuspendTimeout=45\n"),
+        Some(Some(Duration::from_secs(45)))
+    );
+    assert_eq!(
+        parse_suspend_timeout_cfg("suspendTimeout=0\n"),
+        Some(None)
+    );
+    let sd = TempSd::new("suspend_cfg");
+    let paths = sd.paths();
+    assert_eq!(read_suspend_timeout(&paths), Some(Duration::from_secs(30)));
+    sd.touch(".userdata/shared/.minui/minuisettings.txt", b"suspendTimeout=15\n");
+    assert_eq!(read_suspend_timeout(&paths), Some(Duration::from_secs(15)));
+}

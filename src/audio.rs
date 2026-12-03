@@ -115,6 +115,16 @@ impl SoundBank {
         dev.queue_i16(buf);
     }
 
+    pub fn suspend(&mut self) {
+        self.device = None;
+    }
+
+    pub fn resume(&mut self) {
+        if self.enabled && self.device.is_none() {
+            self.device = SdlAudioDevice::open(SAMPLE_RATE, AUDIO_BUFFER_SAMPLES);
+        }
+    }
+
     pub fn shutdown(&mut self) {
         self.device = None;
     }

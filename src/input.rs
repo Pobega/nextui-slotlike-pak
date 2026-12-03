@@ -191,6 +191,38 @@ impl InputManager {
         frame
     }
 
+    pub fn drain(&mut self) {
+        while sdl::poll_event().is_some() {}
+        let mut buf = [LinuxInputEvent {
+            tv_sec: 0,
+            tv_usec: 0,
+            type_: 0,
+            code: 0,
+            value: 0,
+        }; 32];
+        let event_size = std::mem::size_of::<LinuxInputEvent>();
+        for idx in 0..EVDEV_SCAN_MAX {
+            let Some(fd) = self.evdev_fds[idx] else {
+                continue;
+            };
+            while unsafe {
+                libc::read(
+                    fd,
+                    buf.as_mut_ptr() as *mut libc::c_void,
+                    buf.len() * event_size,
+                )
+            } > 0
+            {}
+        }
+        self.kb_state = [false; ACTION_COUNT];
+        self.evdev_state = [false; ACTION_COUNT];
+        self.joy_state = [false; ACTION_COUNT];
+        self.joy_hat_state = [false; 4];
+        self.joy_axis_state = [false; 4];
+        self.prev_combined = [false; ACTION_COUNT];
+        self.repeat_at_ms = [0; ACTION_COUNT];
+    }
+
     fn scan_evdev(&mut self, now_ms: u32) {
         if self.last_evdev_scan_ms != 0
             && now_ms.saturating_sub(self.last_evdev_scan_ms) < EVDEV_RESCAN_INTERVAL_MS

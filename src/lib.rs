@@ -7,6 +7,7 @@ pub mod config;
 pub mod input;
 pub mod library;
 pub mod media_style;
+pub mod power;
 pub mod preview;
 pub mod sdl;
 pub mod text;
