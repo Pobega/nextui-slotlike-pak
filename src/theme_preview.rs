@@ -9,10 +9,7 @@ use crate::media_style::MediaStyle;
 use crate::preview;
 use crate::sdl::Color;
 use crate::text::TextEngine;
-use crate::theme::{
-    render_backdrop, render_console_back, render_console_front, LayoutGeometry, LayoutMode, Theme,
-    ThemeRegistry,
-};
+use crate::theme::{render_backdrop, LayoutGeometry, LayoutMode, Theme, ThemeRegistry};
 use crate::ui::draw::compute_idle_carousel_poses;
 
 const PREVIEW_WIDTH: i32 = 720;
@@ -78,14 +75,7 @@ fn render_theme_frame(
     );
 
     draw_canvas_header(&mut canvas, text, &g, theme);
-
-    let console_back = render_console_back(g.width, g.height, theme);
-    canvas.blit_canvas(&console_back, 0, g.console_y);
-
     draw_canvas_carousel(&mut canvas, text, &g, games, focused_idx, theme);
-
-    let console_front = render_console_front(g.width, g.height, theme, false);
-    canvas.blit_canvas(&console_front, 0, g.console_y);
 
     if let Some(game) = games.get(focused_idx) {
         draw_canvas_focus_caption(&mut canvas, text, &g, game, focused_idx, games.len(), theme);

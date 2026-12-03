@@ -5,6 +5,7 @@ use crate::cart_renderer::{
     MediaRenderVariant,
 };
 use crate::library::GameEntry;
+use crate::media_style::ConsoleDeckKind;
 use crate::sdl::{Color, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
 use crate::theme::{
@@ -43,6 +44,7 @@ struct ConsoleBackKey {
     height: i32,
     theme_id: String,
     layout: LayoutMode,
+    deck_kind: ConsoleDeckKind,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -51,6 +53,7 @@ struct ConsoleFrontKey {
     height: i32,
     theme_id: String,
     layout: LayoutMode,
+    deck_kind: ConsoleDeckKind,
     led_active: bool,
 }
 
@@ -209,16 +212,18 @@ impl ArtCache {
         width: i32,
         height: i32,
         theme: &Theme,
+        deck_kind: ConsoleDeckKind,
     ) -> Option<&SdlTexture> {
         let key = ConsoleBackKey {
             width,
             height,
             theme_id: theme.id.clone(),
             layout: theme.layout,
+            deck_kind,
         };
         let needs_render = !matches!(&self.console_back, Some((k, _)) if k == &key);
         if needs_render {
-            let canvas = render_console_back(width, height, theme);
+            let canvas = render_console_back(width, height, theme, deck_kind);
             let tex = renderer
                 .create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
                 .ok()?;
@@ -233,6 +238,7 @@ impl ArtCache {
         width: i32,
         height: i32,
         theme: &Theme,
+        deck_kind: ConsoleDeckKind,
         led_active: bool,
     ) -> Option<&SdlTexture> {
         let key = ConsoleFrontKey {
@@ -240,11 +246,12 @@ impl ArtCache {
             height,
             theme_id: theme.id.clone(),
             layout: theme.layout,
+            deck_kind,
             led_active,
         };
         let needs_render = !matches!(&self.console_front, Some((k, _)) if k == &key);
         if needs_render {
-            let canvas = render_console_front(width, height, theme, led_active);
+            let canvas = render_console_front(width, height, theme, deck_kind, led_active);
             let tex = renderer
                 .create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
                 .ok()?;

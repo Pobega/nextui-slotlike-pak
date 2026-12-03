@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::cart_renderer::{load_image_rgba, shift_color, PixelCanvas};
 use crate::config::NextUiPaths;
-use crate::media_style::MediaShape;
+use crate::media_style::{ConsoleDeckKind, MediaShape};
 use crate::sdl::Color;
 
 const BUILTIN_THEMES: &[(&str, &str)] = &[
@@ -424,56 +424,55 @@ impl LayoutGeometry {
         let sub_size = (h * 0.028).clamp(12.0, 18.0);
         let hint_size = (h * 0.026).clamp(11.5, 16.0);
 
+        let console_h = (h * 0.22).round().clamp(88.0, 155.0) as i32;
+        let console_y = height - console_h;
+        let slot_offset = (console_h * 30 / 100).max(20);
+        let console_slot_y = console_y + slot_offset;
+
         match layout {
             LayoutMode::SingleHero => {
-                let console_h = (h * 0.125).round().clamp(48.0, 78.0) as i32;
-                let console_w = (w * 0.48).round() as i32;
+                let console_w = (w * 0.50).round() as i32;
                 let console_x = (width - console_w) / 2;
-                let console_y = height - console_h;
-                let slot_offset = (console_h * 30 / 100).max(12);
                 Self {
                     width,
                     height,
                     pad_x,
                     header_h: (h * 0.10).round() as i32,
-                    hero_h: (h * 0.47).round().clamp(160.0, 310.0) as i32,
-                    hero_resting_bottom: (h * 0.625).round(),
-                    caption_y: (h * 0.675).round() as i32,
-                    dots_y: (h * 0.775).round() as i32,
+                    hero_h: (h * 0.50).round().clamp(165.0, 340.0) as i32,
+                    hero_resting_bottom: (h * 0.70).round(),
+                    caption_y: (h * 0.76).round() as i32,
+                    dots_y: (h * 0.875).round() as i32,
                     rule_top_y: None,
                     rule_bottom_y: None,
                     console_x,
                     console_y,
                     console_w,
                     console_h,
-                    console_slot_y: console_y + slot_offset,
+                    console_slot_y,
                     title_size,
                     sub_size,
                     hint_size,
                 }
             }
             LayoutMode::EditorialInk => {
-                let console_h = (h * 0.195).round().clamp(72.0, 120.0) as i32;
-                let console_w = (w * 0.46).round() as i32;
+                let console_w = (w * 0.50).round() as i32;
                 let console_x = (width - console_w) / 2;
-                let console_y = height - console_h;
-                let slot_offset = (console_h * 32 / 100).max(20);
                 Self {
                     width,
                     height,
                     pad_x,
                     header_h: (h * 0.095).round() as i32,
-                    hero_h: (h * 0.44).round().clamp(150.0, 290.0) as i32,
-                    hero_resting_bottom: (h * 0.605).round(),
-                    caption_y: (h * 0.68).round() as i32,
+                    hero_h: (h * 0.48).round().clamp(160.0, 320.0) as i32,
+                    hero_resting_bottom: (h * 0.70).round(),
+                    caption_y: (h * 0.79).round() as i32,
                     dots_y: 0,
                     rule_top_y: None,
-                    rule_bottom_y: Some((h * 0.65).round() as i32),
+                    rule_bottom_y: Some((h * 0.755).round() as i32),
                     console_x,
                     console_y,
                     console_w,
                     console_h,
-                    console_slot_y: console_y + slot_offset,
+                    console_slot_y,
                     title_size,
                     sub_size,
                     hint_size,
@@ -481,54 +480,48 @@ impl LayoutGeometry {
             }
             LayoutMode::HifiGeometric => {
                 let header_h = (h * 0.10).round() as i32;
-                let console_h = (h * 0.115).round().clamp(46.0, 72.0) as i32;
                 let console_w = width - pad_x;
                 let console_x = pad_x / 2;
-                let console_y = height - console_h;
-                let slot_offset = (console_h * 28 / 100).max(12);
                 Self {
                     width,
                     height,
                     pad_x,
                     header_h,
-                    hero_h: (h * 0.47).round().clamp(160.0, 310.0) as i32,
-                    hero_resting_bottom: (h * 0.685).round(),
-                    caption_y: (h * 0.79).round() as i32,
+                    hero_h: (h * 0.50).round().clamp(165.0, 340.0) as i32,
+                    hero_resting_bottom: (h * 0.71).round(),
+                    caption_y: (h * 0.825).round() as i32,
                     dots_y: 0,
                     rule_top_y: Some(header_h),
-                    rule_bottom_y: Some((h * 0.765).round() as i32),
+                    rule_bottom_y: Some((h * 0.785).round() as i32),
                     console_x,
                     console_y,
                     console_w,
                     console_h,
-                    console_slot_y: console_y + slot_offset,
+                    console_slot_y,
                     title_size,
                     sub_size,
                     hint_size,
                 }
             }
             LayoutMode::CardFan => {
-                let console_h = (h * 0.10).round().clamp(40.0, 68.0) as i32;
                 let console_w = (w * 0.50).round() as i32;
                 let console_x = (width - console_w) / 2;
-                let console_y = height - console_h;
-                let slot_offset = (console_h * 30 / 100).max(11);
                 Self {
                     width,
                     height,
                     pad_x,
                     header_h: (h * 0.10).round() as i32,
-                    hero_h: (h * 0.44).round().clamp(150.0, 290.0) as i32,
-                    hero_resting_bottom: (h * 0.585).round(),
-                    caption_y: (h * 0.705).round() as i32,
-                    dots_y: (h * 0.795).round() as i32,
+                    hero_h: (h * 0.47).round().clamp(155.0, 320.0) as i32,
+                    hero_resting_bottom: (h * 0.65).round(),
+                    caption_y: (h * 0.78).round() as i32,
+                    dots_y: (h * 0.885).round() as i32,
                     rule_top_y: None,
                     rule_bottom_y: None,
                     console_x,
                     console_y,
                     console_w,
                     console_h,
-                    console_slot_y: console_y + slot_offset,
+                    console_slot_y,
                     title_size,
                     sub_size,
                     hint_size,
@@ -602,7 +595,7 @@ fn render_procedural_backdrop(
                 }
             }
 
-            col = apply_backdrop_pattern(col, px, py, g.console_y, theme, system_accent);
+            col = apply_backdrop_pattern(col, px, py, g.height, theme, system_accent);
             canvas.blend_px(px, py, col.with_alpha(255));
         }
     }
@@ -627,7 +620,69 @@ fn draw_layout_rules(canvas: &mut PixelCanvas, g: &LayoutGeometry, theme: &Theme
     }
 }
 
-pub fn render_console_back(width: i32, height: i32, theme: &Theme) -> PixelCanvas {
+struct DeckPalette {
+    body: Color,
+    slot: Color,
+    outline: Color,
+    recess: Color,
+    rim_highlight: Color,
+    stroke_w: f32,
+}
+
+impl DeckPalette {
+    fn from_theme(theme: &Theme) -> Self {
+        let is_ink = theme.layout == LayoutMode::EditorialInk;
+        let recess = if is_ink {
+            theme.console_outline.with_alpha(48)
+        } else {
+            Color::rgba(0, 0, 0, 74)
+        };
+        let rim_highlight = if is_ink {
+            theme.console_outline.with_alpha(120)
+        } else {
+            Color::rgba(255, 255, 255, 52)
+        };
+        Self {
+            body: theme.console_body,
+            slot: theme.console_slot,
+            outline: theme.console_outline,
+            recess,
+            rim_highlight,
+            stroke_w: if is_ink { 2.0 } else { 1.4 },
+        }
+    }
+}
+
+fn deck_bounds(screen_w: i32, deck_kind: ConsoleDeckKind) -> (i32, i32) {
+    let frac = match deck_kind {
+        ConsoleDeckKind::HandheldFlush => 0.50,
+        ConsoleDeckKind::HandheldTall => 0.42,
+        ConsoleDeckKind::HomeTopLoader => 0.62,
+        ConsoleDeckKind::HomeFrontLoader => 0.60,
+        ConsoleDeckKind::OpticalDrive => 0.64,
+    };
+    let cw = (screen_w as f32 * frac).round() as i32;
+    ((screen_w - cw) / 2, cw)
+}
+
+fn slot_mouth_bounds(deck_x: i32, deck_w: i32, deck_kind: ConsoleDeckKind) -> (i32, i32) {
+    let frac = match deck_kind {
+        ConsoleDeckKind::HandheldFlush => 0.58,
+        ConsoleDeckKind::HandheldTall => 0.56,
+        ConsoleDeckKind::HomeTopLoader => 0.56,
+        ConsoleDeckKind::HomeFrontLoader => 0.54,
+        ConsoleDeckKind::OpticalDrive => 0.64,
+    };
+    let mw = (deck_w as f32 * frac).round() as i32;
+    (deck_x + (deck_w - mw) / 2, mw)
+}
+
+pub fn render_console_back(
+    width: i32,
+    height: i32,
+    theme: &Theme,
+    deck_kind: ConsoleDeckKind,
+) -> PixelCanvas {
     let g = LayoutGeometry::new(width, height, theme.layout);
     let mut canvas = PixelCanvas::new(g.width, g.console_h);
 
@@ -638,101 +693,108 @@ pub fn render_console_back(width: i32, height: i32, theme: &Theme) -> PixelCanva
         }
     }
 
-    let slot_local_y = g.console_slot_y - g.console_y;
-    let cx_box = g.console_x;
-    let cw = g.console_w;
+    let pal = DeckPalette::from_theme(theme);
+    let slot_y = g.console_slot_y - g.console_y;
+    let (cx, cw) = deck_bounds(g.width, deck_kind);
+    let (mx, mw) = slot_mouth_bounds(cx, cw, deck_kind);
     let ch = g.console_h;
 
-    match theme.layout {
-        LayoutMode::SingleHero => {
+    match deck_kind {
+        ConsoleDeckKind::HandheldFlush => {
+            let trig_w = (cw as f32 * 0.16).round() as i32;
+            let trig_col = pal.body.lerp(pal.slot, 0.25);
             canvas.fill_stroke_rounded_rect(
-                cx_box,
+                cx + 4,
+                2,
+                trig_w,
+                16,
+                8.0,
+                pal.stroke_w,
+                trig_col,
+                pal.outline,
+            );
+            canvas.fill_stroke_rounded_rect(
+                cx + cw - trig_w - 4,
+                2,
+                trig_w,
+                16,
+                8.0,
+                pal.stroke_w,
+                trig_col,
+                pal.outline,
+            );
+            canvas.fill_stroke_rounded_rect(
+                cx,
+                6,
+                cw,
+                ch + 12,
+                18.0,
+                pal.stroke_w,
+                pal.body,
+                pal.outline,
+            );
+            canvas.fill_rounded_rect(mx, slot_y - 6, mw, 14, 4.0, pal.slot);
+        }
+        ConsoleDeckKind::HandheldTall => {
+            canvas.fill_stroke_rounded_rect(
+                cx,
                 4,
                 cw,
                 ch + 12,
                 14.0,
-                1.5,
-                theme.console_body,
-                theme.console_outline,
+                pal.stroke_w,
+                pal.body,
+                pal.outline,
             );
-            let mouth_w = (cw as f32 * 0.68).round() as i32;
-            let mouth_x = cx_box + (cw - mouth_w) / 2;
-            canvas.fill_rounded_rect(
-                mouth_x,
-                slot_local_y - 5,
-                mouth_w,
-                14,
-                4.0,
-                theme.console_slot,
-            );
+            let groove_w = ((mx - cx) - 16).max(10);
+            for i in 0..3 {
+                let gy = 14 + i * 5;
+                canvas.fill_rect_blend(cx + 8, gy, groove_w, 2, pal.recess);
+                canvas.fill_rect_blend(cx + cw - 8 - groove_w, gy, groove_w, 2, pal.recess);
+            }
+            canvas.fill_rounded_rect(mx, slot_y - 7, mw, 15, 3.0, pal.slot);
         }
-        LayoutMode::EditorialInk => {
+        ConsoleDeckKind::HomeTopLoader => {
             canvas.fill_stroke_rounded_rect(
-                cx_box,
-                6,
-                cw,
-                ch - 10,
-                9.0,
-                2.0,
-                theme.console_body,
-                theme.console_outline,
-            );
-            let slot_w = (cw / 2) - 18;
-            canvas.fill_rounded_rect(
-                cx_box + 20,
-                slot_local_y - 6,
-                slot_w,
-                12,
-                2.0,
-                theme.console_slot,
-            );
-            let lid_cx = (cx_box + cw - 66) as f32;
-            let lid_cy = (slot_local_y + 18) as f32;
-            canvas.stroke_circle(lid_cx, lid_cy, 33.0, 1.5, theme.console_outline.with_alpha(150));
-        }
-        LayoutMode::HifiGeometric => {
-            canvas.fill_stroke_rounded_rect(
-                cx_box,
-                2,
+                cx,
+                4,
                 cw,
                 ch + 12,
-                8.0,
-                1.0,
-                theme.console_body,
-                theme.console_outline,
+                10.0,
+                pal.stroke_w,
+                pal.body,
+                pal.outline,
             );
-            let mouth_w = (cw as f32 * 0.44).round() as i32;
-            let mouth_x = cx_box + (cw - mouth_w) / 2;
-            canvas.fill_rounded_rect(
-                mouth_x,
-                slot_local_y - 5,
-                mouth_w,
-                13,
-                3.0,
-                theme.console_slot,
-            );
+            canvas.fill_rounded_rect(mx - 8, slot_y - 12, mw + 16, 20, 4.0, pal.recess);
+            canvas.fill_rounded_rect(mx, slot_y - 8, mw, 16, 3.0, pal.slot);
+            canvas.fill_rect_blend(mx + 4, slot_y - 2, mw - 8, 1, pal.rim_highlight);
         }
-        LayoutMode::CardFan => {
+        ConsoleDeckKind::HomeFrontLoader => {
             canvas.fill_stroke_rounded_rect(
-                cx_box,
-                2,
+                cx,
+                4,
                 cw,
-                ch + 16,
-                20.0,
-                1.2,
-                theme.console_body,
-                theme.console_outline,
-            );
-            let mouth_w = (cw as f32 * 0.62).round() as i32;
-            let mouth_x = cx_box + (cw - mouth_w) / 2;
-            canvas.fill_rounded_rect(
-                mouth_x,
-                slot_local_y - 4,
-                mouth_w,
-                12,
+                ch + 12,
                 4.0,
-                theme.console_slot,
+                pal.stroke_w,
+                pal.body,
+                pal.outline,
             );
+            canvas.fill_rounded_rect(mx - 6, slot_y - 10, mw + 12, 18, 2.0, pal.recess);
+            canvas.fill_rounded_rect(mx, slot_y - 7, mw, 15, 2.0, pal.slot);
+        }
+        ConsoleDeckKind::OpticalDrive => {
+            canvas.fill_stroke_rounded_rect(
+                cx,
+                6,
+                cw,
+                ch + 12,
+                14.0,
+                pal.stroke_w,
+                pal.body,
+                pal.outline,
+            );
+            canvas.fill_rounded_rect(mx, slot_y - 5, mw, 10, 3.0, pal.slot);
         }
     }
 
@@ -743,14 +805,11 @@ pub fn render_console_front(
     width: i32,
     height: i32,
     theme: &Theme,
+    deck_kind: ConsoleDeckKind,
     led_active: bool,
 ) -> PixelCanvas {
     let g = LayoutGeometry::new(width, height, theme.layout);
     let mut canvas = PixelCanvas::new(g.width, g.console_h);
-    let slot_local_y = g.console_slot_y - g.console_y;
-    let cx_box = g.console_x;
-    let cw = g.console_w;
-    let ch = g.console_h;
 
     if let Some(front_path) = theme.console_front_path() {
         if let Some((rgba, sw, sh)) = load_image_rgba(&front_path) {
@@ -759,142 +818,83 @@ pub fn render_console_front(
         }
     }
 
-    match theme.layout {
-        LayoutMode::SingleHero => {
-            let front_y = slot_local_y + 3;
-            let front_h = ch - front_y + 12;
-            canvas.fill_rounded_rect(cx_box, front_y, cw, front_h, 4.0, theme.console_body);
-            canvas.fill_rect_blend(
-                cx_box + 2,
-                front_y,
-                cw - 4,
-                1,
-                theme.console_outline,
-            );
-            canvas.fill_rect_blend(cx_box, front_y, 1, front_h, theme.console_outline);
-            canvas.fill_rect_blend(cx_box + cw - 1, front_y, 1, front_h, theme.console_outline);
+    let pal = DeckPalette::from_theme(theme);
+    let slot_y = g.console_slot_y - g.console_y;
+    let (cx, cw) = deck_bounds(g.width, deck_kind);
+    let (mx, mw) = slot_mouth_bounds(cx, cw, deck_kind);
+    let ch = g.console_h;
+    let front_y = slot_y + 2;
+    let front_h = ch - front_y + 12;
 
-            let mouth_w = (cw as f32 * 0.68).round() as i32;
-            let mouth_x = cx_box + (cw - mouth_w) / 2;
-            canvas.fill_rect_blend(
-                mouth_x,
-                front_y,
-                mouth_w,
-                1,
-                Color::rgba(255, 255, 255, 58),
-            );
-
+    match deck_kind {
+        ConsoleDeckKind::HandheldFlush => {
+            draw_front_lip_shell(&mut canvas, cx, front_y, cw, front_h, 6.0, mx, mw, &pal);
             draw_led_dot(
                 &mut canvas,
-                (cx_box + cw - 28) as f32,
-                (front_y + 18) as f32,
+                (cx + cw - 24) as f32,
+                (front_y + 20) as f32,
                 3.5,
                 theme.led_color,
                 led_active,
             );
         }
-        LayoutMode::EditorialInk => {
-            let front_y = slot_local_y + 2;
-            let front_h = ch - front_y - 4;
-            canvas.fill_stroke_rounded_rect(
-                cx_box,
-                front_y,
-                cw,
-                front_h,
-                6.0,
-                2.0,
-                theme.console_body,
-                theme.console_outline,
-            );
-            // Crisp horizontal deck seam & subtle disc tray circular line art
-            canvas.fill_rect_blend(
-                cx_box + 12,
-                front_y + 16,
-                cw / 2 - 6,
-                1,
-                theme.console_outline.with_alpha(95),
-            );
-            let lid_cx = (cx_box + cw - 66) as f32;
-            let lid_cy = (front_y + 16) as f32;
-            canvas.stroke_circle(lid_cx, lid_cy, 25.0, 1.4, theme.console_outline);
-            canvas.stroke_circle(lid_cx, lid_cy, 8.0, 1.3, theme.console_outline);
-
-            // Eject outline button
-            let eject_cx = (cx_box + 32) as f32;
-            let eject_cy = (front_y + front_h - 17) as f32;
-            canvas.stroke_circle(eject_cx, eject_cy, 5.5, 1.4, theme.console_outline);
-
+        ConsoleDeckKind::HandheldTall => {
+            draw_front_lip_shell(&mut canvas, cx, front_y, cw, front_h, 4.0, mx, mw, &pal);
             draw_led_dot(
                 &mut canvas,
-                (cx_box + cw - 22) as f32,
-                (front_y + 16) as f32,
-                3.8,
+                (cx + cw - 22) as f32,
+                (front_y + 20) as f32,
+                3.5,
                 theme.led_color,
                 led_active,
             );
         }
-        LayoutMode::HifiGeometric => {
-            let front_y = slot_local_y + 2;
-            let front_h = ch - front_y + 12;
-            canvas.fill_rounded_rect(cx_box, front_y, cw, front_h, 3.0, theme.console_body);
-            canvas.fill_rect_blend(cx_box + 2, front_y, cw - 4, 1, theme.console_outline);
-            canvas.fill_rect_blend(cx_box, front_y, 1, front_h, theme.console_outline);
-            canvas.fill_rect_blend(cx_box + cw - 1, front_y, 1, front_h, theme.console_outline);
-
-            let mouth_w = (cw as f32 * 0.44).round() as i32;
-            let mouth_x = cx_box + (cw - mouth_w) / 2;
-            canvas.fill_rect_blend(
-                mouth_x,
-                front_y,
-                mouth_w,
-                1,
-                Color::rgba(255, 255, 255, 52),
-            );
-
-            // Subtle precision index tick on left side of bar
-            canvas.fill_rect_blend(
-                cx_box + 20,
-                front_y + 15,
-                14,
-                2,
-                theme.console_outline,
-            );
-
+        ConsoleDeckKind::HomeTopLoader => {
+            draw_front_lip_shell(&mut canvas, cx, front_y, cw, front_h, 5.0, mx, mw, &pal);
+            for i in 0..4 {
+                canvas.fill_rect_blend(cx + 18, front_y + 14 + i * 6, 36, 2, pal.recess);
+            }
+            canvas.fill_rounded_rect(cx + cw - 52, front_y + 15, 16, 8, 2.0, pal.recess);
             draw_led_dot(
                 &mut canvas,
-                (cx_box + cw - 26) as f32,
-                (front_y + 16) as f32,
+                (cx + cw - 24) as f32,
+                (front_y + 19) as f32,
                 3.6,
                 theme.led_color,
                 led_active,
             );
         }
-        LayoutMode::CardFan => {
-            let front_y = slot_local_y + 2;
-            let front_h = ch - front_y + 16;
-            canvas.fill_rounded_rect(cx_box, front_y, cw, front_h, 10.0, theme.console_body);
-            canvas.fill_rect_blend(
-                cx_box + 10,
-                front_y,
-                cw - 20,
-                1,
-                theme.console_outline,
+        ConsoleDeckKind::HomeFrontLoader => {
+            draw_front_lip_shell(&mut canvas, cx, front_y, cw, front_h, 2.0, mx, mw, &pal);
+            canvas.fill_rect_blend(cx + 12, front_y + 12, cw - 24, 10, pal.recess);
+            canvas.fill_rect_blend(cx + 12, front_y + 22, cw - 24, 1, pal.outline.with_alpha(90));
+            let led_x = cx + 22;
+            let led_y = front_y + 30;
+            if led_active {
+                canvas.draw_radial_glow(
+                    (led_x + 5) as f32,
+                    (led_y + 2) as f32,
+                    14.0,
+                    theme.led_color,
+                    130,
+                );
+            }
+            canvas.fill_rounded_rect(led_x, led_y, 10, 5, 1.5, theme.led_color);
+        }
+        ConsoleDeckKind::OpticalDrive => {
+            draw_front_lip_shell(&mut canvas, cx, front_y, cw, front_h, 6.0, mx, mw, &pal);
+            canvas.stroke_circle(
+                (cx + 26) as f32,
+                (front_y + 20) as f32,
+                4.5,
+                1.4,
+                pal.outline,
             );
-            let mouth_w = (cw as f32 * 0.62).round() as i32;
-            let mouth_x = cx_box + (cw - mouth_w) / 2;
-            canvas.fill_rect_blend(
-                mouth_x,
-                front_y,
-                mouth_w,
-                1,
-                Color::rgba(255, 255, 255, 42),
-            );
-
             draw_led_dot(
                 &mut canvas,
-                (cx_box + cw - 30) as f32,
-                (front_y + 15) as f32,
-                3.2,
+                (cx + cw - 24) as f32,
+                (front_y + 20) as f32,
+                3.6,
                 theme.led_color,
                 led_active,
             );
@@ -902,6 +902,31 @@ pub fn render_console_front(
     }
 
     canvas
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_front_lip_shell(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    front_y: i32,
+    cw: i32,
+    front_h: i32,
+    radius: f32,
+    mouth_x: i32,
+    mouth_w: i32,
+    pal: &DeckPalette,
+) {
+    canvas.fill_stroke_rounded_rect(
+        cx,
+        front_y,
+        cw,
+        front_h,
+        radius,
+        pal.stroke_w,
+        pal.body,
+        pal.outline,
+    );
+    canvas.fill_rect_blend(mouth_x, front_y, mouth_w, 1, pal.rim_highlight);
 }
 
 fn draw_led_dot(

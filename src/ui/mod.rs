@@ -23,21 +23,21 @@ use crate::text::TextEngine;
 use crate::theme::{Theme, ThemeRegistry};
 use crate::ui::anim::{BackdropBlend, InsertPhase, LaunchAnimKind, Spring, ToastState};
 use crate::ui::draw::{
-    draw_backdrop, draw_carousel, draw_console_back, draw_console_front, draw_empty_state,
-    draw_focus_caption, draw_header, draw_menu_overlay, draw_overlay_footer_hints,
-    draw_picker_overlay, draw_toast, SystemStatus, UiMetrics,
+    console_rise_progress, draw_backdrop, draw_carousel, draw_console_back, draw_console_front,
+    draw_empty_state, draw_focus_caption, draw_header, draw_menu_overlay,
+    draw_overlay_footer_hints, draw_picker_overlay, draw_toast, SystemStatus, UiMetrics,
 };
 
 const FRAME_BUDGET_MS: u32 = 16;
-const CART_INSERT_ANIM_DURATION_S: f32 = 0.62;
-const CART_EJECT_ANIM_DURATION_S: f32 = 0.42;
-const CART_CHUNK_TRIGGER: f32 = 0.56;
-const DISC_INSERT_ANIM_DURATION_S: f32 = 0.94;
-const DISC_EJECT_ANIM_DURATION_S: f32 = 0.78;
+const CART_INSERT_ANIM_DURATION_S: f32 = 0.66;
+const CART_EJECT_ANIM_DURATION_S: f32 = 0.54;
+const CART_CHUNK_TRIGGER: f32 = 0.78;
+const DISC_INSERT_ANIM_DURATION_S: f32 = 0.96;
+const DISC_EJECT_ANIM_DURATION_S: f32 = 0.92;
 const DISC_POP_TRIGGER: f32 = 0.34;
 const DISC_INSERT_TRIGGER: f32 = 0.54;
-const DISC_SNAP_IN_TRIGGER: f32 = 0.50;
-const DISC_CASE_CLOSE_TRIGGER: f32 = 0.84;
+const DISC_SNAP_IN_TRIGGER: f32 = 0.36;
+const DISC_CASE_CLOSE_TRIGGER: f32 = 0.56;
 const PREVIEW_HOLD_DURATION_S: f32 = 0.45;
 const PREVIEW_DEFAULT_SIZE: (i32, i32) = (720, 480);
 const SYSTEM_PAGE_STEP: usize = 6;
@@ -891,8 +891,10 @@ fn render_frame(
 ) {
     let style = active_style(&app.collection, app.game_idx);
     let theme = app.current_theme();
+    let deck_kind = style.shape.console_deck_kind();
+    let rise = console_rise_progress(app.insert_phase);
     let led_active = matches!(app.insert_phase, InsertPhase::PreviewHold { .. })
-        || matches!(app.insert_phase, InsertPhase::Inserting { elapsed, total, .. } if total > 0.0 && elapsed / total >= 0.52)
+        || matches!(app.insert_phase, InsertPhase::Inserting { elapsed, total, .. } if total > 0.0 && elapsed / total >= 0.72)
         || matches!(app.insert_phase, InsertPhase::Ejecting { elapsed, total, .. } if total > 0.0 && elapsed / total < 0.35);
 
     draw_backdrop(
@@ -905,7 +907,7 @@ fn render_frame(
     );
 
     draw_header(renderer, text, m, &app.status, theme);
-    draw_console_back(renderer, art_cache, m, theme);
+    draw_console_back(renderer, art_cache, m, theme, deck_kind, rise);
 
     if !app.collection.games.is_empty() {
         draw_carousel(
@@ -924,7 +926,7 @@ fn render_frame(
         draw_empty_state(renderer, text, m, &app.cfg.collection, theme);
     }
 
-    draw_console_front(renderer, art_cache, m, theme, led_active);
+    draw_console_front(renderer, art_cache, m, theme, deck_kind, led_active, rise);
 
     if let Some(game) = app.collection.games.get(app.game_idx) {
         draw_focus_caption(

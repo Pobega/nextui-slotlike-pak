@@ -3,7 +3,7 @@ use std::fs;
 use crate::art_cache::ArtCache;
 use crate::cart_renderer::{disc_well_layout, MediaRenderVariant};
 use crate::library::GameEntry;
-use crate::media_style::MediaStyle;
+use crate::media_style::{ConsoleDeckKind, MediaStyle};
 use crate::sdl::{Color, SdlFPoint, SdlFRect, SdlRect, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
 use crate::theme::{LayoutGeometry, LayoutMode, Theme};
@@ -331,20 +331,95 @@ pub fn draw_backdrop(
     }
 }
 
+fn normalized_progress(elapsed: f32, total: f32) -> f32 {
+    if total <= 0.0 {
+        1.0
+    } else {
+        (elapsed / total).clamp(0.0, 1.0)
+    }
+}
+
+pub fn console_rise_progress(phase: InsertPhase) -> f32 {
+    match phase {
+        InsertPhase::Idle => 0.0,
+        InsertPhase::Inserting {
+            kind: LaunchAnimKind::Cartridge,
+            elapsed,
+            total,
+            ..
+        } => {
+            let p = normalized_progress(elapsed, total);
+            if p < 0.34 {
+                ease_out_cubic(p / 0.34)
+            } else {
+                1.0
+            }
+        }
+        InsertPhase::Inserting {
+            kind: LaunchAnimKind::Disc,
+            elapsed,
+            total,
+            ..
+        } => {
+            let p = normalized_progress(elapsed, total);
+            if p < 0.36 {
+                ease_out_cubic(p / 0.36)
+            } else {
+                1.0
+            }
+        }
+        InsertPhase::PreviewHold { .. } => 1.0,
+        InsertPhase::Ejecting {
+            kind: LaunchAnimKind::Cartridge,
+            elapsed,
+            total,
+            ..
+        } => {
+            let p = normalized_progress(elapsed, total);
+            if p < 0.65 {
+                1.0
+            } else {
+                1.0 - ease_in_cubic((p - 0.65) / 0.35)
+            }
+        }
+        InsertPhase::Ejecting {
+            kind: LaunchAnimKind::Disc,
+            elapsed,
+            total,
+            ..
+        } => {
+            let p = normalized_progress(elapsed, total);
+            if p < 0.72 {
+                1.0
+            } else {
+                1.0 - ease_in_cubic((p - 0.72) / 0.28)
+            }
+        }
+    }
+}
+
 pub fn draw_console_back(
     renderer: &SdlRenderer,
     cache: &mut ArtCache,
     m: &UiMetrics,
     theme: &Theme,
+    deck_kind: ConsoleDeckKind,
+    rise: f32,
 ) {
+    if rise <= 0.005 {
+        return;
+    }
     let g = m.layout(theme);
-    if let Some(tex) = cache.get_or_render_console_back(renderer, m.width, m.height, theme) {
+    let y_offset = ((1.0 - rise) * (g.console_h as f32 + 12.0)).round() as i32;
+    if let Some(tex) =
+        cache.get_or_render_console_back(renderer, m.width, m.height, theme, deck_kind)
+    {
         renderer.copy(
             tex,
             None,
             Some(SdlRect {
                 x: 0,
-                y: g.console_y,
+                y: g.console_y + y_offset,
                 w: g.width,
                 h: g.console_h,
             }),
@@ -357,18 +432,29 @@ pub fn draw_console_front(
     cache: &mut ArtCache,
     m: &UiMetrics,
     theme: &Theme,
+    deck_kind: ConsoleDeckKind,
     led_active: bool,
+    rise: f32,
 ) {
+    if rise <= 0.005 {
+        return;
+    }
     let g = m.layout(theme);
-    if let Some(tex) =
-        cache.get_or_render_console_front(renderer, m.width, m.height, theme, led_active)
-    {
+    let y_offset = ((1.0 - rise) * (g.console_h as f32 + 12.0)).round() as i32;
+    if let Some(tex) = cache.get_or_render_console_front(
+        renderer,
+        m.width,
+        m.height,
+        theme,
+        deck_kind,
+        led_active,
+    ) {
         renderer.copy(
             tex,
             None,
             Some(SdlRect {
                 x: 0,
-                y: g.console_y,
+                y: g.console_y + y_offset,
                 w: g.width,
                 h: g.console_h,
             }),
@@ -430,6 +516,19 @@ pub fn draw_carousel(
     let g = m.layout(theme);
     let poses = compute_idle_carousel_poses(&g, games, focused_idx, scroll_pos, scroll_vel, theme);
     let focused_pose = poses.iter().find(|p| p.is_focused).copied();
+    let focused_deck_kind = games
+        .get(focused_idx)
+        .map(|entry| {
+            MediaStyle::for_system(&entry.system_tag, &entry.title)
+                .shape
+                .console_deck_kind()
+        })
+        .unwrap_or(ConsoleDeckKind::HandheldFlush);
+    let rise = console_rise_progress(insert_phase);
+    let depth = focused_deck_kind.cart_insert_depth_ratio();
+    let cart_drop_target = focused_pose.map_or(g.height as f32 * 0.42, |fp| {
+        ((g.console_slot_y as f32 - fp.bottom_y + 22.0) + depth * fp.draw_h).max(60.0)
+    });
 
     let (neighbor_alpha, focus_lift_extra, focus_drop_y, disc_pose) = match insert_phase {
         InsertPhase::Idle => (1.0f32, 0.0f32, 0.0f32, None),
@@ -439,40 +538,35 @@ pub fn draw_carousel(
             total,
             ..
         } => {
-            let p = (elapsed / total).clamp(0.0, 1.0);
+            let p = normalized_progress(elapsed, total);
             let n_alpha = (1.0 - p * 3.2).clamp(0.0, 1.0);
-            let drop_target = focused_pose.map_or(g.height as f32 * 0.48, |fp| {
-                (g.console_slot_y as f32 + 6.0) - (fp.bottom_y - fp.draw_h - 22.0)
-            });
-            if p < 0.32 {
-                let k = ease_out_cubic(p / 0.32);
+            if p < 0.34 {
+                let k = ease_out_cubic(p / 0.34);
                 (n_alpha, -22.0 * k, 0.0, None)
             } else {
-                let k = ease_in_cubic(((p - 0.32) / 0.42).clamp(0.0, 1.0));
-                (n_alpha, -22.0, k * drop_target.max(120.0), None)
+                let k = ease_in_cubic(((p - 0.34) / 0.46).clamp(0.0, 1.0));
+                (n_alpha, -22.0, k * cart_drop_target, None)
             }
         }
         InsertPhase::PreviewHold {
             kind: LaunchAnimKind::Cartridge,
             ..
-        } => {
-            let drop_target = focused_pose.map_or(g.height as f32 * 0.48, |fp| {
-                (g.console_slot_y as f32 + 6.0) - (fp.bottom_y - fp.draw_h - 22.0)
-            });
-            (0.0, -22.0, drop_target.max(120.0), None)
-        }
+        } => (0.0, -22.0, cart_drop_target, None),
         InsertPhase::Ejecting {
             kind: LaunchAnimKind::Cartridge,
             elapsed,
             total,
             ..
         } => {
-            let p = (elapsed / total).clamp(0.0, 1.0);
-            let k = ease_out_cubic(p);
-            let drop_target = focused_pose.map_or(g.height as f32 * 0.46, |fp| {
-                (g.console_slot_y as f32 + 6.0) - (fp.bottom_y - fp.draw_h)
-            });
-            (p, 0.0, (1.0 - k) * drop_target.max(120.0), None)
+            let p = normalized_progress(elapsed, total);
+            let eject_start_drop = (cart_drop_target - 22.0).max(0.0);
+            if p < 0.65 {
+                let k = ease_out_cubic(p / 0.65);
+                (0.0, 0.0, (1.0 - k) * eject_start_drop, None)
+            } else {
+                let n_alpha = ((p - 0.65) / 0.35).clamp(0.0, 1.0);
+                (n_alpha, 0.0, 0.0, None)
+            }
         }
         InsertPhase::Inserting {
             kind: LaunchAnimKind::Disc,
@@ -528,7 +622,7 @@ pub fn draw_carousel(
             );
         }
 
-        let slot_clip = is_focused && drop_y > 4.0;
+        let slot_clip = is_focused && drop_y > 4.0 && rise > 0.5;
         if slot_clip {
             renderer.set_clip_rect(Some(SdlRect {
                 x: 0,
@@ -616,7 +710,7 @@ fn compute_focused_disc_drop_dist(
     };
     let disc_size = draw_h * layout.disc_size_norm * 1.08;
     let base_disc_cy = dst_y - 18.0 + draw_h * layout.cy_norm - 10.0;
-    let target_disc_cy = g.console_slot_y as f32 + disc_size * 0.5 + 8.0;
+    let target_disc_cy = g.console_slot_y as f32 + disc_size * 0.5 + 10.0;
     (target_disc_cy - base_disc_cy).max(150.0)
 }
 
@@ -648,7 +742,7 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
             let p = if matches!(insert_phase, InsertPhase::PreviewHold { .. }) {
                 1.0
             } else {
-                (elapsed / total).clamp(0.0, 1.0)
+                normalized_progress(elapsed, total)
             };
             let neighbor_alpha = (1.0 - p * 3.4).clamp(0.0, 1.0);
 
@@ -675,18 +769,18 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
             let disc_drop_y = if p < 0.54 {
                 0.0
             } else {
-                ease_in_cubic(((p - 0.54) / 0.30).clamp(0.0, 1.0)) * drop_dist
+                ease_in_cubic(((p - 0.54) / 0.32).clamp(0.0, 1.0)) * drop_dist
             };
 
             let disc_rot_deg = if p < 0.34 {
                 0.0
             } else if p < 0.54 {
                 85.0 * ease_in_cubic((p - 0.34) / 0.20)
-            } else if p < 0.84 {
-                let t = (p - 0.54) / 0.30;
+            } else if p < 0.86 {
+                let t = (p - 0.54) / 0.32;
                 85.0 + 335.0 * t.powf(1.2)
             } else {
-                420.0 + 160.0 * ((p - 0.84) / 0.16)
+                420.0 + 160.0 * ((p - 0.86) / 0.14)
             };
 
             Some(DiscAnimPose {
@@ -707,11 +801,15 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
             total,
             ..
         } => {
-            let p = (elapsed / total).clamp(0.0, 1.0);
-            let neighbor_alpha = ((p - 0.88) / 0.12).clamp(0.0, 1.0);
+            let p = normalized_progress(elapsed, total);
+            let neighbor_alpha = if p < 0.72 {
+                0.0
+            } else {
+                ((p - 0.72) / 0.28).clamp(0.0, 1.0)
+            };
 
-            if p < 0.36 {
-                let k = ease_out_cubic(p / 0.36);
+            if p < 0.34 {
+                let k = ease_out_cubic(p / 0.34);
                 Some(DiscAnimPose {
                     neighbor_alpha,
                     case_lift_extra: -18.0,
@@ -723,8 +821,8 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_rot_deg: 420.0 - 335.0 * k,
                     clip_to_slot: true,
                 })
-            } else if p < 0.58 {
-                let k = ease_out_cubic((p - 0.36) / 0.22);
+            } else if p < 0.52 {
+                let k = ease_out_cubic((p - 0.34) / 0.18);
                 Some(DiscAnimPose {
                     neighbor_alpha,
                     case_lift_extra: -18.0,
@@ -736,11 +834,11 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_rot_deg: 85.0 * (1.0 - k),
                     clip_to_slot: false,
                 })
-            } else if p < 0.90 {
-                let k = ease_out_cubic((p - 0.58) / 0.32);
+            } else if p < 0.72 {
+                let k = ease_out_cubic((p - 0.52) / 0.20);
                 Some(DiscAnimPose {
                     neighbor_alpha,
-                    case_lift_extra: -18.0,
+                    case_lift_extra: -18.0 * (1.0 - k),
                     case_alpha: 1.0,
                     cover_angle_deg: 118.0 * (1.0 - k),
                     disc_scale: 1.0,
@@ -750,10 +848,9 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     clip_to_slot: false,
                 })
             } else {
-                let k = ease_out_cubic((p - 0.90) / 0.10);
                 Some(DiscAnimPose {
                     neighbor_alpha,
-                    case_lift_extra: -18.0 * (1.0 - k),
+                    case_lift_extra: 0.0,
                     case_alpha: 1.0,
                     cover_angle_deg: 0.0,
                     disc_scale: 1.0,

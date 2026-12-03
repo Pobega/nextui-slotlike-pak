@@ -20,9 +20,49 @@ pub enum MediaShape {
     GenericCart,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ConsoleDeckKind {
+    HandheldFlush,
+    HandheldTall,
+    HomeTopLoader,
+    HomeFrontLoader,
+    OpticalDrive,
+}
+
+impl ConsoleDeckKind {
+    pub fn cart_insert_depth_ratio(self) -> f32 {
+        match self {
+            Self::HandheldFlush => 0.94,
+            Self::HandheldTall => 0.78,
+            Self::HomeFrontLoader => 0.72,
+            Self::HomeTopLoader => 0.50,
+            Self::OpticalDrive => 1.0,
+        }
+    }
+}
+
 impl MediaShape {
     pub fn is_disc_based(self) -> bool {
         matches!(self, MediaShape::JewelCase | MediaShape::UmdCase)
+    }
+
+    pub fn console_deck_kind(self) -> ConsoleDeckKind {
+        match self {
+            Self::GameBoyAdvance
+            | Self::DsCard
+            | Self::GameGear
+            | Self::HuCard
+            | Self::Pico8 => ConsoleDeckKind::HandheldFlush,
+            Self::GameBoy | Self::GameBoyColor => ConsoleDeckKind::HandheldTall,
+            Self::Snes
+            | Self::Famicom
+            | Self::N64
+            | Self::Genesis
+            | Self::ArcadeMvs
+            | Self::GenericCart => ConsoleDeckKind::HomeTopLoader,
+            Self::Nes => ConsoleDeckKind::HomeFrontLoader,
+            Self::JewelCase | Self::UmdCase => ConsoleDeckKind::OpticalDrive,
+        }
     }
 }
 

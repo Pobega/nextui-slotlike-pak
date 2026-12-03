@@ -199,6 +199,17 @@ fn lists_rom_systems_and_scans_single_system_on_demand() {
     // No emulator for LYNX -> should be excluded from picker systems
     sd.touch("Roms/03) Atari Lynx (LYNX)/Chips Challenge.lnx", b"rom");
 
+    // Empty and metadata-only folders with valid emulators should also be excluded
+    sd.touch("Emus/h700/SNES.pak/launch.sh", b"#!/bin/sh\n");
+    fs::create_dir_all(sd.root.join("Roms/04) Super Nintendo (SNES)")).unwrap();
+
+    sd.touch("Emus/h700/GBA.pak/launch.sh", b"#!/bin/sh\n");
+    sd.touch("Roms/05) Game Boy Advance (GBA)/.media/art.png", b"png");
+    sd.touch("Roms/05) Game Boy Advance (GBA)/.hidden.gba", b"rom");
+    sd.touch("Roms/05) Game Boy Advance (GBA)/readme.txt", b"info");
+    sd.touch("Roms/05) Game Boy Advance (GBA)/map.txt", b"a\tb\n");
+    sd.touch("Roms/05) Game Boy Advance (GBA)/miyoogamelist.xml", b"<gameList/>");
+
     let systems = list_rom_systems(&paths, false);
     assert_eq!(systems.len(), 2);
     assert_eq!(systems[0].name, "Game Boy");
@@ -571,4 +582,107 @@ fn carousel_wraps_neighbors_infinitely() {
     let poses_single = compute_idle_carousel_poses(&g, single, 0, 0.0, 0.0, ink);
     assert_eq!(poses_single.len(), 1);
     assert!(poses_single[0].is_focused);
+}
+
+#[test]
+fn console_deck_kind_and_insert_depth_match_media_shape() {
+    use nextui_slotlike::media_style::{shape_from_tag, ConsoleDeckKind};
+
+    assert_eq!(
+        shape_from_tag("GBA").console_deck_kind(),
+        ConsoleDeckKind::HandheldFlush
+    );
+    assert_eq!(
+        shape_from_tag("GB").console_deck_kind(),
+        ConsoleDeckKind::HandheldTall
+    );
+    assert_eq!(
+        shape_from_tag("SNES").console_deck_kind(),
+        ConsoleDeckKind::HomeTopLoader
+    );
+    assert_eq!(
+        shape_from_tag("NES").console_deck_kind(),
+        ConsoleDeckKind::HomeFrontLoader
+    );
+    assert_eq!(
+        shape_from_tag("PS").console_deck_kind(),
+        ConsoleDeckKind::OpticalDrive
+    );
+
+    let top = ConsoleDeckKind::HomeTopLoader.cart_insert_depth_ratio();
+    let front = ConsoleDeckKind::HomeFrontLoader.cart_insert_depth_ratio();
+    let tall = ConsoleDeckKind::HandheldTall.cart_insert_depth_ratio();
+    let flush = ConsoleDeckKind::HandheldFlush.cart_insert_depth_ratio();
+    let disc = ConsoleDeckKind::OpticalDrive.cart_insert_depth_ratio();
+
+    assert!((top - 0.50).abs() < 0.001);
+    assert!((front - 0.72).abs() < 0.001);
+    assert!((tall - 0.78).abs() < 0.001);
+    assert!((flush - 0.94).abs() < 0.001);
+    assert!((disc - 1.0).abs() < 0.001);
+    assert!(top < tall && tall < flush && flush < disc);
+}
+
+#[test]
+fn console_rise_progress_is_hidden_idle_and_smooth_during_insert_eject() {
+    use nextui_slotlike::ui::anim::{InsertPhase, LaunchAnimKind};
+    use nextui_slotlike::ui::draw::console_rise_progress;
+
+    assert_eq!(console_rise_progress(InsertPhase::Idle), 0.0);
+    assert_eq!(
+        console_rise_progress(InsertPhase::PreviewHold {
+            kind: LaunchAnimKind::Cartridge,
+            elapsed: 0.2,
+            total: 0.45,
+        }),
+        1.0
+    );
+
+    let mid_rise = console_rise_progress(InsertPhase::Inserting {
+        kind: LaunchAnimKind::Cartridge,
+        elapsed: 0.17,
+        total: 1.0,
+        audio_stage: 0,
+    });
+    assert!(mid_rise > 0.0 && mid_rise < 1.0);
+
+    let settled_insert = console_rise_progress(InsertPhase::Inserting {
+        kind: LaunchAnimKind::Cartridge,
+        elapsed: 0.50,
+        total: 1.0,
+        audio_stage: 0,
+    });
+    assert_eq!(settled_insert, 1.0);
+
+    let eject_holding = console_rise_progress(InsertPhase::Ejecting {
+        kind: LaunchAnimKind::Cartridge,
+        elapsed: 0.40,
+        total: 1.0,
+        audio_stage: 0,
+    });
+    assert_eq!(eject_holding, 1.0);
+
+    let eject_sliding_down = console_rise_progress(InsertPhase::Ejecting {
+        kind: LaunchAnimKind::Cartridge,
+        elapsed: 0.85,
+        total: 1.0,
+        audio_stage: 0,
+    });
+    assert!(eject_sliding_down > 0.0 && eject_sliding_down < 1.0);
+
+    let disc_mid_rise = console_rise_progress(InsertPhase::Inserting {
+        kind: LaunchAnimKind::Disc,
+        elapsed: 0.18,
+        total: 1.0,
+        audio_stage: 0,
+    });
+    assert!(disc_mid_rise > 0.0 && disc_mid_rise < 1.0);
+
+    let disc_eject_down = console_rise_progress(InsertPhase::Ejecting {
+        kind: LaunchAnimKind::Disc,
+        elapsed: 0.90,
+        total: 1.0,
+        audio_stage: 2,
+    });
+    assert!(disc_eject_down > 0.0 && disc_eject_down < 1.0);
 }
