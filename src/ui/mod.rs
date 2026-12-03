@@ -696,17 +696,15 @@ fn clamp_cursor_and_snap(app: &mut AppState) {
 }
 
 fn move_game(app: &mut AppState, delta: isize, sfx: &SoundBank) {
-    if app.collection.games.is_empty() {
+    let count = app.collection.games.len();
+    if count <= 1 {
         return;
     }
-    let len = app.collection.games.len() as isize;
-    let next = (app.game_idx as isize + delta).clamp(0, len - 1) as usize;
-    if next != app.game_idx {
-        app.game_idx = next;
-        app.scroll.target = next as f32;
-        update_backdrop_target(app);
-        sfx.play(SoundEffect::Tick);
-    }
+    let len = count as isize;
+    app.game_idx = (app.game_idx as isize + delta).rem_euclid(len) as usize;
+    app.scroll.target += delta as f32;
+    update_backdrop_target(app);
+    sfx.play(SoundEffect::Tick);
 }
 
 fn launch_kind_for_game(game: &GameEntry) -> LaunchAnimKind {
@@ -757,6 +755,15 @@ fn begin_insert_animation(app: &mut AppState, sfx: &SoundBank) {
 
 fn step_animations(app: &mut AppState, dt: f32, sfx: &SoundBank) {
     app.scroll.step(dt);
+    let count = app.collection.games.len();
+    if count > 1 {
+        let len_f = count as f32;
+        if app.scroll.pos.abs() >= len_f * 2.0 {
+            let shift = (app.scroll.target / len_f).floor() * len_f;
+            app.scroll.pos -= shift;
+            app.scroll.target -= shift;
+        }
+    }
     app.backdrop.step(dt);
     app.toast.step(dt);
 

@@ -67,6 +67,8 @@ impl SystemStatus {
 #[derive(Clone, Copy, Debug)]
 pub struct CarouselCardPose {
     pub idx: usize,
+    pub is_focused: bool,
+    pub abs_dist: f32,
     pub variant: MediaRenderVariant,
     pub cx: f32,
     pub bottom_y: f32,
@@ -90,16 +92,25 @@ pub fn compute_idle_carousel_poses(
         return Vec::new();
     }
 
-    let max_dist = match theme.layout {
+    let max_dist: f32 = match theme.layout {
         LayoutMode::SingleHero => 1.15,
         LayoutMode::EditorialInk | LayoutMode::HifiGeometric => 1.65,
         LayoutMode::CardFan => 2.35,
     };
 
-    let mut indices: Vec<usize> = (0..games.len())
-        .filter(|&i| (i as f32 - scroll_pos).abs() <= max_dist)
+    let (slot_min, slot_max) = if games.len() == 1 {
+        (0isize, 0isize)
+    } else {
+        let base = scroll_pos.floor() as isize;
+        let radius = max_dist.ceil() as isize + 1;
+        (base - radius, base + radius)
+    };
+    let slot_count = (slot_max - slot_min + 1) as usize;
+
+    let mut visible_slots: Vec<isize> = (slot_min..=slot_max)
+        .filter(|&slot| (slot as f32 - scroll_pos).abs() <= max_dist)
         .collect();
-    indices.sort_by(|&a, &b| {
+    visible_slots.sort_by(|&a, &b| {
         let da = (a as f32 - scroll_pos).abs();
         let db = (b as f32 - scroll_pos).abs();
         db.partial_cmp(&da).unwrap_or(std::cmp::Ordering::Equal)
@@ -113,17 +124,37 @@ pub fn compute_idle_carousel_poses(
         LayoutMode::CardFan => 0.195,
     });
     let gap_px = g.width as f32 * gap_frac;
-    let card_centers = compute_edge_spaced_centers(games, scroll_pos, g, theme, center_x, gap_px);
-    let mut poses = Vec::with_capacity(indices.len());
+    let card_centers = compute_edge_spaced_centers(
+        games,
+        slot_min,
+        slot_count,
+        scroll_pos,
+        g,
+        theme,
+        center_x,
+        gap_px,
+    );
+    let len_isize = games.len() as isize;
+    let focused_slot = visible_slots
+        .iter()
+        .copied()
+        .filter(|&slot| slot.rem_euclid(len_isize) as usize == focused_idx)
+        .min_by(|&a, &b| {
+            let da = (a as f32 - scroll_pos).abs();
+            let db = (b as f32 - scroll_pos).abs();
+            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+        });
+    let mut poses = Vec::with_capacity(visible_slots.len());
 
-    for idx in indices {
+    for slot in visible_slots {
+        let idx = slot.rem_euclid(len_isize) as usize;
         let game = &games[idx];
         let style = MediaStyle::for_system(&game.system_tag, &game.title);
-        let dist = idx as f32 - scroll_pos;
+        let dist = slot as f32 - scroll_pos;
         let abs_dist = dist.abs();
         let focus_t = (1.0 - abs_dist).clamp(0.0, 1.0);
-        let is_focused = idx == focused_idx;
-        let cx = card_centers[idx];
+        let is_focused = Some(slot) == focused_slot;
+        let cx = card_centers[(slot - slot_min) as usize];
         let scale = layout_card_scale(theme, abs_dist, focus_t);
 
         let (variant, bottom_y, angle_deg, alpha, tint, shadow_alpha) = match theme.layout {
@@ -207,6 +238,8 @@ pub fn compute_idle_carousel_poses(
         let draw_w = draw_h * style.aspect_ratio;
         poses.push(CarouselCardPose {
             idx,
+            is_focused,
+            abs_dist,
             variant,
             cx,
             bottom_y,
@@ -232,19 +265,24 @@ fn layout_card_scale(theme: &Theme, abs_dist: f32, focus_t: f32) -> f32 {
     base * theme.cart_scale_boost
 }
 
+#[allow(clippy::too_many_arguments)]
 fn compute_edge_spaced_centers(
     games: &[GameEntry],
+    slot_min: isize,
+    slot_count: usize,
     scroll_pos: f32,
     g: &LayoutGeometry,
     theme: &Theme,
     center_x: f32,
     gap_px: f32,
 ) -> Vec<f32> {
-    let widths: Vec<f32> = games
-        .iter()
-        .enumerate()
-        .map(|(idx, game)| {
-            let abs_dist = (idx as f32 - scroll_pos).abs();
+    let len_isize = games.len() as isize;
+    let widths: Vec<f32> = (0..slot_count)
+        .map(|offset| {
+            let slot = slot_min + offset as isize;
+            let idx = slot.rem_euclid(len_isize) as usize;
+            let game = &games[idx];
+            let abs_dist = (slot as f32 - scroll_pos).abs();
             let focus_t = (1.0 - abs_dist).clamp(0.0, 1.0);
             let scale = layout_card_scale(theme, abs_dist, focus_t);
             let style = MediaStyle::for_system(&game.system_tag, &game.title);
@@ -252,16 +290,16 @@ fn compute_edge_spaced_centers(
         })
         .collect();
 
-    let mut ribbon = vec![0.0f32; games.len()];
-    for i in 1..games.len() {
+    let mut ribbon = vec![0.0f32; slot_count];
+    for i in 1..slot_count {
         ribbon[i] = ribbon[i - 1] + 0.5 * widths[i - 1] + gap_px + 0.5 * widths[i];
     }
 
-    let max_idx = games.len().saturating_sub(1);
-    let clamped = scroll_pos.clamp(0.0, max_idx as f32);
-    let lo = clamped.floor() as usize;
-    let hi = (lo + 1).min(max_idx);
-    let frac = clamped - lo as f32;
+    let max_offset = slot_count.saturating_sub(1);
+    let local_scroll = (scroll_pos - slot_min as f32).clamp(0.0, max_offset as f32);
+    let lo = local_scroll.floor() as usize;
+    let hi = (lo + 1).min(max_offset);
+    let frac = local_scroll - lo as f32;
     let scroll_x = ribbon[lo] + (ribbon[hi] - ribbon[lo]) * frac;
 
     ribbon.into_iter().map(|rx| center_x + (rx - scroll_x)).collect()
@@ -391,7 +429,7 @@ pub fn draw_carousel(
 
     let g = m.layout(theme);
     let poses = compute_idle_carousel_poses(&g, games, focused_idx, scroll_pos, scroll_vel, theme);
-    let focused_pose = poses.iter().find(|p| p.idx == focused_idx).copied();
+    let focused_pose = poses.iter().find(|p| p.is_focused).copied();
 
     let (neighbor_alpha, focus_lift_extra, focus_drop_y, disc_pose) = match insert_phase {
         InsertPhase::Idle => (1.0f32, 0.0f32, 0.0f32, None),
@@ -457,7 +495,7 @@ pub fn draw_carousel(
 
     for pose in poses {
         let game = &games[pose.idx];
-        let is_focused = pose.idx == focused_idx;
+        let is_focused = pose.is_focused;
 
         if is_focused {
             if let Some(dpose) = &disc_pose {
@@ -500,7 +538,7 @@ pub fn draw_carousel(
             }));
         }
 
-        let priority = (pose.idx as f32 - scroll_pos).abs() < 1.5;
+        let priority = pose.abs_dist < 1.5;
         if let Some(tex) = cache.get_or_render(renderer, text, game, theme, pose.variant, priority)
         {
             tex.set_alpha((alpha_f * 255.0).round() as u8);
@@ -536,23 +574,21 @@ pub fn draw_carousel(
     }
 
     if theme.layout == LayoutMode::SingleHero && games.len() > 1 && !insert_phase.is_busy() {
-        draw_single_hero_chevrons_sdl(renderer, &g, focused_idx, games.len(), theme);
+        draw_single_hero_chevrons_sdl(renderer, &g, games.len(), theme);
     }
 }
 
 fn draw_single_hero_chevrons_sdl(
     renderer: &SdlRenderer,
     g: &LayoutGeometry,
-    focused_idx: usize,
     total: usize,
     theme: &Theme,
 ) {
     let cy = (g.hero_resting_bottom - g.hero_h as f32 * 0.5).round() as i32;
     let size = 9;
-    let left_a = if focused_idx > 0 { 96 } else { 32 };
-    let right_a = if focused_idx + 1 < total { 96 } else { 32 };
-    let left_col = theme.text_muted.with_alpha(left_a);
-    let right_col = theme.text_muted.with_alpha(right_a);
+    let chevron_alpha = if total > 1 { 96 } else { 32 };
+    let left_col = theme.text_muted.with_alpha(chevron_alpha);
+    let right_col = theme.text_muted.with_alpha(chevron_alpha);
 
     let lx = g.pad_x + 4;
     renderer.draw_line(lx + size, cy - size, lx, cy, left_col);

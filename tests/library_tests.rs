@@ -536,3 +536,39 @@ fn loads_four_builtin_folder_themes_and_user_asset_packs() {
     assert!((rect.w - 0.76).abs() < 0.001);
     assert!((rect.h - 0.62).abs() < 0.001);
 }
+
+#[test]
+fn carousel_wraps_neighbors_infinitely() {
+    use nextui_slotlike::theme::{LayoutGeometry, ThemeRegistry};
+    use nextui_slotlike::ui::draw::compute_idle_carousel_poses;
+
+    let collection = preview::build_preview_library();
+    let themes = ThemeRegistry::builtin_only();
+    let ink = themes.get(themes.find_index("editorial-ink"));
+    let g = LayoutGeometry::new(720, 480, ink.layout);
+
+    let poses_start = compute_idle_carousel_poses(&g, &collection.games, 0, 0.0, 0.0, ink);
+    let focused_start = poses_start.iter().find(|p| p.is_focused).expect("focused at 0");
+    assert_eq!(focused_start.idx, 0);
+    let left_wrap = poses_start
+        .iter()
+        .find(|p| p.cx < focused_start.cx)
+        .expect("last game peeks left of index 0");
+    assert_eq!(left_wrap.idx, collection.games.len() - 1);
+
+    let last = collection.games.len() - 1;
+    let poses_end =
+        compute_idle_carousel_poses(&g, &collection.games, last, last as f32, 0.0, ink);
+    let focused_end = poses_end.iter().find(|p| p.is_focused).expect("focused at last");
+    assert_eq!(focused_end.idx, last);
+    let right_wrap = poses_end
+        .iter()
+        .find(|p| p.cx > focused_end.cx)
+        .expect("first game peeks right of last index");
+    assert_eq!(right_wrap.idx, 0);
+
+    let single = &collection.games[..1];
+    let poses_single = compute_idle_carousel_poses(&g, single, 0, 0.0, 0.0, ink);
+    assert_eq!(poses_single.len(), 1);
+    assert!(poses_single[0].is_focused);
+}
