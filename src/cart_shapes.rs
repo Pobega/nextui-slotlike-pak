@@ -499,6 +499,11 @@ fn sdf_normal(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> (f32, f32)
     }
 }
 
+fn smooth_sdf_coverage(d: f32) -> f32 {
+    let t = ((0.65 - d) / 1.30).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 fn fill_sdf_shaded_shell(
     canvas: &mut PixelCanvas,
     shape: MediaShape,
@@ -535,19 +540,19 @@ fn fill_sdf_shaded_shell(
     );
     let hifi_rim = shift_color(base, -44);
 
-    let y0 = by.max(0);
-    let y1 = (by + bh).min(canvas.height);
-    let x0 = bx.max(0);
-    let x1 = (bx + bw).min(canvas.width);
+    let y0 = (by - 1).max(0);
+    let y1 = (by + bh + 1).min(canvas.height);
+    let x0 = (bx - 1).max(0);
+    let x1 = (bx + bw + 1).min(canvas.width);
 
     for py in y0..y1 {
-        let v_t = (py - by) as f32 / h.max(1.0);
+        let v_t = ((py - by) as f32 / h.max(1.0)).clamp(0.0, 1.0);
         let grad = shift_color(base, ((0.35 - v_t) * grad_range) as i16);
         for px in x0..x1 {
             let rx = px as f32 + 0.5 - bx as f32;
             let ry = py as f32 + 0.5 - by as f32;
             let d = shell_sdf(shape, rx, ry, w, h);
-            let cov = (0.5 - d).clamp(0.0, 1.0);
+            let cov = smooth_sdf_coverage(d);
             if cov <= 0.0 {
                 continue;
             }
@@ -584,22 +589,23 @@ fn fill_sdf_ink_shell(
 ) {
     let w = bw as f32;
     let h = bh as f32;
-    let y0 = by.max(0);
-    let y1 = (by + bh).min(canvas.height);
-    let x0 = bx.max(0);
-    let x1 = (bx + bw).min(canvas.width);
+    let y0 = (by - 1).max(0);
+    let y1 = (by + bh + 1).min(canvas.height);
+    let x0 = (bx - 1).max(0);
+    let x1 = (bx + bw + 1).min(canvas.width);
 
     for py in y0..y1 {
         for px in x0..x1 {
             let rx = px as f32 + 0.5 - bx as f32;
             let ry = py as f32 + 0.5 - by as f32;
             let d = shell_sdf(shape, rx, ry, w, h);
-            let cov = (0.5 - d).clamp(0.0, 1.0);
+            let cov = smooth_sdf_coverage(d);
             if cov <= 0.0 {
                 continue;
             }
-            let base = if d > -INK_OUTLINE_WIDTH - 0.5 {
-                let mix = (d + INK_OUTLINE_WIDTH + 0.5).clamp(0.0, 1.0);
+            let base = if d > -INK_OUTLINE_WIDTH - 0.65 {
+                let u = ((d + INK_OUTLINE_WIDTH + 0.65) / 1.30).clamp(0.0, 1.0);
+                let mix = u * u * (3.0 - 2.0 * u);
                 paper.lerp(ink, mix)
             } else {
                 paper

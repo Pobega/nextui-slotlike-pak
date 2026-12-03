@@ -211,6 +211,7 @@ extern "C" {
     fn SDL_Quit();
     fn SDL_GetError() -> *const c_char;
     fn SDL_ShowCursor(toggle: c_int) -> c_int;
+    fn SDL_SetHint(name: *const c_char, value: *const c_char) -> c_int;
 
     fn SDL_CreateWindow(
         title: *const c_char,
@@ -368,12 +369,25 @@ pub fn delay(ms: u32) {
     unsafe { SDL_Delay(ms) }
 }
 
+const HINT_RENDER_SCALE_QUALITY: &[u8] = b"SDL_RENDER_SCALE_QUALITY\0";
+const HINT_SCALE_LINEAR: &[u8] = b"1\0";
+
+fn enable_linear_texture_filtering() {
+    unsafe {
+        SDL_SetHint(
+            HINT_RENDER_SCALE_QUALITY.as_ptr() as *const c_char,
+            HINT_SCALE_LINEAR.as_ptr() as *const c_char,
+        );
+    }
+}
+
 pub struct SdlContext {
     _private: (),
 }
 
 impl SdlContext {
     pub fn init(flags: u32) -> Result<Self, String> {
+        enable_linear_texture_filtering();
         let rc = unsafe { SDL_Init(flags) };
         if rc != 0 {
             return Err(format!("SDL_Init failed: {}", last_error()));
@@ -437,6 +451,7 @@ pub struct SdlRenderer {
 
 impl SdlRenderer {
     pub fn create(window: &SdlWindow) -> Result<Self, String> {
+        enable_linear_texture_filtering();
         let mut ptr = unsafe {
             SDL_CreateRenderer(
                 window.ptr,

@@ -1408,27 +1408,49 @@ fn fill_rounded_pill_sdl(
         },
         col,
     );
+    let rf = r as f32;
     for dy in 0..r {
-        let off = r - (((r * r - (r - dy) * (r - dy)) as f32).sqrt().round() as i32);
-        let span_w = (w - off * 2).max(0);
-        renderer.fill_rect(
-            SdlRect {
-                x: x + off,
-                y: y + dy,
-                w: span_w,
-                h: 1,
-            },
-            col,
-        );
-        renderer.fill_rect(
-            SdlRect {
-                x: x + off,
-                y: y + h - 1 - dy,
-                w: span_w,
-                h: 1,
-            },
-            col,
-        );
+        let cy_off = rf - (dy as f32 + 0.5);
+        let exact_inset = rf - (rf * rf - cy_off * cy_off).max(0.0).sqrt();
+        let solid_inset = exact_inset.ceil() as i32;
+        let frac = (solid_inset as f32 - exact_inset).clamp(0.0, 1.0);
+        let span_w = (w - solid_inset * 2).max(0);
+        let edge_alpha = ((col.a as f32) * frac).round() as u8;
+        let edge_col = col.with_alpha(edge_alpha);
+
+        for row_y in [y + dy, y + h - 1 - dy] {
+            if span_w > 0 {
+                renderer.fill_rect(
+                    SdlRect {
+                        x: x + solid_inset,
+                        y: row_y,
+                        w: span_w,
+                        h: 1,
+                    },
+                    col,
+                );
+            }
+            if edge_alpha > 0 && solid_inset > 0 {
+                renderer.fill_rect(
+                    SdlRect {
+                        x: x + solid_inset - 1,
+                        y: row_y,
+                        w: 1,
+                        h: 1,
+                    },
+                    edge_col,
+                );
+                renderer.fill_rect(
+                    SdlRect {
+                        x: x + w - solid_inset,
+                        y: row_y,
+                        w: 1,
+                        h: 1,
+                    },
+                    edge_col,
+                );
+            }
+        }
     }
 }
 
@@ -1436,17 +1458,43 @@ fn fill_circle_sdl(renderer: &SdlRenderer, cx: i32, cy: i32, r: i32, col: Color)
     if r <= 0 || col.a == 0 {
         return;
     }
+    let rf = r as f32;
     for dy in -r..=r {
-        let dx = ((r * r - dy * dy) as f32).sqrt().round() as i32;
-        if dx > 0 {
+        let yf = dy as f32;
+        let exact_dx = (rf * rf - yf * yf).max(0.0).sqrt();
+        let solid_dx = exact_dx.floor() as i32;
+        let frac = (exact_dx - solid_dx as f32).clamp(0.0, 1.0);
+        if solid_dx > 0 {
             renderer.fill_rect(
                 SdlRect {
-                    x: cx - dx,
+                    x: cx - solid_dx,
                     y: cy + dy,
-                    w: dx * 2,
+                    w: solid_dx * 2,
                     h: 1,
                 },
                 col,
+            );
+        }
+        let edge_alpha = ((col.a as f32) * frac).round() as u8;
+        if edge_alpha > 0 {
+            let edge_col = col.with_alpha(edge_alpha);
+            renderer.fill_rect(
+                SdlRect {
+                    x: cx - solid_dx - 1,
+                    y: cy + dy,
+                    w: 1,
+                    h: 1,
+                },
+                edge_col,
+            );
+            renderer.fill_rect(
+                SdlRect {
+                    x: cx + solid_dx,
+                    y: cy + dy,
+                    w: 1,
+                    h: 1,
+                },
+                edge_col,
             );
         }
     }
