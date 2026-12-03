@@ -1,11 +1,32 @@
 #!/bin/sh
 
 PAK_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-PLATFORM_NAME="${PLATFORM:-h700}"
+if [ -n "$PLATFORM" ]; then
+	PLATFORM_NAME="$PLATFORM"
+elif [ -e /usr/trimui/bin/MainUI ]; then
+	PLATFORM_NAME="tg5040"
+else
+	PLATFORM_NAME="h700"
+fi
+
+if [ "$PLATFORM_NAME" = "tg5040" ] && [ -d /usr/trimui/lib ]; then
+	case ":$LD_LIBRARY_PATH:" in
+		*":/usr/trimui/lib:"*) ;;
+		*)
+			if [ -n "$LD_LIBRARY_PATH" ]; then
+				export LD_LIBRARY_PATH="/usr/trimui/lib:$LD_LIBRARY_PATH"
+			else
+				export LD_LIBRARY_PATH="/usr/trimui/lib"
+			fi
+			;;
+	esac
+fi
+
 UI_BIN="$PAK_DIR/bin/$PLATFORM_NAME/slotlike"
 if [ ! -x "$UI_BIN" ]; then
 	UI_BIN="$PAK_DIR/bin/h700/slotlike"
 fi
+SIMPLE_SHIM="$PAK_DIR/bin/$PLATFORM_NAME/libslotlike_simple.so"
 
 if [ -n "$LOGS_PATH" ]; then
 	mkdir -p "$LOGS_PATH"
@@ -39,6 +60,23 @@ parse_hook_cmd() {
 	fi
 	[ -f /tmp/last.txt ] && HOOK_LAST=$(cat /tmp/last.txt) || HOOK_LAST=""
 	export HOOK_CMD HOOK_EMU_PATH HOOK_TYPE HOOK_ROM_PATH HOOK_LAST
+}
+
+simple_mode_enabled() {
+	[ -n "$USERDATA_PATH" ] || return 0
+	_cfg="$USERDATA_PATH/slotlike.cfg"
+	[ -f "$_cfg" ] || return 0
+	_val=""
+	while IFS='=' read -r _k _v || [ -n "$_k" ]; do
+		_k=$(printf '%s' "$_k" | tr -d '[:space:]')
+		if [ "$_k" = "simple_mode" ]; then
+			_val=$(printf '%s' "$_v" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+		fi
+	done < "$_cfg"
+	case "$_val" in
+		0|false|off|no) return 1 ;;
+		*) return 0 ;;
+	esac
 }
 
 check_power_requests() {
@@ -78,7 +116,21 @@ while true; do
 		"$SYSTEM_PATH/bin/run_hooks.sh" pre-launch.d
 	fi
 
-	eval "$CMD"
+	if [ "$HOOK_TYPE" = "rom" ] && simple_mode_enabled && [ -f "$SIMPLE_SHIM" ]; then
+		(
+			if [ -n "$LD_PRELOAD" ]; then
+				export LD_PRELOAD="$SIMPLE_SHIM:$LD_PRELOAD"
+			else
+				export LD_PRELOAD="$SIMPLE_SHIM"
+			fi
+			if [ -n "$SHARED_USERDATA_PATH" ]; then
+				export SLOTLIKE_SIMPLE_MODE_PATH="$SHARED_USERDATA_PATH/enable-simple-mode"
+			fi
+			eval "$CMD"
+		)
+	else
+		eval "$CMD"
+	fi
 
 	if [ -n "$SYSTEM_PATH" ] && [ -x "$SYSTEM_PATH/bin/run_hooks.sh" ]; then
 		"$SYSTEM_PATH/bin/run_hooks.sh" post-launch.d

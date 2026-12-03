@@ -86,6 +86,7 @@ enum MenuAction {
     RemoveGame,
     CycleTheme,
     ToggleBootHook,
+    ToggleSimpleMode,
     ToggleSfx,
     ExitToNextUi,
     PowerOff,
@@ -118,7 +119,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
     let (win_w, win_h) = if opts.preview {
         opts.size_override.unwrap_or(PREVIEW_DEFAULT_SIZE)
     } else {
-        detect_resolution(&paths.device, opts.size_override)
+        detect_resolution(&paths.platform, &paths.device, opts.size_override)
     };
     let window = SdlWindow::create("Slotlike", win_w, win_h)?;
     let renderer = SdlRenderer::create(&window)?;
@@ -141,7 +142,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         Some(&paths.system_font_path()),
     )?;
     let mut art_cache = ArtCache::new();
-    let mut input = InputManager::new();
+    let mut input = InputManager::new(&paths.platform);
     let mut sfx = SoundBank::new(cfg.sfx_enabled);
 
     let game_idx = resolve_initial_cursor(&collection, &cfg);
@@ -507,6 +508,13 @@ fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBa
                 }
             }
         }
+        MenuAction::ToggleSimpleMode => {
+            app.cfg.simple_mode = !app.cfg.simple_mode;
+            sfx.play(SoundEffect::Toggle);
+            if !app.opts.preview {
+                let _ = app.cfg.save(&app.paths.config_path());
+            }
+        }
         MenuAction::ToggleSfx => {
             app.cfg.sfx_enabled = !app.cfg.sfx_enabled;
             sfx.set_enabled(app.cfg.sfx_enabled);
@@ -571,6 +579,13 @@ fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction
                     if app.boot_enabled { "ON" } else { "OFF" }
                 ),
                 MenuAction::ToggleBootHook,
+            ));
+            items.push((
+                format!(
+                    "Simple Mode: {}",
+                    if app.cfg.simple_mode { "ON" } else { "OFF" }
+                ),
+                MenuAction::ToggleSimpleMode,
             ));
             items.push((
                 format!(

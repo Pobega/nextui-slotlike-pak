@@ -17,7 +17,12 @@ fn main() -> ExitCode {
     };
 
     if opts.check_failsafe {
-        if input::check_boot_failsafe() {
+        let platform = env::var("PLATFORM")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "h700".to_string());
+        if input::check_boot_failsafe(&platform) {
             return ExitCode::from(1);
         }
         return ExitCode::SUCCESS;

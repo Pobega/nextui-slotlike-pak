@@ -23,29 +23,34 @@ const CODE_UP: u16 = 103;
 const CODE_DOWN: u16 = 108;
 const CODE_LEFT: u16 = 105;
 const CODE_RIGHT: u16 = 106;
-const CODE_A: u16 = 304;
-const CODE_B: u16 = 305;
-const CODE_Y: u16 = 306;
-const CODE_X: u16 = 307;
-const CODE_L1: u16 = 308;
-const CODE_R1: u16 = 309;
-const CODE_SELECT: u16 = 310;
-const CODE_START: u16 = 311;
-const CODE_MENU: u16 = 312;
+const H700_CODE_A: u16 = 304;
+const H700_CODE_B: u16 = 305;
+const H700_CODE_Y: u16 = 306;
+const H700_CODE_X: u16 = 307;
+const H700_CODE_L1: u16 = 308;
+const H700_CODE_R1: u16 = 309;
+const H700_CODE_SELECT: u16 = 310;
+const H700_CODE_START: u16 = 311;
+const H700_CODE_MENU: u16 = 312;
 const CODE_MENU_ALT_IGNORED: u16 = 354;
+
+const TRIMUI_CODE_B: u16 = 304;
+const TRIMUI_CODE_MENU: u16 = 316;
 
 const ABS_HAT0X: u16 = 16;
 const ABS_HAT0Y: u16 = 17;
 
-const JOY_BTN_A: u8 = 0;
-const JOY_BTN_B: u8 = 1;
-const JOY_BTN_Y: u8 = 2;
-const JOY_BTN_X: u8 = 3;
-const JOY_BTN_L1: u8 = 4;
-const JOY_BTN_R1: u8 = 5;
-const JOY_BTN_SELECT: u8 = 6;
-const JOY_BTN_START: u8 = 7;
-const JOY_BTN_MENU: u8 = 8;
+const JOY_BTN_0: u8 = 0;
+const JOY_BTN_1: u8 = 1;
+const JOY_BTN_2: u8 = 2;
+const JOY_BTN_3: u8 = 3;
+const JOY_BTN_4: u8 = 4;
+const JOY_BTN_5: u8 = 5;
+const JOY_BTN_6: u8 = 6;
+const JOY_BTN_7: u8 = 7;
+const JOY_BTN_8: u8 = 8;
+
+const H700_BUILT_IN_JOY_NAME: &str = "ANBERNIC-keys";
 
 const EVIOCGKEY_96: libc::Ioctl = 0x8060_4518u32 as libc::Ioctl;
 const KEY_BITMASK_BYTES: usize = 96;
@@ -61,6 +66,21 @@ struct LinuxInputEvent {
 }
 
 const _: () = assert!(std::mem::size_of::<LinuxInputEvent>() == 24);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputProfile {
+    H700,
+    Trimui,
+}
+
+impl InputProfile {
+    pub fn from_platform(platform: &str) -> Self {
+        match platform {
+            "tg5040" | "tg5050" => Self::Trimui,
+            _ => Self::H700,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(usize)]
@@ -108,6 +128,7 @@ impl InputFrame {
 }
 
 pub struct InputManager {
+    profile: InputProfile,
     evdev_fds: [Option<RawFd>; EVDEV_SCAN_MAX],
     last_evdev_scan_ms: u32,
     joysticks: Vec<SdlJoystick>,
@@ -121,8 +142,10 @@ pub struct InputManager {
 }
 
 impl InputManager {
-    pub fn new() -> Self {
+    pub fn new(platform: &str) -> Self {
+        let profile = InputProfile::from_platform(platform);
         let mut mgr = Self {
+            profile,
             evdev_fds: [None; EVDEV_SCAN_MAX],
             last_evdev_scan_ms: 0,
             joysticks: Vec::new(),
@@ -134,15 +157,21 @@ impl InputManager {
             prev_combined: [false; ACTION_COUNT],
             repeat_at_ms: [0; ACTION_COUNT],
         };
-        mgr.scan_evdev(0);
-        mgr.open_external_joysticks();
+        if profile == InputProfile::H700 {
+            mgr.scan_evdev(0);
+        }
+        mgr.open_joysticks();
         mgr
     }
 
     pub fn poll(&mut self, now_ms: u32) -> InputFrame {
-        self.scan_evdev(now_ms);
+        if self.profile == InputProfile::H700 {
+            self.scan_evdev(now_ms);
+        }
         self.poll_sdl_events();
-        self.poll_evdev_events();
+        if self.profile == InputProfile::H700 {
+            self.poll_evdev_events();
+        }
 
         let mut frame = InputFrame::default();
         for idx in 0..ACTION_COUNT {
@@ -188,11 +217,15 @@ impl InputManager {
         }
     }
 
-    fn open_external_joysticks(&mut self) {
-        self.joysticks = sdl::SdlJoystick::open_all()
-            .into_iter()
-            .filter(|j| j.name != "ANBERNIC-keys")
-            .collect();
+    fn open_joysticks(&mut self) {
+        let all = sdl::SdlJoystick::open_all();
+        self.joysticks = match self.profile {
+            InputProfile::H700 => all
+                .into_iter()
+                .filter(|j| j.name != H700_BUILT_IN_JOY_NAME)
+                .collect(),
+            InputProfile::Trimui => all,
+        };
     }
 
     fn poll_sdl_events(&mut self) {
@@ -213,12 +246,12 @@ impl InputManager {
                     }
                 }
                 SDL_JOYDEVICEADDED => {
-                    self.open_external_joysticks();
+                    self.open_joysticks();
                 }
                 SDL_JOYBUTTONDOWN | SDL_JOYBUTTONUP => {
                     let jb = unsafe { ev.jbutton };
                     let pressed = jb.state == SDL_PRESSED;
-                    if let Some(action) = map_joy_button(jb.button) {
+                    if let Some(action) = map_joy_button_for_profile(self.profile, jb.button) {
                         self.joy_state[action as usize] = pressed;
                     }
                 }
@@ -323,7 +356,17 @@ impl Drop for InputManager {
     }
 }
 
-pub fn check_boot_failsafe() -> bool {
+pub fn failsafe_codes_for_profile(profile: InputProfile) -> (u16, u16) {
+    match profile {
+        InputProfile::H700 => (H700_CODE_B, H700_CODE_MENU),
+        InputProfile::Trimui => (TRIMUI_CODE_B, TRIMUI_CODE_MENU),
+    }
+}
+
+pub fn check_boot_failsafe(platform: &str) -> bool {
+    let profile = InputProfile::from_platform(platform);
+    let (code_b, code_menu) = failsafe_codes_for_profile(profile);
+
     for idx in 0..EVDEV_SCAN_MAX {
         let path = format!("/dev/input/event{idx}");
         let Some(fd) = open_evdev_nonblock(&path) else {
@@ -333,7 +376,7 @@ pub fn check_boot_failsafe() -> bool {
         let mut key_bits = [0u8; KEY_BITMASK_BYTES];
         let rc = unsafe { libc::ioctl(fd, EVIOCGKEY_96, key_bits.as_mut_ptr()) };
         let held_by_ioctl = if rc >= 0 {
-            bit_is_set(&key_bits, CODE_B) || bit_is_set(&key_bits, CODE_MENU)
+            bit_is_set(&key_bits, code_b) || bit_is_set(&key_bits, code_menu)
         } else {
             false
         };
@@ -350,7 +393,7 @@ pub fn check_boot_failsafe() -> bool {
         while unsafe { libc::read(fd, &mut ev as *mut _ as *mut libc::c_void, ev_size) }
             == ev_size as isize
         {
-            if ev.type_ == EV_KEY && ev.value != 0 && (ev.code == CODE_B || ev.code == CODE_MENU) {
+            if ev.type_ == EV_KEY && ev.value != 0 && (ev.code == code_b || ev.code == code_menu) {
                 pending_pressed = true;
             }
         }
@@ -397,26 +440,28 @@ fn map_evdev_key(code: u16) -> Option<Action> {
         CODE_DOWN => Some(Action::Down),
         CODE_LEFT => Some(Action::Left),
         CODE_RIGHT => Some(Action::Right),
-        CODE_A => Some(Action::Confirm),
-        CODE_B => Some(Action::Back),
-        CODE_Y => Some(Action::Favorite),
-        CODE_X | CODE_SELECT => Some(Action::Info),
-        CODE_L1 => Some(Action::ShelfPrev),
-        CODE_R1 => Some(Action::ShelfNext),
-        CODE_START | CODE_MENU => Some(Action::Menu),
+        H700_CODE_A => Some(Action::Confirm),
+        H700_CODE_B => Some(Action::Back),
+        H700_CODE_Y => Some(Action::Favorite),
+        H700_CODE_X | H700_CODE_SELECT => Some(Action::Info),
+        H700_CODE_L1 => Some(Action::ShelfPrev),
+        H700_CODE_R1 => Some(Action::ShelfNext),
+        H700_CODE_START | H700_CODE_MENU => Some(Action::Menu),
         _ => None,
     }
 }
 
-fn map_joy_button(btn: u8) -> Option<Action> {
-    match btn {
-        JOY_BTN_A => Some(Action::Confirm),
-        JOY_BTN_B => Some(Action::Back),
-        JOY_BTN_Y => Some(Action::Favorite),
-        JOY_BTN_X | JOY_BTN_SELECT => Some(Action::Info),
-        JOY_BTN_L1 => Some(Action::ShelfPrev),
-        JOY_BTN_R1 => Some(Action::ShelfNext),
-        JOY_BTN_START | JOY_BTN_MENU => Some(Action::Menu),
+pub fn map_joy_button_for_profile(profile: InputProfile, btn: u8) -> Option<Action> {
+    match (profile, btn) {
+        (InputProfile::H700, JOY_BTN_0) => Some(Action::Confirm),
+        (InputProfile::H700, JOY_BTN_1) => Some(Action::Back),
+        (InputProfile::Trimui, JOY_BTN_0) => Some(Action::Back),
+        (InputProfile::Trimui, JOY_BTN_1) => Some(Action::Confirm),
+        (_, JOY_BTN_2) => Some(Action::Favorite),
+        (_, JOY_BTN_3 | JOY_BTN_6) => Some(Action::Info),
+        (_, JOY_BTN_4) => Some(Action::ShelfPrev),
+        (_, JOY_BTN_5) => Some(Action::ShelfNext),
+        (_, JOY_BTN_7 | JOY_BTN_8) => Some(Action::Menu),
         _ => None,
     }
 }

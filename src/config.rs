@@ -8,6 +8,10 @@ const DEFAULT_WIDTH: i32 = 640;
 const DEFAULT_HEIGHT: i32 = 480;
 const WIDE_HANDHELD_WIDTH: i32 = 720;
 const SQUARE_HANDHELD_SIZE: i32 = 720;
+const BRICK_WIDTH: i32 = 1024;
+const BRICK_HEIGHT: i32 = 768;
+const SMARTPRO_WIDTH: i32 = 1280;
+const SMARTPRO_HEIGHT: i32 = 720;
 const CONFIG_FILENAME: &str = "slotlike.cfg";
 
 #[derive(Clone, Debug)]
@@ -96,6 +100,7 @@ pub struct UserConfig {
     pub theme: String,
     pub last_game: String,
     pub sfx_enabled: bool,
+    pub simple_mode: bool,
 }
 
 impl Default for UserConfig {
@@ -105,6 +110,7 @@ impl Default for UserConfig {
             theme: "single-zen".to_string(),
             last_game: String::new(),
             sfx_enabled: true,
+            simple_mode: true,
         }
     }
 }
@@ -128,6 +134,7 @@ impl UserConfig {
                     "theme" if !v.is_empty() => cfg.theme = v.to_string(),
                     "last_game" => cfg.last_game = v.to_string(),
                     "sfx_enabled" => cfg.sfx_enabled = parse_bool(v, true),
+                    "simple_mode" => cfg.simple_mode = parse_bool(v, true),
                     _ => {}
                 }
             }
@@ -140,11 +147,12 @@ impl UserConfig {
             fs::create_dir_all(parent)?;
         }
         let body = format!(
-            "collection={}\ntheme={}\nlast_game={}\nsfx_enabled={}\n",
+            "collection={}\ntheme={}\nlast_game={}\nsfx_enabled={}\nsimple_mode={}\n",
             sanitize_cfg_value(&self.collection),
             sanitize_cfg_value(&self.theme),
             sanitize_cfg_value(&self.last_game),
-            if self.sfx_enabled { "1" } else { "0" }
+            if self.sfx_enabled { "1" } else { "0" },
+            if self.simple_mode { "1" } else { "0" }
         );
         fs::write(path, body)
     }
@@ -213,13 +221,20 @@ impl CliOptions {
     }
 }
 
-pub fn detect_resolution(device: &str, override_size: Option<(i32, i32)>) -> (i32, i32) {
+pub fn detect_resolution(
+    platform: &str,
+    device: &str,
+    override_size: Option<(i32, i32)>,
+) -> (i32, i32) {
     if let Some((w, h)) = override_size {
         return (w.max(320), h.max(240));
     }
     match device {
         "rg34xx" | "rg34xxsp" | "rgsp" => (WIDE_HANDHELD_WIDTH, DEFAULT_HEIGHT),
         "rgcubexx" => (SQUARE_HANDHELD_SIZE, SQUARE_HANDHELD_SIZE),
+        "brick" | "brickpro" => (BRICK_WIDTH, BRICK_HEIGHT),
+        "smartpro" => (SMARTPRO_WIDTH, SMARTPRO_HEIGHT),
+        _ if matches!(platform, "tg5040" | "tg5050") => (SMARTPRO_WIDTH, SMARTPRO_HEIGHT),
         _ => (DEFAULT_WIDTH, DEFAULT_HEIGHT),
     }
 }

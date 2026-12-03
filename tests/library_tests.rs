@@ -276,11 +276,108 @@ fn recents_launch_quoting_and_config_roundtrip_work() {
         theme: "editorial-ink".to_string(),
         last_game: game.rel_path.clone(),
         sfx_enabled: false,
+        simple_mode: false,
     };
     cfg.save(&paths.config_path()).unwrap();
     let loaded = UserConfig::load(&paths.config_path());
     assert_eq!(loaded, cfg);
     assert_eq!(UserConfig::default().theme, "single-zen");
+    assert!(UserConfig::default().simple_mode);
+}
+
+#[test]
+fn simple_mode_config_defaults_on_and_roundtrips() {
+    let sd = TempSd::new("simple_mode");
+    let cfg_path = sd.paths().config_path();
+
+    assert!(UserConfig::default().simple_mode);
+    assert!(UserConfig::load(&cfg_path).simple_mode);
+
+    let mut cfg = UserConfig::default();
+    cfg.simple_mode = false;
+    cfg.save(&cfg_path).unwrap();
+    let raw_off = fs::read_to_string(&cfg_path).unwrap();
+    assert!(raw_off.contains("simple_mode=0\n"));
+    assert!(!UserConfig::load(&cfg_path).simple_mode);
+
+    cfg.simple_mode = true;
+    cfg.save(&cfg_path).unwrap();
+    let raw_on = fs::read_to_string(&cfg_path).unwrap();
+    assert!(raw_on.contains("simple_mode=1\n"));
+    assert!(UserConfig::load(&cfg_path).simple_mode);
+}
+
+#[test]
+fn detect_resolution_covers_h700_and_tg5040_devices() {
+    use nextui_slotlike::config::detect_resolution;
+
+    assert_eq!(detect_resolution("tg5040", "brick", None), (1024, 768));
+    assert_eq!(detect_resolution("tg5050", "brickpro", None), (1024, 768));
+    assert_eq!(detect_resolution("tg5040", "smartpro", None), (1280, 720));
+    assert_eq!(detect_resolution("tg5040", "", None), (1280, 720));
+    assert_eq!(detect_resolution("h700", "rgsp", None), (720, 480));
+    assert_eq!(detect_resolution("h700", "rgcubexx", None), (720, 720));
+    assert_eq!(detect_resolution("h700", "", None), (640, 480));
+    assert_eq!(detect_resolution("tg5040", "brick", Some((800, 600))), (800, 600));
+}
+
+#[test]
+fn input_profile_mappings_and_failsafe_codes_match_platform() {
+    use nextui_slotlike::input::{
+        failsafe_codes_for_profile, map_joy_button_for_profile, Action, InputProfile,
+    };
+
+    assert_eq!(InputProfile::from_platform("h700"), InputProfile::H700);
+    assert_eq!(InputProfile::from_platform("tg5040"), InputProfile::Trimui);
+    assert_eq!(InputProfile::from_platform("tg5050"), InputProfile::Trimui);
+
+    assert_eq!(
+        map_joy_button_for_profile(InputProfile::H700, 0),
+        Some(Action::Confirm)
+    );
+    assert_eq!(
+        map_joy_button_for_profile(InputProfile::H700, 1),
+        Some(Action::Back)
+    );
+    assert_eq!(
+        map_joy_button_for_profile(InputProfile::Trimui, 0),
+        Some(Action::Back)
+    );
+    assert_eq!(
+        map_joy_button_for_profile(InputProfile::Trimui, 1),
+        Some(Action::Confirm)
+    );
+    assert_eq!(
+        map_joy_button_for_profile(InputProfile::Trimui, 2),
+        Some(Action::Favorite)
+    );
+    assert_eq!(
+        map_joy_button_for_profile(InputProfile::Trimui, 3),
+        Some(Action::Info)
+    );
+    assert_eq!(
+        map_joy_button_for_profile(InputProfile::Trimui, 4),
+        Some(Action::ShelfPrev)
+    );
+    assert_eq!(
+        map_joy_button_for_profile(InputProfile::Trimui, 5),
+        Some(Action::ShelfNext)
+    );
+    assert_eq!(
+        map_joy_button_for_profile(InputProfile::Trimui, 6),
+        Some(Action::Info)
+    );
+    assert_eq!(
+        map_joy_button_for_profile(InputProfile::Trimui, 7),
+        Some(Action::Menu)
+    );
+    assert_eq!(
+        map_joy_button_for_profile(InputProfile::Trimui, 8),
+        Some(Action::Menu)
+    );
+
+    assert_eq!(failsafe_codes_for_profile(InputProfile::H700), (305, 312));
+    assert_eq!(failsafe_codes_for_profile(InputProfile::Trimui), (304, 316));
 }
 
 #[test]
