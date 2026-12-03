@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use image::RgbaImage;
 
 use crate::cart_renderer::{render_cartridge_for_theme, PixelCanvas, RenderedCart};
+use crate::config::AppearanceMode;
 use crate::library::GameEntry;
 use crate::media_style::MediaStyle;
 use crate::preview;
@@ -31,28 +32,34 @@ pub fn render_all_theme_screenshots(out_dir: &Path) -> Result<Vec<PathBuf>, Stri
         .ok_or_else(|| "preview library missing focused game".to_string())?;
     let active_style = MediaStyle::for_system(&focused_game.system_tag, &focused_game.title);
 
-    let mut out_paths = Vec::with_capacity(registry.len());
-    for (idx, theme) in registry.themes().iter().enumerate() {
-        let custom_text = theme
+    let mut out_paths = Vec::with_capacity(registry.len() * 2);
+    for (idx, base_theme) in registry.themes().iter().enumerate() {
+        let custom_text = base_theme
             .font_path()
             .and_then(|p| TextEngine::load(Some(&p)).ok());
         let text = custom_text.as_ref().unwrap_or(&default_text);
 
-        let canvas = render_theme_frame(
-            text,
-            theme,
-            &collection.games,
-            FOCUSED_INDEX,
-            active_style,
-        );
+        for (mode, suffix) in [
+            (AppearanceMode::Light, "light"),
+            (AppearanceMode::Dark, "dark"),
+        ] {
+            let theme = base_theme.resolved_for_appearance(mode);
+            let canvas = render_theme_frame(
+                text,
+                &theme,
+                &collection.games,
+                FOCUSED_INDEX,
+                active_style,
+            );
 
-        let filename = format!("{:02}_{}.png", idx + 1, theme.id);
-        let path = out_dir.join(filename);
-        let img = RgbaImage::from_raw(canvas.width as u32, canvas.height as u32, canvas.data)
-            .ok_or_else(|| format!("invalid frame buffer for {}", theme.id))?;
-        img.save(&path)
-            .map_err(|e| format!("failed to save {}: {e}", path.display()))?;
-        out_paths.push(path);
+            let filename = format!("{:02}_{}_{}.png", idx + 1, theme.id, suffix);
+            let path = out_dir.join(filename);
+            let img = RgbaImage::from_raw(canvas.width as u32, canvas.height as u32, canvas.data)
+                .ok_or_else(|| format!("invalid frame buffer for {}_{}", theme.id, suffix))?;
+            img.save(&path)
+                .map_err(|e| format!("failed to save {}: {e}", path.display()))?;
+            out_paths.push(path);
+        }
     }
 
     Ok(out_paths)
