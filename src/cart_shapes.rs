@@ -296,7 +296,7 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
             let notch_w = (w * 0.016).max(2.5);
             let notch_h = (h * 0.014).max(2.0);
             let mut d = d_main;
-            for ratio in [0.232_f32, 0.262, 0.292] {
+            for ratio in SMS_RIB_Y_RATIOS {
                 let ny = h * ratio - notch_h * 0.5;
                 let nl = rounded_rect_sdf(rx, ry, -2.0, ny, notch_w + 2.0, notch_h, 0.6);
                 let nr = rounded_rect_sdf(rx, ry, w - notch_w, ny, notch_w + 2.0, notch_h, 0.6);
@@ -374,24 +374,24 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
 pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i32) -> LabelBounds {
     match shape {
         MediaShape::GameBoy | MediaShape::GameBoyColor => LabelBounds::uniform(
-            bx + (bw as f32 * 0.125).round() as i32,
-            by + (bh as f32 * 0.295).round() as i32,
-            (bw as f32 * 0.75).round() as i32,
-            (bh as f32 * 0.565).round() as i32,
-            2.0,
+            bx + (bw as f32 * 0.124).round() as i32,
+            by + (bh as f32 * 0.292).round() as i32,
+            (bw as f32 * 0.752).round() as i32,
+            (bh as f32 * 0.575).round() as i32,
+            4.0,
         ),
         MediaShape::GameBoyAdvance => LabelBounds::uniform(
-            bx + (bw as f32 * 0.125).round() as i32,
-            by + (bh as f32 * 0.225).round() as i32,
-            (bw as f32 * 0.75).round() as i32,
-            (bh as f32 * 0.655).round() as i32,
-            6.0,
+            bx + (bw as f32 * 0.124).round() as i32,
+            by + (bh as f32 * 0.218).round() as i32,
+            (bw as f32 * 0.752).round() as i32,
+            (bh as f32 * 0.670).round() as i32,
+            6.5,
         ),
         MediaShape::Nes => LabelBounds::uniform(
-            bx + (bw as f32 * 0.405).round() as i32,
+            bx + (bw as f32 * 0.418).round() as i32,
             by + (bh as f32 * 0.025).round() as i32,
-            (bw as f32 * 0.475).round() as i32,
-            (bh as f32 * 0.635).round() as i32,
+            (bw as f32 * 0.450).round() as i32,
+            (bh as f32 * 0.660).round() as i32,
             2.5,
         ),
         MediaShape::Snes => LabelBounds::uniform(
@@ -402,33 +402,33 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             2.5,
         ),
         MediaShape::N64 => LabelBounds::uniform(
-            bx + (bw as f32 * 0.245).round() as i32,
-            by + (bh as f32 * 0.115).round() as i32,
-            (bw as f32 * 0.51).round() as i32,
-            (bh as f32 * 0.805).round() as i32,
+            bx + (bw as f32 * 0.270).round() as i32,
+            by + (bh as f32 * 0.110).round() as i32,
+            (bw as f32 * 0.460).round() as i32,
+            (bh as f32 * 0.820).round() as i32,
             10.0,
         ),
         MediaShape::Genesis => LabelBounds::asymmetric(
-            bx + (bw as f32 * 0.13).round() as i32,
+            bx + (bw as f32 * 0.160).round() as i32,
             by + (bh as f32 * 0.025).round() as i32,
-            (bw as f32 * 0.74).round() as i32,
-            (bh as f32 * 0.835).round() as i32,
+            (bw as f32 * 0.680).round() as i32,
+            (bh as f32 * 0.855).round() as i32,
             2.0,
             6.0,
         ),
         MediaShape::MasterSystem => LabelBounds::uniform(
-            bx + (bw as f32 * 0.065).round() as i32,
-            by + (bh as f32 * 0.345).round() as i32,
-            (bw as f32 * 0.87).round() as i32,
-            (bh as f32 * 0.585).round() as i32,
-            3.0,
+            bx + (bw as f32 * 0.036).round() as i32,
+            by + (bh as f32 * 0.028).round() as i32,
+            (bw as f32 * 0.928).round() as i32,
+            (bh as f32 * 0.278).round() as i32,
+            2.5,
         ),
         MediaShape::GameGear => LabelBounds::asymmetric(
-            bx + (bw as f32 * 0.098).round() as i32,
-            by + (bh as f32 * 0.19).round() as i32,
-            (bw as f32 * 0.804).round() as i32,
-            (bh as f32 * 0.575).round() as i32,
-            20.0,
+            bx + (bw as f32 * 0.105).round() as i32,
+            by + (bh as f32 * 0.185).round() as i32,
+            (bw as f32 * 0.790).round() as i32,
+            (bh as f32 * 0.600).round() as i32,
+            18.0,
             3.5,
         ),
         MediaShape::HuCard => LabelBounds::uniform(
@@ -439,11 +439,11 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             1.5,
         ),
         MediaShape::NeoGeoPocket => LabelBounds::uniform(
-            bx + (bw as f32 * 0.095).round() as i32,
-            by + (bh as f32 * 0.245).round() as i32,
-            (bw as f32 * 0.81).round() as i32,
-            (bh as f32 * 0.495).round() as i32,
-            4.5,
+            bx + (bw as f32 * 0.105).round() as i32,
+            by + (bh as f32 * 0.228).round() as i32,
+            (bw as f32 * 0.790).round() as i32,
+            (bh as f32 * 0.540).round() as i32,
+            5.5,
         ),
         MediaShape::WonderSwan => LabelBounds::uniform(
             bx + (bw as f32 * 0.042).round() as i32,
@@ -674,6 +674,18 @@ pub fn draw_ink_mono_interior(
         let r = (rect.w.min(rect.h) as f32 * 0.36).max(16.0);
         canvas.stroke_circle(cx, cy, r, 1.3, faint);
         canvas.stroke_circle(cx, cy, (r * 0.24).max(5.0), 1.3, mid);
+    } else if shape == MediaShape::MasterSystem {
+        let cell = (rect.h as f32 / 5.0).round().max(8.0) as i32;
+        let mut gx = rect.x + cell;
+        while gx < rect.x + rect.w - 2 {
+            canvas.fill_rect_blend(gx, rect.y + 2, 1, (rect.h - 4).max(2), faint);
+            gx += cell;
+        }
+        let mut gy = rect.y + cell;
+        while gy < rect.y + rect.h - 2 {
+            canvas.fill_rect_blend(rect.x + 2, gy, (rect.w - 4).max(2), 1, faint);
+            gy += cell;
+        }
     } else {
         canvas.fill_rect_blend(rect.x + 12, rect.y + 15, (rect.w - 24).max(4), 1, faint);
         canvas.fill_rect_blend(
@@ -698,6 +710,7 @@ pub fn draw_ink_mono_interior(
             | MediaShape::DreamcastCase
             | MediaShape::UmdCase
             | MediaShape::HuCard
+            | MediaShape::MasterSystem
     ) {
         let tri_cx = bx + bw / 2;
         let tri_y = by + bh - 12;
@@ -1282,10 +1295,10 @@ fn draw_details_nes(
         );
     }
 
-    let tri_cx = bx + (bw as f32 * 0.53).round() as i32;
-    let tri_y = by + (bh as f32 * 0.725).round() as i32;
-    let tri_half_w = (bw as f32 * 0.065).round() as i32;
-    let tri_h = (bh as f32 * 0.085).round() as i32;
+    let tri_cx = bx + (bw as f32 * 0.505).round() as i32;
+    let tri_y = by + (bh as f32 * 0.745).round() as i32;
+    let tri_half_w = (bw as f32 * 0.044).round() as i32;
+    let tri_h = (bh as f32 * 0.064).round() as i32;
     draw_wide_down_triangle(canvas, tri_cx, tri_y, tri_half_w, tri_h, pal);
 }
 
@@ -1378,6 +1391,8 @@ fn draw_details_genesis(
     }
 }
 
+const SMS_RIB_Y_RATIOS: [f32; 3] = [0.345, 0.375, 0.405];
+
 fn draw_details_sms(
     canvas: &mut PixelCanvas,
     bx: i32,
@@ -1386,46 +1401,7 @@ fn draw_details_sms(
     bh: i32,
     pal: &SurfacePalette,
 ) {
-    let strip_x = bx + (bw as f32 * 0.032).round() as i32;
-    let strip_y = by + (bh as f32 * 0.025).round() as i32;
-    let strip_w = (bw as f32 * 0.936).round() as i32;
-    let strip_h = (bh as f32 * 0.175).round() as i32;
-    let cell = (strip_h as f32 / 5.0).round().max(5.0) as i32;
-
-    if pal.is_ink {
-        canvas.fill_stroke_rounded_rect(
-            strip_x, strip_y, strip_w, strip_h, 2.5, 1.4, pal.paper, pal.ink,
-        );
-    } else {
-        let sms_red = Color::rgb(176, 30, 28);
-        canvas.fill_rounded_rect(
-            strip_x - 1,
-            strip_y - 1,
-            strip_w + 2,
-            strip_h + 2,
-            3.0,
-            pal.groove_dark,
-        );
-        canvas.fill_rounded_rect(strip_x, strip_y, strip_w, strip_h, 2.2, sms_red);
-    }
-
-    let grid_col = if pal.is_ink {
-        pal.ink.with_alpha(135)
-    } else {
-        Color::rgba(16, 16, 20, 205)
-    };
-    let mut gx = strip_x + cell;
-    while gx < strip_x + strip_w - 2 {
-        canvas.fill_rect_blend(gx, strip_y + 1, 1, strip_h - 2, grid_col);
-        gx += cell;
-    }
-    let mut gy = strip_y + cell;
-    while gy < strip_y + strip_h - 1 {
-        canvas.fill_rect_blend(strip_x + 1, gy, strip_w - 2, 1, grid_col);
-        gy += cell;
-    }
-
-    for ratio in [0.232_f32, 0.262, 0.292] {
+    for ratio in SMS_RIB_Y_RATIOS {
         let ry = by + (bh as f32 * ratio).round() as i32;
         if pal.is_ink {
             canvas.fill_rect_blend(bx + 2, ry, bw - 4, 1, pal.ink.with_alpha(175));
@@ -1434,6 +1410,41 @@ fn draw_details_sms(
             canvas.fill_rect_blend(bx + 1, ry + 1, bw - 2, 1, pal.groove_light.with_alpha(120));
         }
     }
+
+    let panel_x = bx + (bw as f32 * 0.048).round() as i32;
+    let panel_y = by + (bh as f32 * 0.450).round() as i32;
+    let panel_w = (bw as f32 * 0.904).round() as i32;
+    let panel_h = (bh as f32 * 0.490).round() as i32;
+    let seam_col = if pal.is_ink {
+        pal.seam_dark
+    } else {
+        pal.groove_dark.with_alpha(115)
+    };
+    canvas.fill_stroke_rounded_rect(
+        panel_x,
+        panel_y,
+        panel_w,
+        panel_h,
+        3.0,
+        1.1,
+        Color::rgba(0, 0, 0, 0),
+        seam_col,
+    );
+    if !pal.is_ink {
+        canvas.fill_rect_blend(
+            panel_x + 3,
+            panel_y + 1,
+            (panel_w - 6).max(2),
+            1,
+            pal.groove_light.with_alpha(42),
+        );
+    }
+
+    let tri_cx = bx + (bw as f32 * 0.115).round() as i32;
+    let tri_y = by + (bh as f32 * 0.835).round() as i32;
+    let tri_half_w = (bw as f32 * 0.034).round().max(6.0) as i32;
+    let tri_h = (bh as f32 * 0.062).round().max(8.0) as i32;
+    draw_wide_down_triangle(canvas, tri_cx, tri_y, tri_half_w, tri_h, pal);
 }
 
 fn draw_details_gg(
@@ -1444,7 +1455,7 @@ fn draw_details_gg(
     bh: i32,
     pal: &SurfacePalette,
 ) {
-    let ridge_w = (bw as f32 * 0.072).round().max(10.0);
+    let ridge_w = (bw as f32 * 0.080).round().max(10.0);
     let cowl_x = bx as f32 + ridge_w;
     let cowl_y = by as f32 + bh as f32 * 0.088;
     let cowl_w = bw as f32 - ridge_w * 2.0;
@@ -1561,9 +1572,9 @@ fn draw_details_gg(
     draw_grip_ribs(canvas, rib_x, rib_y, rib_w, 3, rib_pitch, pal);
 
     let pill_w = (bw as f32 * 0.39).round() as i32;
-    let pill_h = (bh as f32 * 0.100).round().max(15.0) as i32;
+    let pill_h = (bh as f32 * 0.092).round().max(14.0) as i32;
     let pill_x = bx + (bw - pill_w) / 2;
-    let pill_y = by + (bh as f32 * 0.838).round() as i32;
+    let pill_y = by + (bh as f32 * 0.850).round() as i32;
     draw_recessed_pill(
         canvas,
         pill_x,

@@ -1434,3 +1434,54 @@ fn seated_cart_bottom_y_aligns_handheld_top_flush_with_console() {
         }
     }
 }
+
+#[test]
+fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
+    use nextui_slotlike::cart_renderer::trim_transparent_rgba;
+    use nextui_slotlike::cart_shapes::default_label_bounds;
+    use nextui_slotlike::media_style::MediaStyle;
+
+    let mut padded = vec![0u8; 500 * 500 * 4];
+    for y in 0..206u32 {
+        for x in 0..233u32 {
+            let idx = ((y * 500 + x) * 4) as usize;
+            padded[idx] = (x % 251) as u8;
+            padded[idx + 1] = (y % 251) as u8;
+            padded[idx + 2] = 180;
+            padded[idx + 3] = 255;
+        }
+    }
+    let (trimmed, tw, th) = trim_transparent_rgba(padded, 500, 500);
+    assert_eq!((tw, th), (233, 206));
+    assert_eq!(trimmed.len(), 233 * 206 * 4);
+
+    let full_bleed = vec![255u8; 64 * 48 * 4];
+    let (same, sw, sh) = trim_transparent_rgba(full_bleed, 64, 48);
+    assert_eq!((sw, sh), (64, 48));
+    assert_eq!(same.len(), 64 * 48 * 4);
+
+    let bh = 212;
+    for (tag, min_ar, max_ar) in [
+        ("GB", 1.10, 1.20),
+        ("GBC", 1.10, 1.20),
+        ("GBA", 1.90, 2.02),
+        ("GG", 1.33, 1.43),
+        ("MD", 1.18, 1.30),
+        ("N64", 0.84, 0.92),
+        ("FC", 0.58, 0.64),
+        ("NGPC", 1.83, 1.95),
+        ("SMS", 5.0, 5.6),
+    ] {
+        let style = MediaStyle::for_system(tag, "");
+        let bw = (220.0_f32 * style.aspect_ratio).round() as i32 - 8;
+        let bounds = default_label_bounds(style.shape, 4, 4, bw, bh);
+        let ar = bounds.w as f32 / bounds.h as f32;
+        assert!(
+            (min_ar..=max_ar).contains(&ar),
+            "{tag} ({:?}): label bounds {}x{} have AR {ar:.3}, expected {min_ar}..={max_ar}",
+            style.shape,
+            bounds.w,
+            bounds.h
+        );
+    }
+}

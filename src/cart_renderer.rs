@@ -19,6 +19,7 @@ const LABEL_INK_COLOR: Color = Color::rgb(28, 30, 34);
 const LABEL_MUTED_INK: Color = Color::rgb(96, 98, 104);
 const EDITORIAL_PAPER: Color = Color::rgb(244, 241, 234);
 const EDITORIAL_INK: Color = Color::rgb(23, 23, 23);
+const ARTWORK_ALPHA_TRIM_THRESHOLD: u8 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MediaRenderVariant {
@@ -659,7 +660,7 @@ fn render_standard_cartridge(
 
     canvas.draw_recessed_label_well(&label_rect, style.shell_color);
 
-    let loaded_art = game.boxart_path.as_deref().and_then(load_image_rgba);
+    let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
     let has_boxart = loaded_art.is_some();
 
     if let Some((art_rgba, aw, ah)) = loaded_art {
@@ -728,7 +729,7 @@ fn render_custom_shell_cart(
         default_label_bounds(style.shape, 4, 4, width - 8, height - 8)
     };
 
-    let loaded_art = game.boxart_path.as_deref().and_then(load_image_rgba);
+    let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
     if let Some((art_rgba, aw, ah)) = loaded_art {
         canvas.blit_cover_fit_label(&art_rgba, aw, ah, &label_rect);
     } else {
@@ -774,7 +775,7 @@ fn render_ink_cartridge(
 
     let mut has_boxart = false;
     if color_pop {
-        let loaded_art = game.boxart_path.as_deref().and_then(load_image_rgba);
+        let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
         if let Some((art_rgba, aw, ah)) = loaded_art {
             has_boxart = true;
             let inner = label_rect.offset(0, 0, -2);
@@ -828,6 +829,10 @@ fn draw_ink_fallback_label(
     ink: Color,
     accent: Color,
 ) {
+    if style.shape == MediaShape::MasterSystem {
+        draw_sms_ink_fallback_label(canvas, rect, game, text_engine, paper, ink);
+        return;
+    }
     canvas.fill_stroke_label(rect, 1.6, paper, ink);
 
     let band_h = (rect.h / 5).clamp(20, 28);
@@ -928,6 +933,10 @@ fn draw_fallback_label(
     game: &GameEntry,
     text_engine: &TextEngine,
 ) {
+    if style.shape == MediaShape::MasterSystem {
+        draw_sms_fallback_label(canvas, rect, game, text_engine);
+        return;
+    }
     let disc_bg = if style.shape == MediaShape::UmdCase {
         Color::rgb(218, 224, 232)
     } else {
@@ -1011,6 +1020,95 @@ fn draw_fallback_label(
     );
 }
 
+fn draw_sms_grid_lines(canvas: &mut PixelCanvas, rect: &LabelBounds, col: Color) {
+    let cell = (rect.h as f32 / 5.0).round().max(8.0) as i32;
+    let x0 = rect.x + 2;
+    let y0 = rect.y + 2;
+    let x1 = rect.x + rect.w - 2;
+    let y1 = rect.y + rect.h - 2;
+    let mut gx = x0 + cell;
+    while gx < x1 {
+        canvas.fill_rect_blend(gx, y0, 1, y1 - y0, col);
+        gx += cell;
+    }
+    let mut gy = y0 + cell;
+    while gy < y1 {
+        canvas.fill_rect_blend(x0, gy, x1 - x0, 1, col);
+        gy += cell;
+    }
+}
+
+fn draw_sms_title_lines(
+    canvas: &mut PixelCanvas,
+    text_engine: &TextEngine,
+    title: &str,
+    text_x: i32,
+    rect: &LabelBounds,
+    max_w: i32,
+    col: Color,
+) {
+    let font_size = 15.0;
+    let lines = text_engine.wrap_lines(title, font_size, max_w.max(24), 2);
+    let lh = text_engine.line_height(font_size) + 2;
+    let total_h = (lines.len() as i32) * lh;
+    let start_y = rect.y + ((rect.h - total_h) / 2).max(2);
+    for (idx, line) in lines.iter().enumerate() {
+        text_engine.draw_into_rgba(
+            &mut canvas.data,
+            canvas.width,
+            canvas.height,
+            line,
+            text_x,
+            start_y + idx as i32 * lh,
+            font_size,
+            col,
+        );
+    }
+}
+
+fn draw_sms_fallback_label(
+    canvas: &mut PixelCanvas,
+    rect: &LabelBounds,
+    game: &GameEntry,
+    text_engine: &TextEngine,
+) {
+    let sms_red = Color::rgb(176, 30, 28);
+    let grid_col = Color::rgba(16, 16, 20, 205);
+    canvas.fill_label(rect, sms_red);
+    draw_sms_grid_lines(canvas, rect, grid_col);
+    draw_sms_title_lines(
+        canvas,
+        text_engine,
+        &game.title,
+        rect.x + 14,
+        rect,
+        (rect.w - 28).max(24),
+        Color::rgb(255, 255, 255),
+    );
+}
+
+fn draw_sms_ink_fallback_label(
+    canvas: &mut PixelCanvas,
+    rect: &LabelBounds,
+    game: &GameEntry,
+    text_engine: &TextEngine,
+    paper: Color,
+    ink: Color,
+) {
+    canvas.fill_stroke_label(rect, 1.6, paper, ink);
+    draw_sms_grid_lines(canvas, rect, ink.with_alpha(95));
+    canvas.fill_rect_blend(rect.x + 4, rect.y + 4, 6, (rect.h - 8).max(4), ink);
+    draw_sms_title_lines(
+        canvas,
+        text_engine,
+        &game.title,
+        rect.x + 16,
+        rect,
+        (rect.w - 28).max(24),
+        ink,
+    );
+}
+
 fn make_catalog_id(tag: &str, raw_name: &str) -> String {
     let mut hash: u32 = 0x811c_9dc5;
     for b in raw_name.as_bytes() {
@@ -1026,6 +1124,51 @@ pub fn load_image_rgba(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
     Some((img.into_raw(), w, h))
 }
 
+pub fn trim_transparent_rgba(rgba: Vec<u8>, w: u32, h: u32) -> (Vec<u8>, u32, u32) {
+    if w == 0 || h == 0 || rgba.len() < (w as usize * h as usize * 4) {
+        return (rgba, w, h);
+    }
+    let mut min_x = w;
+    let mut min_y = h;
+    let mut max_x = 0u32;
+    let mut max_y = 0u32;
+    let mut found = false;
+
+    for y in 0..h {
+        let row_offset = (y * w) as usize;
+        for x in 0..w {
+            if rgba[(row_offset + x as usize) * 4 + 3] > ARTWORK_ALPHA_TRIM_THRESHOLD {
+                found = true;
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+
+    if !found || (min_x == 0 && min_y == 0 && max_x + 1 == w && max_y + 1 == h) {
+        return (rgba, w, h);
+    }
+
+    let trimmed_w = max_x - min_x + 1;
+    let trimmed_h = max_y - min_y + 1;
+    let mut out = Vec::with_capacity((trimmed_w * trimmed_h * 4) as usize);
+    let src_stride = (w * 4) as usize;
+    let x_start = (min_x * 4) as usize;
+    let row_bytes = (trimmed_w * 4) as usize;
+    for y in min_y..=max_y {
+        let row_start = (y as usize) * src_stride + x_start;
+        out.extend_from_slice(&rgba[row_start..row_start + row_bytes]);
+    }
+    (out, trimmed_w, trimmed_h)
+}
+
+pub fn load_artwork_rgba(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
+    let (rgba, w, h) = load_image_rgba(path)?;
+    Some(trim_transparent_rgba(rgba, w, h))
+}
+
 fn sample_bilinear(src: &[u8], w: u32, h: u32, x: f32, y: f32) -> Color {
     let x0 = (x.floor() as u32).min(w - 1);
     let y0 = (y.floor() as u32).min(h - 1);
@@ -1039,9 +1182,34 @@ fn sample_bilinear(src: &[u8], w: u32, h: u32, x: f32, y: f32) -> Color {
     let p01 = read_px(src, w, x0, y1);
     let p11 = read_px(src, w, x1, y1);
 
-    let top = p00.lerp(p10, fx);
-    let bot = p01.lerp(p11, fx);
-    top.lerp(bot, fy)
+    let weights = [
+        (p00, (1.0 - fx) * (1.0 - fy)),
+        (p10, fx * (1.0 - fy)),
+        (p01, (1.0 - fx) * fy),
+        (p11, fx * fy),
+    ];
+
+    let mut ra = 0.0f32;
+    let mut ga = 0.0f32;
+    let mut ba = 0.0f32;
+    let mut a = 0.0f32;
+    for (c, wt) in weights {
+        let alpha_norm = c.a as f32 / 255.0;
+        let pw = wt * alpha_norm;
+        ra += c.r as f32 * pw;
+        ga += c.g as f32 * pw;
+        ba += c.b as f32 * pw;
+        a += pw;
+    }
+
+    if a <= 1e-4 {
+        return Color::rgba(0, 0, 0, 0);
+    }
+    let r = (ra / a).round().clamp(0.0, 255.0) as u8;
+    let g = (ga / a).round().clamp(0.0, 255.0) as u8;
+    let b = (ba / a).round().clamp(0.0, 255.0) as u8;
+    let out_a = (a * 255.0).round().clamp(0.0, 255.0) as u8;
+    Color::rgba(r, g, b, out_a)
 }
 
 fn read_px(src: &[u8], w: u32, x: u32, y: u32) -> Color {
@@ -1373,7 +1541,7 @@ pub fn render_disc_media_for_theme(
     let cx = size as f32 * 0.5;
     let cy = size as f32 * 0.5;
 
-    let loaded_art = game.boxart_path.as_deref().and_then(load_image_rgba);
+    let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
     if let Some((art_rgba, aw, ah)) = loaded_art {
         draw_disc_art_face(&mut canvas, cx, cy, &art_rgba, aw, ah);
     } else {
@@ -1402,7 +1570,7 @@ pub fn render_disc_media(game: &GameEntry, text_engine: &TextEngine) -> Rendered
     let cx = size as f32 * 0.5;
     let cy = size as f32 * 0.5;
 
-    let loaded_art = game.boxart_path.as_deref().and_then(load_image_rgba);
+    let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
     if let Some((art_rgba, aw, ah)) = loaded_art {
         draw_disc_art_face(&mut canvas, cx, cy, &art_rgba, aw, ah);
     } else {
