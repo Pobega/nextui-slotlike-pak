@@ -1469,6 +1469,7 @@ fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
         ("MD", 1.18, 1.30),
         ("N64", 0.84, 0.92),
         ("FC", 0.58, 0.64),
+        ("SFC", 2.30, 2.40),
         ("NGPC", 1.83, 1.95),
         ("SMS", 5.0, 5.6),
     ] {

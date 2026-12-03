@@ -700,7 +700,7 @@ fn render_standard_cartridge(
         MediaShape::MasterSystem | MediaShape::Genesis => {
             canvas.draw_top_wrap_recessed_well(&label_rect, style.shell_color, 3);
         }
-        MediaShape::Nes => {
+        MediaShape::Nes | MediaShape::Snes => {
             canvas.draw_top_wrap_recessed_well(&label_rect, style.shell_color, 1);
         }
         _ => {

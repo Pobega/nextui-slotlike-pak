@@ -293,7 +293,7 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
         }
         MediaShape::Snes => {
             let d_center =
-                rounded_rect_4_sdf(rx, ry, w * 0.17, 0.0, w * 0.66, h, 3.0, 3.0, 2.0, 2.0);
+                rounded_rect_4_sdf(rx, ry, w * 0.145, 0.0, w * 0.710, h, 3.0, 3.0, 2.0, 2.0);
             let d_wings =
                 rounded_rect_4_sdf(rx, ry, 0.0, h * 0.032, w, h * 0.968, 2.5, 2.5, 2.0, 2.0);
             d_center.min(d_wings)
@@ -431,12 +431,13 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             0.0,
             2.5,
         ),
-        MediaShape::Snes => LabelBounds::uniform(
-            bx + (bw as f32 * 0.205).round() as i32,
-            by + (bh as f32 * 0.025).round() as i32,
-            (bw as f32 * 0.59).round() as i32,
-            (bh as f32 * 0.465).round() as i32,
-            2.5,
+        MediaShape::Snes => LabelBounds::asymmetric(
+            bx + (bw as f32 * 0.180).round() as i32,
+            by,
+            (bw as f32 * 0.640).round() as i32,
+            (bh as f32 * 0.445).round() as i32,
+            0.0,
+            6.5,
         ),
         MediaShape::N64 => LabelBounds::asymmetric(
             bx + (bw as f32 * 0.255).round() as i32,
@@ -1110,8 +1111,8 @@ fn draw_details_snes(
     bh: i32,
     pal: &SurfacePalette,
 ) {
-    let col_l = bx + (bw as f32 * 0.17).round() as i32;
-    let col_r = bx + (bw as f32 * 0.83).round() as i32;
+    let col_l = bx + (bw as f32 * 0.145).round() as i32;
+    let col_r = bx + (bw as f32 * 0.855).round() as i32;
 
     let left_w = (col_l - (bx + 2)).max(4);
     let right_x = col_r + 1;
@@ -1132,7 +1133,7 @@ fn draw_details_snes(
     }
 
     let screw_y = by as f32 + bh as f32 * 0.91;
-    for sx in [bx as f32 + bw as f32 * 0.085, bx as f32 + bw as f32 * 0.915] {
+    for sx in [bx as f32 + bw as f32 * 0.072, bx as f32 + bw as f32 * 0.928] {
         if pal.is_ink {
             canvas.stroke_circle(sx, screw_y, 3.2, 1.2, pal.seam_dark);
         } else {
@@ -1146,9 +1147,9 @@ fn draw_details_snes(
     draw_seam_v(canvas, col_l - 1, seam_y, seam_h, pal);
     draw_seam_v(canvas, col_r, seam_y, seam_h, pal);
 
-    let bay_x = bx + (bw as f32 * 0.205).round() as i32;
-    let bay_w = (bw as f32 * 0.59).round() as i32;
-    let bay_y = by + (bh as f32 * 0.55).round() as i32;
+    let bay_x = bx + (bw as f32 * 0.180).round() as i32;
+    let bay_w = (bw as f32 * 0.640).round() as i32;
+    let bay_y = by + (bh as f32 * 0.625).round() as i32;
     let bay_h = (by + bh - 2 - bay_y).max(10);
     if pal.is_ink {
         canvas.fill_stroke_rounded_rect(
@@ -1181,8 +1182,8 @@ fn draw_details_snes(
 
     let lock_x = bx + (bw as f32 * 0.40).round() as i32;
     let lock_w = (bw as f32 * 0.20).round() as i32;
-    let lock_y = by + (bh as f32 * 0.555).round() as i32;
-    let lock_h = (bh as f32 * 0.28).round() as i32;
+    let lock_y = by + (bh as f32 * 0.630).round() as i32;
+    let lock_h = (bh as f32 * 0.21).round() as i32;
     if pal.is_ink {
         canvas.fill_stroke_rounded_rect(
             lock_x,

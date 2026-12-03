@@ -224,7 +224,7 @@ fn base_style_for_shape(shape: MediaShape, tag: &str) -> MediaStyle {
         },
         MediaShape::Snes => MediaStyle {
             shape,
-            aspect_ratio: 1.56,
+            aspect_ratio: 1.60,
             shell_color: Color::rgb(162, 162, 170),
             accent_color: Color::rgb(108, 78, 176),
             backdrop_color: Color::rgb(25, 24, 34),
