@@ -44,6 +44,14 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    if let Some(dir) = &opts.render_consoles {
+        if let Err(err) = theme_preview::render_all_console_screenshots(dir) {
+            eprintln!("slotlike: {err}");
+            return ExitCode::from(1);
+        }
+        return ExitCode::SUCCESS;
+    }
+
     let paths = NextUiPaths::from_env(opts.sdcard_override.clone(), opts.pak_dir_override.clone());
     if let Err(err) = ui::run(paths, opts) {
         eprintln!("slotlike: {err}");

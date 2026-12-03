@@ -2,8 +2,9 @@ use std::fs;
 
 use crate::art_cache::ArtCache;
 use crate::cart_renderer::{disc_well_layout, MediaRenderVariant};
+use crate::console_shapes::seated_cart_bottom_y;
 use crate::library::GameEntry;
-use crate::media_style::{ConsoleDeckKind, MediaShape, MediaStyle};
+use crate::media_style::{MediaShape, MediaStyle};
 use crate::osd::{OsdKind, OsdView};
 use crate::sdl::{Color, SdlFPoint, SdlFRect, SdlRect, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
@@ -404,7 +405,7 @@ pub fn draw_console_back(
     cache: &mut ArtCache,
     m: &UiMetrics,
     theme: &Theme,
-    deck_kind: ConsoleDeckKind,
+    shape: MediaShape,
     rise: f32,
 ) {
     if rise <= 0.005 {
@@ -413,7 +414,7 @@ pub fn draw_console_back(
     let g = m.layout(theme);
     let y_offset = ((1.0 - rise) * (g.console_h as f32 + 12.0)).round() as i32;
     if let Some(tex) =
-        cache.get_or_render_console_back(renderer, m.width, m.height, theme, deck_kind)
+        cache.get_or_render_console_back(renderer, m.width, m.height, theme, shape)
     {
         renderer.copy(
             tex,
@@ -433,7 +434,7 @@ pub fn draw_console_front(
     cache: &mut ArtCache,
     m: &UiMetrics,
     theme: &Theme,
-    deck_kind: ConsoleDeckKind,
+    shape: MediaShape,
     led_active: bool,
     rise: f32,
 ) {
@@ -447,7 +448,7 @@ pub fn draw_console_front(
         m.width,
         m.height,
         theme,
-        deck_kind,
+        shape,
         led_active,
     ) {
         renderer.copy(
@@ -508,16 +509,13 @@ pub fn draw_carousel(
     let focused_shape = games
         .get(focused_idx)
         .map(|entry| MediaStyle::for_system(&entry.system_tag, &entry.title).shape);
-    let focused_deck_kind = focused_shape
-        .map(MediaShape::console_deck_kind)
-        .unwrap_or(ConsoleDeckKind::HandheldFlush);
     let flips_on_insert = focused_shape.is_some_and(MediaShape::flips_on_insert);
     let rise = console_rise_progress(insert_phase);
-    let depth = focused_shape
-        .map(MediaShape::cart_insert_depth_ratio)
-        .unwrap_or_else(|| focused_deck_kind.cart_insert_depth_ratio());
+    let lift_offset = if flips_on_insert { 26.0 } else { 22.0 };
     let cart_drop_target = focused_pose.map_or(g.height as f32 * 0.42, |fp| {
-        ((g.console_slot_y as f32 - fp.bottom_y + 22.0) + depth * fp.draw_h).max(60.0)
+        let shape = focused_shape.unwrap_or(MediaShape::GenericCart);
+        let seated_bottom = seated_cart_bottom_y(&g, shape, fp.draw_h);
+        (seated_bottom - fp.bottom_y + lift_offset).max(60.0)
     });
 
     let (neighbor_alpha, focus_lift_extra, focus_drop_y, focus_angle_extra, disc_pose) = match insert_phase {

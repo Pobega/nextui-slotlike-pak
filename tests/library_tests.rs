@@ -1274,3 +1274,114 @@ fn chord_button_distinguishes_tap_from_vol_chord_and_long_hold() {
     assert!(chord.consumed_as_mod);
     assert!(!chord.update(false, false, 3_500));
 }
+
+#[test]
+fn renders_distinct_console_decks_for_all_media_shapes() {
+    use std::collections::HashSet;
+    use nextui_slotlike::config::AppearanceMode;
+    use nextui_slotlike::console_shapes::{
+        render_console_back_for_shape, render_console_front_for_shape,
+    };
+    use nextui_slotlike::media_style::shape_from_tag;
+    use nextui_slotlike::theme::ThemeRegistry;
+
+    let registry = ThemeRegistry::builtin_only();
+    let zen_light = registry
+        .get(registry.find_index("single-zen"))
+        .resolved_for_appearance(AppearanceMode::Light);
+    let ink_light = registry
+        .get(registry.find_index("editorial-ink"))
+        .resolved_for_appearance(AppearanceMode::Light);
+    let ink_dark = registry
+        .get(registry.find_index("editorial-ink"))
+        .resolved_for_appearance(AppearanceMode::Dark);
+
+    let tags = [
+        "GB",
+        "GBC",
+        "GBA",
+        "NES",
+        "SNES",
+        "N64",
+        "MD",
+        "SMS",
+        "GG",
+        "PCE",
+        "NGP",
+        "WS",
+        "A2600",
+        "NDS",
+        "PS",
+        "DC",
+        "PSP",
+        "MVS",
+        "PICO",
+        "UNKNOWN_CORE",
+    ];
+
+    let mut seen_shapes = HashSet::new();
+    let mut shaded_fronts = HashSet::new();
+    let mut ink_fronts = HashSet::new();
+
+    for tag in tags {
+        let shape = shape_from_tag(tag);
+        assert!(seen_shapes.insert(shape), "duplicate shape for {tag}");
+
+        for theme in [&zen_light, &ink_light, &ink_dark] {
+            let back = render_console_back_for_shape(720, 480, theme, shape);
+            let front = render_console_front_for_shape(720, 480, theme, shape, true);
+            assert!(back.width == 720 && back.height > 0);
+            assert!(front.width == 720 && front.height > 0);
+            assert!(back.data.chunks_exact(4).any(|px| px[3] > 0));
+            assert!(front.data.chunks_exact(4).any(|px| px[3] > 0));
+        }
+
+        let front_std = render_console_front_for_shape(720, 480, &zen_light, shape, true);
+        let front_ink = render_console_front_for_shape(720, 480, &ink_dark, shape, true);
+        shaded_fronts.insert(front_std.data);
+        ink_fronts.insert(front_ink.data);
+    }
+
+    assert_eq!(seen_shapes.len(), 20);
+    assert_eq!(shaded_fronts.len(), 20);
+    assert_eq!(ink_fronts.len(), 20);
+}
+
+#[test]
+fn seated_cart_bottom_y_aligns_handheld_top_flush_with_console() {
+    use nextui_slotlike::console_shapes::seated_cart_bottom_y;
+    use nextui_slotlike::media_style::MediaShape;
+    use nextui_slotlike::theme::{LayoutGeometry, LayoutMode};
+
+    let pad_ratio = 4.0 / 220.0;
+    for (w, h) in [(640, 480), (720, 480), (720, 720)] {
+        for layout in [
+            LayoutMode::SingleHero,
+            LayoutMode::EditorialInk,
+            LayoutMode::HifiGeometric,
+            LayoutMode::CardFan,
+        ] {
+            let g = LayoutGeometry::new(w, h, layout);
+            for (shape, deck_top) in [
+                (MediaShape::GameBoy, 4),
+                (MediaShape::GameBoyColor, 4),
+                (MediaShape::GameBoyAdvance, 7),
+            ] {
+                let draw_h = (g.hero_h as f32) * shape.relative_scale();
+                let bottom_y = seated_cart_bottom_y(&g, shape, draw_h);
+                let visible_top_y = (bottom_y - draw_h) + draw_h * pad_ratio;
+                assert!(
+                    (visible_top_y - (g.console_y + deck_top) as f32).abs() < 0.01,
+                    "shape {shape:?} at {w}x{h} ({layout:?}): visible_top={visible_top_y}, expected={}",
+                    g.console_y + deck_top
+                );
+            }
+
+            let snes_h = (g.hero_h as f32) * MediaShape::Snes.relative_scale();
+            let snes_bottom = seated_cart_bottom_y(&g, MediaShape::Snes, snes_h);
+            assert!(
+                (snes_bottom - (g.console_slot_y as f32 + MediaShape::Snes.cart_insert_depth_ratio() * snes_h)).abs() < 0.01
+            );
+        }
+    }
+}

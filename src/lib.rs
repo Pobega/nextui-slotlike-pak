@@ -4,6 +4,7 @@ pub mod boot_hook;
 pub mod cart_renderer;
 pub mod cart_shapes;
 pub mod config;
+pub mod console_shapes;
 pub mod input;
 pub mod library;
 pub mod media_style;

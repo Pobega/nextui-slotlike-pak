@@ -729,61 +729,14 @@ fn draw_layout_rules(canvas: &mut PixelCanvas, g: &LayoutGeometry, theme: &Theme
     }
 }
 
-struct DeckPalette {
-    body: Color,
-    slot: Color,
-    outline: Color,
-    recess: Color,
-    rim_highlight: Color,
-    stroke_w: f32,
-}
-
-impl DeckPalette {
-    fn from_theme(theme: &Theme) -> Self {
-        let is_ink = theme.layout == LayoutMode::EditorialInk;
-        let recess = if is_ink {
-            theme.console_outline.with_alpha(48)
-        } else {
-            Color::rgba(0, 0, 0, 74)
-        };
-        let rim_highlight = if is_ink {
-            theme.console_outline.with_alpha(120)
-        } else {
-            Color::rgba(255, 255, 255, 52)
-        };
-        Self {
-            body: theme.console_body,
-            slot: theme.console_slot,
-            outline: theme.console_outline,
-            recess,
-            rim_highlight,
-            stroke_w: if is_ink { 2.0 } else { 1.4 },
-        }
+fn representative_shape_for_deck(deck_kind: ConsoleDeckKind) -> MediaShape {
+    match deck_kind {
+        ConsoleDeckKind::HandheldFlush => MediaShape::GameBoyAdvance,
+        ConsoleDeckKind::HandheldTall => MediaShape::GameBoy,
+        ConsoleDeckKind::HomeTopLoader => MediaShape::Snes,
+        ConsoleDeckKind::HomeFrontLoader => MediaShape::Nes,
+        ConsoleDeckKind::OpticalDrive => MediaShape::JewelCase,
     }
-}
-
-fn deck_bounds(screen_w: i32, deck_kind: ConsoleDeckKind) -> (i32, i32) {
-    let frac = match deck_kind {
-        ConsoleDeckKind::HandheldFlush => 0.50,
-        ConsoleDeckKind::HandheldTall => 0.42,
-        ConsoleDeckKind::HomeTopLoader => 0.62,
-        ConsoleDeckKind::HomeFrontLoader => 0.60,
-        ConsoleDeckKind::OpticalDrive => 0.64,
-    };
-    let cw = (screen_w as f32 * frac).round() as i32;
-    ((screen_w - cw) / 2, cw)
-}
-
-fn slot_mouth_bounds(deck_x: i32, deck_w: i32, deck_kind: ConsoleDeckKind) -> (i32, i32) {
-    let frac = match deck_kind {
-        ConsoleDeckKind::HandheldFlush => 0.58,
-        ConsoleDeckKind::HandheldTall => 0.56,
-        ConsoleDeckKind::HomeTopLoader => 0.56,
-        ConsoleDeckKind::HomeFrontLoader => 0.54,
-        ConsoleDeckKind::OpticalDrive => 0.64,
-    };
-    let mw = (deck_w as f32 * frac).round() as i32;
-    (deck_x + (deck_w - mw) / 2, mw)
 }
 
 pub fn render_console_back(
@@ -792,122 +745,12 @@ pub fn render_console_back(
     theme: &Theme,
     deck_kind: ConsoleDeckKind,
 ) -> PixelCanvas {
-    let g = LayoutGeometry::new(width, height, theme.layout);
-    let mut canvas = PixelCanvas::new(g.width, g.console_h);
-
-    if let Some(back_path) = theme.console_back_path() {
-        if let Some((rgba, sw, sh)) = load_image_rgba(&back_path) {
-            canvas.blit_stretch(&rgba, sw, sh, 0, 0, g.width, g.console_h);
-            return canvas;
-        }
-    }
-
-    let pal = DeckPalette::from_theme(theme);
-    let slot_y = g.console_slot_y - g.console_y;
-    let (cx, cw) = deck_bounds(g.width, deck_kind);
-    let (mx, mw) = slot_mouth_bounds(cx, cw, deck_kind);
-    let ch = g.console_h;
-
-    match deck_kind {
-        ConsoleDeckKind::HandheldFlush => {
-            let trig_w = (cw as f32 * 0.16).round() as i32;
-            let trig_col = pal.body.lerp(pal.slot, 0.25);
-            canvas.fill_stroke_rounded_rect(
-                cx + 4,
-                2,
-                trig_w,
-                16,
-                8.0,
-                pal.stroke_w,
-                trig_col,
-                pal.outline,
-            );
-            canvas.fill_stroke_rounded_rect(
-                cx + cw - trig_w - 4,
-                2,
-                trig_w,
-                16,
-                8.0,
-                pal.stroke_w,
-                trig_col,
-                pal.outline,
-            );
-            canvas.fill_stroke_rounded_rect(
-                cx,
-                6,
-                cw,
-                ch + 12,
-                18.0,
-                pal.stroke_w,
-                pal.body,
-                pal.outline,
-            );
-            canvas.fill_rounded_rect(mx, slot_y - 6, mw, 14, 4.0, pal.slot);
-        }
-        ConsoleDeckKind::HandheldTall => {
-            canvas.fill_stroke_rounded_rect(
-                cx,
-                4,
-                cw,
-                ch + 12,
-                14.0,
-                pal.stroke_w,
-                pal.body,
-                pal.outline,
-            );
-            let groove_w = ((mx - cx) - 16).max(10);
-            for i in 0..3 {
-                let gy = 14 + i * 5;
-                canvas.fill_rect_blend(cx + 8, gy, groove_w, 2, pal.recess);
-                canvas.fill_rect_blend(cx + cw - 8 - groove_w, gy, groove_w, 2, pal.recess);
-            }
-            canvas.fill_rounded_rect(mx, slot_y - 7, mw, 15, 3.0, pal.slot);
-        }
-        ConsoleDeckKind::HomeTopLoader => {
-            canvas.fill_stroke_rounded_rect(
-                cx,
-                4,
-                cw,
-                ch + 12,
-                10.0,
-                pal.stroke_w,
-                pal.body,
-                pal.outline,
-            );
-            canvas.fill_rounded_rect(mx - 8, slot_y - 12, mw + 16, 20, 4.0, pal.recess);
-            canvas.fill_rounded_rect(mx, slot_y - 8, mw, 16, 3.0, pal.slot);
-            canvas.fill_rect_blend(mx + 4, slot_y - 2, mw - 8, 1, pal.rim_highlight);
-        }
-        ConsoleDeckKind::HomeFrontLoader => {
-            canvas.fill_stroke_rounded_rect(
-                cx,
-                4,
-                cw,
-                ch + 12,
-                4.0,
-                pal.stroke_w,
-                pal.body,
-                pal.outline,
-            );
-            canvas.fill_rounded_rect(mx - 6, slot_y - 10, mw + 12, 18, 2.0, pal.recess);
-            canvas.fill_rounded_rect(mx, slot_y - 7, mw, 15, 2.0, pal.slot);
-        }
-        ConsoleDeckKind::OpticalDrive => {
-            canvas.fill_stroke_rounded_rect(
-                cx,
-                6,
-                cw,
-                ch + 12,
-                14.0,
-                pal.stroke_w,
-                pal.body,
-                pal.outline,
-            );
-            canvas.fill_rounded_rect(mx, slot_y - 5, mw, 10, 3.0, pal.slot);
-        }
-    }
-
-    canvas
+    crate::console_shapes::render_console_back_for_shape(
+        width,
+        height,
+        theme,
+        representative_shape_for_deck(deck_kind),
+    )
 }
 
 pub fn render_console_front(
@@ -917,150 +760,13 @@ pub fn render_console_front(
     deck_kind: ConsoleDeckKind,
     led_active: bool,
 ) -> PixelCanvas {
-    let g = LayoutGeometry::new(width, height, theme.layout);
-    let mut canvas = PixelCanvas::new(g.width, g.console_h);
-
-    if let Some(front_path) = theme.console_front_path() {
-        if let Some((rgba, sw, sh)) = load_image_rgba(&front_path) {
-            canvas.blit_stretch(&rgba, sw, sh, 0, 0, g.width, g.console_h);
-            return canvas;
-        }
-    }
-
-    let pal = DeckPalette::from_theme(theme);
-    let slot_y = g.console_slot_y - g.console_y;
-    let (cx, cw) = deck_bounds(g.width, deck_kind);
-    let (mx, mw) = slot_mouth_bounds(cx, cw, deck_kind);
-    let ch = g.console_h;
-    let front_y = slot_y + 2;
-    let front_h = ch - front_y + 12;
-
-    match deck_kind {
-        ConsoleDeckKind::HandheldFlush => {
-            draw_front_lip_shell(&mut canvas, cx, front_y, cw, front_h, 6.0, mx, mw, &pal);
-            draw_led_dot(
-                &mut canvas,
-                (cx + cw - 24) as f32,
-                (front_y + 20) as f32,
-                3.5,
-                theme.led_color,
-                led_active,
-            );
-        }
-        ConsoleDeckKind::HandheldTall => {
-            draw_front_lip_shell(&mut canvas, cx, front_y, cw, front_h, 4.0, mx, mw, &pal);
-            draw_led_dot(
-                &mut canvas,
-                (cx + cw - 22) as f32,
-                (front_y + 20) as f32,
-                3.5,
-                theme.led_color,
-                led_active,
-            );
-        }
-        ConsoleDeckKind::HomeTopLoader => {
-            draw_front_lip_shell(&mut canvas, cx, front_y, cw, front_h, 5.0, mx, mw, &pal);
-            for i in 0..4 {
-                canvas.fill_rect_blend(cx + 18, front_y + 14 + i * 6, 36, 2, pal.recess);
-            }
-            canvas.fill_rounded_rect(cx + cw - 52, front_y + 15, 16, 8, 2.0, pal.recess);
-            draw_led_dot(
-                &mut canvas,
-                (cx + cw - 24) as f32,
-                (front_y + 19) as f32,
-                3.6,
-                theme.led_color,
-                led_active,
-            );
-        }
-        ConsoleDeckKind::HomeFrontLoader => {
-            draw_front_lip_shell(&mut canvas, cx, front_y, cw, front_h, 2.0, mx, mw, &pal);
-            canvas.fill_rect_blend(cx + 12, front_y + 12, cw - 24, 10, pal.recess);
-            canvas.fill_rect_blend(cx + 12, front_y + 22, cw - 24, 1, pal.outline.with_alpha(90));
-            let led_x = cx + 22;
-            let led_y = front_y + 30;
-            if led_active {
-                canvas.draw_radial_glow(
-                    (led_x + 5) as f32,
-                    (led_y + 2) as f32,
-                    14.0,
-                    theme.led_color,
-                    130,
-                );
-            }
-            canvas.fill_rounded_rect(led_x, led_y, 10, 5, 1.5, theme.led_color);
-        }
-        ConsoleDeckKind::OpticalDrive => {
-            draw_front_lip_shell(&mut canvas, cx, front_y, cw, front_h, 6.0, mx, mw, &pal);
-            canvas.stroke_circle(
-                (cx + 26) as f32,
-                (front_y + 20) as f32,
-                4.5,
-                1.4,
-                pal.outline,
-            );
-            draw_led_dot(
-                &mut canvas,
-                (cx + cw - 24) as f32,
-                (front_y + 20) as f32,
-                3.6,
-                theme.led_color,
-                led_active,
-            );
-        }
-    }
-
-    canvas
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_front_lip_shell(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    radius: f32,
-    mouth_x: i32,
-    mouth_w: i32,
-    pal: &DeckPalette,
-) {
-    canvas.fill_stroke_rounded_rect(
-        cx,
-        front_y,
-        cw,
-        front_h,
-        radius,
-        pal.stroke_w,
-        pal.body,
-        pal.outline,
-    );
-    canvas.fill_rect_blend(mouth_x, front_y, mouth_w, 1, pal.rim_highlight);
-}
-
-fn draw_led_dot(
-    canvas: &mut PixelCanvas,
-    cx: f32,
-    cy: f32,
-    radius: f32,
-    led: Color,
-    active: bool,
-) {
-    let glow_r = if active { radius * 4.2 } else { radius * 2.2 };
-    let glow_a = if active { 125 } else { 42 };
-    canvas.draw_radial_glow(cx, cy, glow_r, led, glow_a);
-    let body_col = if active {
-        led
-    } else {
-        led.lerp(Color::rgb(255, 255, 255), 0.1)
-    };
-    canvas.fill_circle(cx, cy, radius, body_col);
-    canvas.fill_circle(
-        cx - radius * 0.28,
-        cy - radius * 0.28,
-        (radius * 0.34).max(0.8),
-        Color::rgba(255, 255, 255, if active { 210 } else { 130 }),
-    );
+    crate::console_shapes::render_console_front_for_shape(
+        width,
+        height,
+        theme,
+        representative_shape_for_deck(deck_kind),
+        led_active,
+    )
 }
 
 fn apply_backdrop_pattern(

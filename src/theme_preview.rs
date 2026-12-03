@@ -3,8 +3,14 @@ use std::path::{Path, PathBuf};
 
 use image::RgbaImage;
 
-use crate::cart_renderer::{render_cartridge_for_theme, PixelCanvas, RenderedCart};
+use crate::cart_renderer::{
+    render_cartridge_for_theme, render_disc_media_for_theme, MediaRenderVariant, PixelCanvas,
+    RenderedCart,
+};
 use crate::config::AppearanceMode;
+use crate::console_shapes::{
+    render_console_back_for_shape, render_console_front_for_shape, seated_cart_bottom_y,
+};
 use crate::library::GameEntry;
 use crate::media_style::MediaStyle;
 use crate::preview;
@@ -63,6 +69,204 @@ pub fn render_all_theme_screenshots(out_dir: &Path) -> Result<Vec<PathBuf>, Stri
     }
 
     Ok(out_paths)
+}
+
+const CONSOLE_SAMPLES: &[(&str, &str)] = &[
+    ("GBA", "Super Mario Advance"),
+    ("GB", "Tetris"),
+    ("GBC", "The Legend of Zelda Oracle of Seasons"),
+    ("SNES", "Chrono Trigger"),
+    ("NES", "Super Mario Bros. 3"),
+    ("N64", "The Legend of Zelda Ocarina of Time"),
+    ("MD", "Sonic the Hedgehog 2"),
+    ("SMS", "Phantasy Star"),
+    ("GG", "Sonic Chaos"),
+    ("PCE", "Bonk's Adventure"),
+    ("NGP", "SNK vs. Capcom Match of the Millennium"),
+    ("WS", "Final Fantasy"),
+    ("A2600", "Pitfall!"),
+    ("NDS", "Mario Kart DS"),
+    ("PS", "Metal Gear Solid"),
+    ("DC", "Jet Set Radio"),
+    ("PSP", "Lumines"),
+    ("MVS", "Metal Slug 3"),
+    ("PICO", "Celeste Classic"),
+];
+
+pub fn render_all_console_screenshots(out_dir: &Path) -> Result<Vec<PathBuf>, String> {
+    fs::create_dir_all(out_dir)
+        .map_err(|e| format!("failed to create console output dir {}: {e}", out_dir.display()))?;
+
+    let text = TextEngine::load(None)?;
+    let registry = ThemeRegistry::builtin_only();
+    let zen_light = registry
+        .get(registry.find_index("single-zen"))
+        .resolved_for_appearance(AppearanceMode::Light);
+    let ink_dark = registry
+        .get(registry.find_index("editorial-ink"))
+        .resolved_for_appearance(AppearanceMode::Dark);
+
+    let mut out_paths = Vec::with_capacity(CONSOLE_SAMPLES.len() + 2);
+    let mut standard_tiles = Vec::with_capacity(CONSOLE_SAMPLES.len());
+    let mut ink_tiles = Vec::with_capacity(CONSOLE_SAMPLES.len());
+
+    for (idx, (tag, title)) in CONSOLE_SAMPLES.iter().enumerate() {
+        let entry = make_console_sample_entry(tag, title);
+        let tile_std = render_console_closeup(&text, &zen_light, &entry);
+        let filename = format!("{:02}_{tag}.png", idx + 1);
+        let path = out_dir.join(filename);
+        save_canvas_png(&tile_std, &path)?;
+        out_paths.push(path);
+        standard_tiles.push(tile_std);
+
+        ink_tiles.push(render_console_closeup(&text, &ink_dark, &entry));
+    }
+
+    let sheet_std_path = out_dir.join("contact_sheet_consoles_standard.png");
+    let sheet_std = compose_console_contact_sheet(&standard_tiles, zen_light.backdrop_bottom);
+    save_canvas_png(&sheet_std, &sheet_std_path)?;
+    out_paths.push(sheet_std_path);
+
+    let sheet_ink_path = out_dir.join("contact_sheet_consoles_ink.png");
+    let sheet_ink = compose_console_contact_sheet(&ink_tiles, ink_dark.backdrop_bottom);
+    save_canvas_png(&sheet_ink, &sheet_ink_path)?;
+    out_paths.push(sheet_ink_path);
+
+    Ok(out_paths)
+}
+
+fn make_console_sample_entry(tag: &str, title: &str) -> GameEntry {
+    GameEntry {
+        id: format!("console-sample:{tag}"),
+        title: title.to_string(),
+        raw_name: format!("{title}.{tag}"),
+        system_tag: tag.to_string(),
+        system_name: tag.to_string(),
+        rom_path: PathBuf::from("/tmp/sample.rom"),
+        emu_path: PathBuf::from("/tmp/emu.sh"),
+        boxart_path: None,
+        rel_path: format!("/Roms/{tag}/{title}"),
+        alias: None,
+    }
+}
+
+fn render_console_closeup(text: &TextEngine, theme: &Theme, game: &GameEntry) -> PixelCanvas {
+    const FRAME_W: i32 = 640;
+    const FRAME_H: i32 = 480;
+    const CROP_Y: i32 = 160;
+    const CROP_H: i32 = FRAME_H - CROP_Y;
+
+    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let g = LayoutGeometry::new(FRAME_W, FRAME_H, theme.layout);
+    let mut full = render_backdrop(
+        g.width,
+        g.height,
+        theme,
+        style.backdrop_color,
+        style.accent_color,
+    );
+
+    let back = render_console_back_for_shape(g.width, g.height, theme, style.shape);
+    full.blit_canvas(&back, 0, g.console_y);
+
+    let slot_clip_y = g.console_slot_y + 4;
+    if style.shape.is_disc_based() {
+        let disc = render_disc_media_for_theme(game, text, theme);
+        let disc_size = (g.hero_h as f32) * style.shape.relative_scale() * 0.85;
+        let dst_x = (g.width as f32 - disc_size) * 0.5;
+        let dst_y = g.console_slot_y as f32 - disc_size * 0.55;
+        blit_cart_rotated_clipped(&mut full, &disc, dst_x, dst_y, disc_size, disc_size, 0.0, 1.0, 1.0, slot_clip_y);
+    } else {
+        let variant = if theme.layout == LayoutMode::EditorialInk {
+            MediaRenderVariant::InkColor
+        } else {
+            MediaRenderVariant::Standard
+        };
+        let cart = render_cartridge_for_theme(game, text, theme, variant);
+        let draw_h = (g.hero_h as f32) * style.shape.relative_scale();
+        let draw_w = draw_h * style.aspect_ratio;
+        let target_bottom = seated_cart_bottom_y(&g, style.shape, draw_h);
+        let dst_x = (g.width as f32 - draw_w) * 0.5;
+        let dst_y = target_bottom - draw_h;
+        let angle = if style.shape.flips_on_insert() {
+            180.0
+        } else {
+            0.0
+        };
+        blit_cart_rotated_clipped(
+            &mut full,
+            &cart,
+            dst_x,
+            dst_y,
+            draw_w,
+            draw_h,
+            angle,
+            1.0,
+            1.0,
+            slot_clip_y,
+        );
+    }
+
+    let front = render_console_front_for_shape(g.width, g.height, theme, style.shape, true);
+    full.blit_canvas(&front, 0, g.console_y);
+
+    let mut cropped = PixelCanvas::new(FRAME_W, CROP_H);
+    let src_start = (CROP_Y * FRAME_W * 4) as usize;
+    cropped.data.copy_from_slice(&full.data[src_start..]);
+
+    let tag_size = 16.0;
+    let tag_w = text.measure_width(&game.system_tag, tag_size);
+    let pill_w = tag_w + 18;
+    let pill_h = text.line_height(tag_size) + 8;
+    cropped.fill_stroke_rounded_rect(
+        14,
+        12,
+        pill_w,
+        pill_h,
+        4.0,
+        1.2,
+        theme.pill_bg,
+        theme.rule_color,
+    );
+    text.draw_on_canvas_centered(
+        &mut cropped,
+        &game.system_tag,
+        14 + pill_w / 2,
+        12 + (pill_h - text.line_height(tag_size)) / 2,
+        tag_size,
+        theme.pill_text,
+    );
+
+    cropped
+}
+
+fn compose_console_contact_sheet(tiles: &[PixelCanvas], bg_color: Color) -> PixelCanvas {
+    const COLS: i32 = 5;
+    const GAP: i32 = 16;
+    let tile_w = tiles.first().map_or(640, |t| t.width);
+    let tile_h = tiles.first().map_or(320, |t| t.height);
+    let rows = ((tiles.len() as i32) + COLS - 1) / COLS;
+    let width = GAP * (COLS + 1) + COLS * tile_w;
+    let height = GAP * (rows + 1) + rows * tile_h;
+    let mut sheet = PixelCanvas::new(width, height);
+    sheet.fill_rect_blend(0, 0, width, height, bg_color);
+
+    for (idx, tile) in tiles.iter().enumerate() {
+        let col = (idx as i32) % COLS;
+        let row = (idx as i32) / COLS;
+        let x = GAP + col * (tile_w + GAP);
+        let y = GAP + row * (tile_h + GAP);
+        sheet.blit_canvas(tile, x, y);
+    }
+
+    sheet
+}
+
+fn save_canvas_png(canvas: &PixelCanvas, path: &Path) -> Result<(), String> {
+    let img = RgbaImage::from_raw(canvas.width as u32, canvas.height as u32, canvas.data.clone())
+        .ok_or_else(|| format!("invalid image buffer for {}", path.display()))?;
+    img.save(path)
+        .map_err(|e| format!("failed to save {}: {e}", path.display()))
 }
 
 fn render_theme_frame(
@@ -236,6 +440,34 @@ fn blit_cart_rotated(
     alpha_f: f32,
     tint_f: f32,
 ) {
+    let max_y = canvas.height;
+    blit_cart_rotated_clipped(
+        canvas,
+        src,
+        dst_x,
+        dst_y,
+        dst_w,
+        dst_h,
+        angle_deg,
+        alpha_f,
+        tint_f,
+        max_y,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn blit_cart_rotated_clipped(
+    canvas: &mut PixelCanvas,
+    src: &RenderedCart,
+    dst_x: f32,
+    dst_y: f32,
+    dst_w: f32,
+    dst_h: f32,
+    angle_deg: f32,
+    alpha_f: f32,
+    tint_f: f32,
+    clip_max_y: i32,
+) {
     if src.width <= 0 || src.height <= 0 || dst_w <= 1.0 || dst_h <= 1.0 {
         return;
     }
@@ -249,7 +481,9 @@ fn blit_cart_rotated(
     let x0 = ((dst_x.floor() as i32) - pad).max(0);
     let y0 = ((dst_y.floor() as i32) - pad).max(0);
     let x1 = ((dst_x + dst_w).ceil() as i32 + pad).min(canvas.width);
-    let y1 = ((dst_y + dst_h).ceil() as i32 + pad).min(canvas.height);
+    let y1 = ((dst_y + dst_h).ceil() as i32 + pad)
+        .min(canvas.height)
+        .min(clip_max_y);
 
     for py in y0..y1 {
         for px in x0..x1 {

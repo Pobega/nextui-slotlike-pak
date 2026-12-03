@@ -223,6 +223,7 @@ pub struct CliOptions {
     pub preview: bool,
     pub render_samples: Option<PathBuf>,
     pub render_themes: Option<PathBuf>,
+    pub render_consoles: Option<PathBuf>,
 }
 
 impl CliOptions {
@@ -240,6 +241,7 @@ impl CliOptions {
             preview: false,
             render_samples: None,
             render_themes: None,
+            render_consoles: None,
         };
         let mut iter = args.into_iter().skip(1);
         while let Some(arg) = iter.next() {
@@ -267,6 +269,10 @@ impl CliOptions {
                 "--render-themes" => {
                     let val = iter.next().ok_or("--render-themes requires a directory")?;
                     opts.render_themes = Some(PathBuf::from(val));
+                }
+                "--render-consoles" => {
+                    let val = iter.next().ok_or("--render-consoles requires a directory")?;
+                    opts.render_consoles = Some(PathBuf::from(val));
                 }
                 other => return Err(format!("unknown argument: {other}")),
             }

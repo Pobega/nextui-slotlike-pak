@@ -4,13 +4,12 @@ use crate::cart_renderer::{
     render_cartridge_for_theme, render_disc_media_for_theme, render_disc_tray_for_theme,
     MediaRenderVariant,
 };
+use crate::console_shapes::{render_console_back_for_shape, render_console_front_for_shape};
 use crate::library::GameEntry;
-use crate::media_style::ConsoleDeckKind;
+use crate::media_style::MediaShape;
 use crate::sdl::{Color, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
-use crate::theme::{
-    render_backdrop, render_console_back, render_console_front, LayoutMode, Theme,
-};
+use crate::theme::{render_backdrop, LayoutMode, Theme};
 
 const MAX_CACHE_SLOTS: usize = 36;
 const MAX_RENDERS_PER_FRAME: usize = 3;
@@ -44,7 +43,7 @@ struct ConsoleBackKey {
     height: i32,
     theme_id: String,
     layout: LayoutMode,
-    deck_kind: ConsoleDeckKind,
+    shape: MediaShape,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -53,7 +52,7 @@ struct ConsoleFrontKey {
     height: i32,
     theme_id: String,
     layout: LayoutMode,
-    deck_kind: ConsoleDeckKind,
+    shape: MediaShape,
     led_active: bool,
 }
 
@@ -212,18 +211,18 @@ impl ArtCache {
         width: i32,
         height: i32,
         theme: &Theme,
-        deck_kind: ConsoleDeckKind,
+        shape: MediaShape,
     ) -> Option<&SdlTexture> {
         let key = ConsoleBackKey {
             width,
             height,
             theme_id: theme.cache_key(),
             layout: theme.layout,
-            deck_kind,
+            shape,
         };
         let needs_render = !matches!(&self.console_back, Some((k, _)) if k == &key);
         if needs_render {
-            let canvas = render_console_back(width, height, theme, deck_kind);
+            let canvas = render_console_back_for_shape(width, height, theme, shape);
             let tex = renderer
                 .create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
                 .ok()?;
@@ -238,7 +237,7 @@ impl ArtCache {
         width: i32,
         height: i32,
         theme: &Theme,
-        deck_kind: ConsoleDeckKind,
+        shape: MediaShape,
         led_active: bool,
     ) -> Option<&SdlTexture> {
         let key = ConsoleFrontKey {
@@ -246,12 +245,12 @@ impl ArtCache {
             height,
             theme_id: theme.cache_key(),
             layout: theme.layout,
-            deck_kind,
+            shape,
             led_active,
         };
         let needs_render = !matches!(&self.console_front, Some((k, _)) if k == &key);
         if needs_render {
-            let canvas = render_console_front(width, height, theme, deck_kind, led_active);
+            let canvas = render_console_front_for_shape(width, height, theme, shape, led_active);
             let tex = renderer
                 .create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
                 .ok()?;

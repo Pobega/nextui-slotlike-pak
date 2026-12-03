@@ -969,13 +969,12 @@ fn render_frame(
     draw_header(renderer, text, m, &app.status, theme);
 
     if matches!(app.overlay, OverlayMode::None) {
-        let deck_kind = style.shape.console_deck_kind();
         let rise = console_rise_progress(app.insert_phase);
         let led_active = matches!(app.insert_phase, InsertPhase::PreviewHold { .. })
             || matches!(app.insert_phase, InsertPhase::Inserting { elapsed, total, .. } if total > 0.0 && elapsed / total >= 0.72)
             || matches!(app.insert_phase, InsertPhase::Ejecting { elapsed, total, .. } if total > 0.0 && elapsed / total < 0.35);
 
-        draw_console_back(renderer, art_cache, m, theme, deck_kind, rise);
+        draw_console_back(renderer, art_cache, m, theme, style.shape, rise);
 
         if !app.collection.games.is_empty() {
             draw_carousel(
@@ -994,7 +993,7 @@ fn render_frame(
             draw_empty_state(renderer, text, m, &app.cfg.collection, theme);
         }
 
-        draw_console_front(renderer, art_cache, m, theme, deck_kind, led_active, rise);
+        draw_console_front(renderer, art_cache, m, theme, style.shape, led_active, rise);
 
         if let Some(game) = app.collection.games.get(app.game_idx) {
             draw_focus_caption(
