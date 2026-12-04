@@ -1,13 +1,36 @@
 # Slotlike (`Slotlike.pak`)
 
-A tactile, physical-media shelf launcher UI (cartridges & optical discs) for NextUI on Anbernic H700 handhelds (`RG35XX Plus/H/SP/2024`, `RG34XX/SP`, `RG40XX H/V`, `RG CubeXX`, `RG28XX`) and TrimUI `tg5040` handhelds (`TrimUI Smart Pro`, `TrimUI Brick`).
+A tactile, physical-media shelf-like launcher for **[NextUI](https://github.com/LoveRetro/NextUI)**.
 
-Slotlike displays a **single curated shelf** backed by a standard NextUI collection file (`Collections/Slotlike.txt`, configurable via `collection=` in `slotlike.cfg`). It starts up instantly without scanning `/Roms/`, and reuses your existing NextUI emulators, `map.txt` aliases, `.m3u` multi-disc playlists, `.media/` boxart, and `recent.txt`.
+<p align="center">
+  <img src="docs/images/hero_card_fan_dark.png" alt="Slotlike Card Fan Dark theme showing PlayStation jewel case flanked by GBA and SNES cartridges" width="640">
+</p>
+
+Slotlike displays a single curated carousel of games backed by your NextUI library. The game list is sourced from `Collections/Slotlike.txt` which can be managed in either NextUI or Slotlike directly.
+
+It starts up pretty quick since it avoids scanning `/Roms/` and reuses your existing NextUI emulators, ROMs, settings and boxart.
+
+## Why?
+
+Because having 2500 games on an SD card sometimes gives my ADHD too much to focus on. Inspired by Slot, I wanted to create a similar experience that didn't require needing an entirely separate CFW from the one I already setup and loved.
+
+## Features
+- **Minarch settings**: allows overriding Minarch to get a really minimalist experience. You can flip Minarch to simple mode (replacing Options with Reset in the menu), or completely drop the Menu altogether.
+- **Save&Exit, Load on boot**: The default experience binds Menu+Start to save & exit, which writes your current progress to save slot 0. Next time you load the game it will automatically start exactly where you left off!
+- **Autoboot to Slotlike**: by turning this setting ON Slotlike will create a boot hook. Next time you restart your device it will immediately go into Slotlike! (press B or select "Exit to NextUI" anytime to get back to the full NextUI experience.) Note that you can also bypass this autoboot by holding B or Menu during startup to go directly into NextUI.
+
+## Themes Showcase
+
+*Clockwise from top-left: `Single Zen`, `Editorial Ink`, `Card Fan (Dark)`, and `Hi-Fi Geometric` (shown with original placeholder cover art).*
+
+<p align="center">
+  <img src="docs/images/themes_showcase.png" alt="Four built-in Slotlike themes: Single Zen, Editorial Ink, Hi-Fi Geometric, and Card Fan Dark" width="760">
+</p>
 
 ## Installation
 
-1. Download or build `Slotlike.pak.zip`.
-2. Copy `Slotlike.pak` into `/mnt/SDCARD/Tools/<platform>/Slotlike.pak/` on your SD card (`h700` or `tg5040`), or push directly over ADB (`make push PUSH_PLATFORM=tg5040` or `make push PUSH_PLATFORM=h700`).
+1. Download `Slotlike.pak.zip` from the latest release (or build it with `make release`).
+2. Extract `Slotlike.pak` into `/mnt/SDCARD/Tools/<platform>/Slotlike.pak/` on your SD card (`h700` or `tg5040`), or push directly over ADB (`make push PUSH_PLATFORM=h700` or `make push PUSH_PLATFORM=tg5040`).
 3. Launch **Slotlike** from NextUI's **Tools** menu.
 
 ## Controls
@@ -30,7 +53,7 @@ Slotlike displays a **single curated shelf** backed by a standard NextUI collect
 Switch themes live under **Menu → Settings → Theme** (or press `Q`/`E` directly on the shelf in `--preview` mode). Four structural layouts are built in:
 
 - **`single-zen`** *(default)* — Warm ivory single-hero stage with minimal slot lip and emerald LED.
-- **`editorial-ink`** — Archival paper with black-ink line-art flanks, vivid color cover pop on the focused title, and line-art fantasy console deck.
+- **`editorial-ink`** — Archival paper with black-ink line-art flanks, vivid color cover pop on the focused title, and line-art console decks.
 - **`hifi-geometric`** — Matte light-gray divided by crisp 1px rules with ghosted edge silhouettes and a full-width dark slot bar.
 - **`card-fan`** — Deep sage-charcoal studio with a gentle wide-fanned arc and pill pagination.
 
@@ -50,14 +73,14 @@ Every PNG and font is optional — Slotlike falls back to its built-in renderer 
 
 ## Settings, Minarch Settings & Boot Failsafe
 
-Inside **Menu → Settings**:
+**Menu → Settings**:
 
-- **Theme**: Cycles between built-in and custom themes.
-- **Appearance**: Switches between `Theme Default`, `Light`, and `Dark` variants.
-- **Boot into Slotlike**: Writes a composable NextUI boot hook at `$USERDATA_PATH/.hooks/boot.d/99-slotlike.sync.sh`. To bypass Slotlike on boot and fall back into stock NextUI, hold **`B`** or **`MENU`** while the device powers on. Turning it to `OFF` removes the hook file cleanly.
+- **Theme**: Switch between different themes.
+- **Appearance**: `Theme Default`, `Light`, and `Dark`.
+- **Boot into Slotlike**: Writes a NextUI boot hook to auto-boot into Slotlike. To bypass Slotlike on boot hold **`B`** or **`MENU`** during power on. Changing the setting back to `OFF` removes the hooks.
 - **Sound Effects**: Toggles UI audio cues (`ON` / `OFF`).
 
-Inside **Menu → Minarch Settings** *(applied only to ROMs launched from Slotlike; never mutates stock NextUI config)*:
+**Menu → Minarch Settings** *(applied only to ROMs launched from Slotlike; never mutates stock NextUI config)*:
 
 - **Disable Emulator Menus** *(default `ON`)*: Swallows plain `Menu` taps in MinArch and binds **`Menu + Start`** to **Save & Quit** in memory via `libslotlike_simple.so` (`Menu + Vol±` brightness chords keep working).
 - **Simple Mode** *(default `OFF`)*: Enables MinArch's built-in Simple Mode in memory (hiding Options/Save/Load if emulator menus are enabled) without writing `enable-simple-mode` to your SD card.
@@ -86,3 +109,22 @@ make push PUSH_PLATFORM=h700
 # Push an already-built package without rebuilding
 make push-only PUSH_PLATFORM=h700
 ```
+
+## Special Thanks
+
+- **[NextUI](https://github.com/LoveRetro/NextUI)** — For the clean, fast handheld CFW, MinArch, composable hook system, and cross-compilation toolchains that make Paks like this possible.
+- **[Slot](https://github.com/slot-cfw/slot)** — For inspiring the tactile, physical-media cartridge-and-disc launcher experience that Slotlike is built around.
+
+## AI Disclosure
+
+I'll just be up front about this; this entire project was heavily developed using AI assistance.
+
+Truthfully I am a full time software engineer and I wouldn't have the time to work on stuff like this without AI making it much easier. I have not audited every line of code in this project. I was heavily involved with the project, from design to testing to iterating, but most of the work was done by my LLM.
+
+The one thing I do attempt to do is write the majority of the documentation, focus on thinking about real world edge cases, and try to keep a leash on my agents to make sure that changes we are making on your device are non-destructive and reasonable from an operating systems design perspective.
+
+If that's a problem for you that's fine, there are other projects you can use.
+
+## License
+
+Released under the [MIT License](LICENSE).
