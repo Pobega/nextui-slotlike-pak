@@ -1077,11 +1077,11 @@ fn draw_surface_details(
         MediaShape::MsxCart => draw_details_msx(canvas, bx, by, bw, bh, pal),
         MediaShape::VirtualBoy => draw_details_vb(canvas, bx, by, bw, bh, pal),
         MediaShape::DsCard => draw_details_ds(canvas, bx, by, bw, bh, pal),
-        MediaShape::JewelCase | MediaShape::SaturnLongbox => {
-            draw_details_jewel(canvas, bx, by, bw, bh, pal)
+        MediaShape::JewelCase => draw_details_jewel(canvas, bx, by, bw, bh, true, pal),
+        MediaShape::SaturnLongbox | MediaShape::SegaCdCase => {
+            draw_details_jewel(canvas, bx, by, bw, bh, false, pal)
         }
         MediaShape::DreamcastCase => draw_details_dreamcast(canvas, bx, by, bw, bh, pal),
-        MediaShape::SegaCdCase => draw_details_segacd_case(canvas, bx, by, bw, bh, pal),
         MediaShape::FamicomDisk => draw_details_fds_case(canvas, bx, by, bw, bh, pal),
         MediaShape::UmdCase => draw_details_umd(canvas, bx, by, bw, bh, pal),
         MediaShape::ArcadeMvs => draw_details_mvs(canvas, bx, by, bw, bh, pal),
@@ -2644,6 +2644,7 @@ fn draw_details_jewel(
     by: i32,
     bw: i32,
     bh: i32,
+    ribbed: bool,
     pal: &SurfacePalette,
 ) {
     let spine_w = (bw as f32 * 0.095).round() as i32;
@@ -2659,18 +2660,20 @@ fn draw_details_jewel(
         canvas.fill_stroke_rounded_rect(
             spine_x, spine_y, inner_w, spine_h, 1.5, 1.1, pal.paper, pal.ink,
         );
-        for i in 0..bead_count {
-            let gy = spine_y + (i as f32 * pitch).round() as i32 + 1;
-            canvas.fill_stroke_rounded_rect(
-                spine_x + 2,
-                gy,
-                inner_w - 4,
-                (bead_h - 1).max(3),
-                (bead_h as f32 * 0.45).min(4.0),
-                1.0,
-                pal.paper,
-                pal.ink.with_alpha(155),
-            );
+        if ribbed {
+            for i in 0..bead_count {
+                let gy = spine_y + (i as f32 * pitch).round() as i32 + 1;
+                canvas.fill_stroke_rounded_rect(
+                    spine_x + 2,
+                    gy,
+                    inner_w - 4,
+                    (bead_h - 1).max(3),
+                    (bead_h as f32 * 0.45).min(4.0),
+                    1.0,
+                    pal.paper,
+                    pal.ink.with_alpha(155),
+                );
+            }
         }
     } else {
         canvas.fill_rounded_rect(
@@ -2681,124 +2684,39 @@ fn draw_details_jewel(
             1.5,
             Color::rgb(24, 26, 30),
         );
-        for i in 0..bead_count {
-            let gy = spine_y + (i as f32 * pitch).round() as i32 + 1;
-            let bh_i = bead_h.min((spine_y + spine_h - 1 - gy).max(1));
-            let r = (bh_i as f32 * 0.46).min(4.5);
-            canvas.fill_rounded_rect(
-                spine_x + 1,
-                gy,
-                inner_w - 2,
-                bh_i,
-                r,
-                Color::rgb(52, 56, 64),
-            );
-            let hi_h = (bh_i / 2).max(2);
-            canvas.fill_rounded_rect(
-                spine_x + 3,
-                gy + 1,
-                (inner_w - 6).max(4),
-                hi_h,
-                r * 0.6,
-                Color::rgba(132, 138, 152, 145),
-            );
-            canvas.fill_rect_blend(
-                spine_x + 2,
-                gy + bh_i - 1,
-                inner_w - 4,
-                1,
-                Color::rgba(10, 12, 16, 170),
-            );
+        if ribbed {
+            for i in 0..bead_count {
+                let gy = spine_y + (i as f32 * pitch).round() as i32 + 1;
+                let bh_i = bead_h.min((spine_y + spine_h - 1 - gy).max(1));
+                let r = (bh_i as f32 * 0.46).min(4.5);
+                canvas.fill_rounded_rect(
+                    spine_x + 1,
+                    gy,
+                    inner_w - 2,
+                    bh_i,
+                    r,
+                    Color::rgb(52, 56, 64),
+                );
+                let hi_h = (bh_i / 2).max(2);
+                canvas.fill_rounded_rect(
+                    spine_x + 3,
+                    gy + 1,
+                    (inner_w - 6).max(4),
+                    hi_h,
+                    r * 0.6,
+                    Color::rgba(132, 138, 152, 145),
+                );
+                canvas.fill_rect_blend(
+                    spine_x + 2,
+                    gy + bh_i - 1,
+                    inner_w - 4,
+                    1,
+                    Color::rgba(10, 12, 16, 170),
+                );
+            }
         }
     }
 
-    draw_jewel_acrylic_chrome(canvas, bx, by, bw, bh, spine_w, pal);
-}
-
-const SEGACD_STRIPE_DARK: Color = Color::rgb(24, 58, 138);
-const SEGACD_STRIPE_LIGHT: Color = Color::rgb(62, 122, 212);
-const SEGACD_BAND_PERIOD: f32 = 88.0;
-const SEGACD_LIGHT_BAND_RATIO: f32 = 0.42;
-
-#[allow(clippy::too_many_arguments)]
-pub fn draw_segacd_barber_spine(
-    canvas: &mut PixelCanvas,
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-    is_ink: bool,
-    paper: Color,
-    ink: Color,
-) {
-    if w <= 2 || h <= 2 {
-        return;
-    }
-    let x0 = x.max(0);
-    let y0 = y.max(0);
-    let x1 = (x + w).min(canvas.width);
-    let y1 = (y + h).min(canvas.height);
-
-    for py in y0..y1 {
-        for px in x0..x1 {
-            // Broad, slow-sweeping diagonal blue ribbon (~2.5 bands over the spine height)
-            let diag = (px - x) as f32 * 1.45 + (py - y) as f32;
-            let phase = (diag / SEGACD_BAND_PERIOD).rem_euclid(1.0);
-            let col = if is_ink {
-                if phase < 0.08 {
-                    ink.with_alpha(175)
-                } else {
-                    paper
-                }
-            } else {
-                // Smoothly blend transitions so the wide blue bands read like printed foil/ink
-                let band_t = if phase < 0.05 {
-                    phase / 0.05
-                } else if phase < SEGACD_LIGHT_BAND_RATIO {
-                    1.0
-                } else if phase < SEGACD_LIGHT_BAND_RATIO + 0.05 {
-                    1.0 - (phase - SEGACD_LIGHT_BAND_RATIO) / 0.05
-                } else {
-                    0.0
-                };
-                SEGACD_STRIPE_DARK.lerp(SEGACD_STRIPE_LIGHT, band_t)
-            };
-            canvas.blend_px(px, py, col);
-        }
-    }
-
-    if is_ink {
-        canvas.fill_stroke_rounded_rect(x, y, w, h, 1.5, 1.1, Color::rgba(0, 0, 0, 0), ink);
-    } else {
-        let sheen_w = (w / 4).max(2);
-        canvas.fill_rect_blend(x + 2, y + 1, sheen_w, h - 2, Color::rgba(255, 255, 255, 44));
-        canvas.fill_rect_blend(x, y, 1, h, Color::rgb(148, 184, 236));
-        canvas.fill_rect_blend(x + w - 1, y, 1, h, Color::rgb(20, 48, 108));
-        canvas.fill_rect_blend(x, y, w, 1, Color::rgb(132, 172, 228));
-        canvas.fill_rect_blend(x, y + h - 1, w, 1, Color::rgb(18, 42, 96));
-    }
-}
-
-fn draw_details_segacd_case(
-    canvas: &mut PixelCanvas,
-    bx: i32,
-    by: i32,
-    bw: i32,
-    bh: i32,
-    pal: &SurfacePalette,
-) {
-    let spine_w = (bw as f32 * 0.095).round() as i32;
-    let inner_w = (spine_w - 2).max(10);
-    draw_segacd_barber_spine(
-        canvas,
-        bx + 3,
-        by + 3,
-        inner_w,
-        bh - 6,
-        pal.is_ink,
-        pal.paper,
-        pal.ink,
-    );
     draw_jewel_acrylic_chrome(canvas, bx, by, bw, bh, spine_w, pal);
 }
 

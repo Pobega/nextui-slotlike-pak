@@ -1687,33 +1687,17 @@ pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
     ) {
         canvas.fill_beveled_rounded_rect(bx, by, bw, bh, 5.0, Color::rgb(190, 198, 212));
         let spine_w = (bw as f32 * 0.095).round().max(12.0) as i32;
-        if style.shape == MediaShape::SegaCdCase {
-            cart_shapes::draw_segacd_barber_spine(
-                &mut canvas,
-                bx + 2,
-                by + 2,
-                spine_w,
-                bh - 4,
-                false,
-                EDITORIAL_PAPER,
-                EDITORIAL_INK,
-            );
-        } else {
-            canvas.fill_rounded_rect(bx + 2, by + 2, spine_w, bh - 4, 3.0, Color::rgb(30, 32, 36));
-            if matches!(
-                style.shape,
-                MediaShape::JewelCase | MediaShape::SaturnLongbox
-            ) {
-                for i in 0..((bh - 16) / 6) {
-                    canvas.fill_rounded_rect(
-                        bx + 5,
-                        by + 8 + i * 6,
-                        spine_w - 6,
-                        2,
-                        0.5,
-                        Color::rgb(82, 90, 104),
-                    );
-                }
+        canvas.fill_rounded_rect(bx + 2, by + 2, spine_w, bh - 4, 3.0, Color::rgb(30, 32, 36));
+        if style.shape == MediaShape::JewelCase {
+            for i in 0..((bh - 16) / 6) {
+                canvas.fill_rounded_rect(
+                    bx + 5,
+                    by + 8 + i * 6,
+                    spine_w - 6,
+                    2,
+                    0.5,
+                    Color::rgb(82, 90, 104),
+                );
             }
         }
         canvas.fill_rounded_rect(

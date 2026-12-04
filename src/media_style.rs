@@ -125,7 +125,7 @@ impl MediaShape {
 
     pub fn relative_scale(self) -> f32 {
         match self {
-            Self::SaturnLongbox => 1.12,
+            Self::SaturnLongbox | Self::SegaCdCase => 1.12,
             Self::Nes | Self::ArcadeMvs => 1.00,
             Self::UmdCase => 0.96,
             Self::Snes | Self::N64 | Self::AtariCart => 0.88,
@@ -133,11 +133,7 @@ impl MediaShape {
             Self::HuCard | Self::MsxCart | Self::GenericCart => 0.84,
             Self::GameBoy | Self::GameBoyColor => 0.82,
             Self::GameGear => 0.80,
-            Self::JewelCase
-            | Self::DreamcastCase
-            | Self::SegaCdCase
-            | Self::FamicomDisk
-            | Self::Pico8 => 0.78,
+            Self::JewelCase | Self::DreamcastCase | Self::FamicomDisk | Self::Pico8 => 0.78,
             Self::VirtualBoy => 0.76,
             Self::NeoGeoPocket => 0.72,
             Self::GameBoyAdvance | Self::WonderSwan => 0.68,
@@ -449,7 +445,7 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
         },
         MediaShape::SegaCdCase => MediaStyle {
             shape,
-            aspect_ratio: 1.12,
+            aspect_ratio: 0.80,
             shell_color: Color::rgb(26, 34, 52),
             accent_color: Color::rgb(42, 108, 212),
             backdrop_color: Color::rgb(16, 22, 36),

@@ -1532,6 +1532,7 @@ fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
         ("NGPC", 1.83, 1.95),
         ("SMS", 5.0, 5.6),
         ("SATURN", 0.64, 0.72),
+        ("SEGACD", 0.64, 0.72),
         ("VB", 1.24, 1.34),
         ("FDS", 0.94, 1.04),
         ("32X", 1.66, 1.76),
