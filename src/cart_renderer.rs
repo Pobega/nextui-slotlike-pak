@@ -630,7 +630,7 @@ impl PixelCanvas {
 }
 
 pub fn render_cartridge(game: &GameEntry, text_engine: &TextEngine) -> RenderedCart {
-    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let style = MediaStyle::for_game(game);
     render_standard_cartridge(game, text_engine, &style, ShellFinish::SoftStudio)
 }
 
@@ -640,7 +640,7 @@ pub fn render_cartridge_for_theme(
     theme: &Theme,
     variant: MediaRenderVariant,
 ) -> RenderedCart {
-    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let style = MediaStyle::for_game(game);
     let height = BASE_CART_HEIGHT;
     let width = ((height as f32) * style.aspect_ratio).round() as i32;
 
@@ -726,7 +726,6 @@ fn render_standard_cartridge(
             | MediaShape::SaturnLongbox
             | MediaShape::DreamcastCase
             | MediaShape::SegaCdCase
-            | MediaShape::UmdCase
             | MediaShape::MasterSystem
             | MediaShape::Genesis
             | MediaShape::MsxCart
@@ -913,15 +912,7 @@ fn draw_ink_fallback_label(
     let band_h = (rect.h / 5).clamp(20, 28);
     let band_col = accent.lerp(style.accent_color, 0.35);
     fill_clipped_top_band(canvas, &rect.offset(0, 0, -2), band_h, band_col);
-    if style.shape == MediaShape::UmdCase {
-        let cx = rect.x as f32 + rect.w as f32 * 0.5;
-        let cy = rect.y as f32 + rect.h as f32 * 0.5;
-        let hub_r = rect.w.min(rect.h) as f32 * 0.25;
-        canvas.fill_circle(cx, cy, hub_r, paper);
-        canvas.stroke_circle(cx, cy, hub_r, 1.2, ink.with_alpha(150));
-    } else {
-        canvas.fill_rect_blend(rect.x + 2, rect.y + band_h + 2, rect.w - 4, 1, ink);
-    }
+    canvas.fill_rect_blend(rect.x + 2, rect.y + band_h + 2, rect.w - 4, 1, ink);
 
     let left_inset = if style.shape == MediaShape::DreamcastCase {
         (rect.w as f32 * 0.145).round() as i32
@@ -1012,24 +1003,10 @@ fn draw_fallback_label(
         draw_sms_fallback_label(canvas, rect, game, text_engine);
         return;
     }
-    let disc_bg = if style.shape == MediaShape::UmdCase {
-        Color::rgb(218, 224, 232)
-    } else {
-        LABEL_PAPER_COLOR
-    };
-    canvas.fill_label(rect, disc_bg);
+    canvas.fill_label(rect, LABEL_PAPER_COLOR);
 
     let band_h = (rect.h / 5).clamp(20, 30);
     fill_clipped_top_band(canvas, rect, band_h, style.accent_color);
-
-    if style.shape == MediaShape::UmdCase {
-        let cx = rect.x as f32 + rect.w as f32 * 0.5;
-        let cy = rect.y as f32 + rect.h as f32 * 0.5;
-        let hub_r = rect.w.min(rect.h) as f32 * 0.25;
-        canvas.fill_circle(cx, cy, hub_r + 1.5, Color::rgba(40, 48, 60, 75));
-        canvas.fill_circle(cx, cy, hub_r, Color::rgb(246, 248, 252));
-        canvas.stroke_circle(cx, cy, hub_r - 0.5, 1.1, Color::rgba(176, 184, 198, 180));
-    }
 
     let left_inset = if style.shape == MediaShape::DreamcastCase {
         (rect.w as f32 * 0.145).round() as i32
@@ -1430,6 +1407,11 @@ fn compute_well_geometry(shape: MediaShape, width: i32, height: i32) -> (f32, f3
         let cy = height as f32 * 0.5;
         let r = bh as f32 * 0.47;
         (cx, cy, r)
+    } else if shape == MediaShape::UmdCase {
+        let cx = width as f32 * 0.5;
+        let cy = height as f32 * 0.5;
+        let r = ((bw - 16).min(bh - 20) as f32 * 0.5).min(68.0);
+        (cx, cy, r)
     } else {
         let cx = width as f32 * 0.5;
         let cy = height as f32 * 0.5;
@@ -1449,7 +1431,7 @@ fn annulus_coverage(dist: f32, r_inner: f32, r_outer: f32) -> f32 {
 }
 
 pub fn render_disc_tray_for_theme(game: &GameEntry, theme: &Theme) -> RenderedCart {
-    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let style = MediaStyle::for_game(game);
     let height = BASE_CART_HEIGHT;
     let width = ((height as f32) * style.aspect_ratio).round() as i32;
 
@@ -1503,6 +1485,7 @@ fn render_ink_disc_tray(
             | MediaShape::DreamcastCase
             | MediaShape::SegaCdCase
             | MediaShape::FamicomDisk
+            | MediaShape::UmdCase
     ) {
         let _ = render_ink_shell(&mut canvas, style.shape, bx, by, bw, bh, paper, ink);
     } else {
@@ -1546,6 +1529,22 @@ fn render_ink_disc_tray(
             3,
             ink.with_alpha(130),
         );
+    } else if style.shape == MediaShape::UmdCase {
+        let bay_w = (bw as f32 * 0.80).round() as i32;
+        let bay_h = ((bay_w as f32 * 1.04).round() as i32).min(bh - 28);
+        let bay_x = bx + (bw - bay_w) / 2;
+        let bay_y = by + (bh - bay_h) / 2;
+        let cradle_r = bay_w as f32 * 0.48;
+        let bay = LabelBounds::asymmetric(bay_x, bay_y, bay_w, bay_h, cradle_r, 8.0);
+        canvas.fill_stroke_label(&bay, 1.3, Color::rgba(0, 0, 0, 0), ink.with_alpha(170));
+        let notch_w = (bay_w as f32 * 0.28).round() as i32;
+        canvas.fill_rect_blend(
+            bay_x + (bay_w - notch_w) / 2,
+            bay_y + bay_h - 4,
+            notch_w,
+            3,
+            ink.with_alpha(130),
+        );
     } else {
         let (well_cx, well_cy, well_r) = compute_well_geometry(style.shape, width, height);
         canvas.stroke_circle(well_cx, well_cy, well_r, 1.5, ink.with_alpha(175));
@@ -1561,7 +1560,7 @@ fn render_ink_disc_tray(
 }
 
 pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
-    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let style = MediaStyle::for_game(game);
     let height = BASE_CART_HEIGHT;
     let width = ((height as f32) * style.aspect_ratio).round() as i32;
     let mut canvas = PixelCanvas::new(width, height);
@@ -1571,6 +1570,66 @@ pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
     let by = pad;
     let bw = width - pad * 2;
     let bh = height - pad * 2;
+
+    if style.shape == MediaShape::UmdCase {
+        canvas.fill_beveled_rounded_rect(bx, by, bw, bh, 5.0, Color::rgb(214, 220, 230));
+        canvas.fill_rounded_rect(
+            bx + 4,
+            by + 4,
+            bw - 8,
+            bh - 8,
+            4.0,
+            Color::rgb(198, 206, 218),
+        );
+        canvas.fill_rounded_rect(
+            bx + 3,
+            by + 4,
+            4,
+            bh - 8,
+            1.5,
+            Color::rgba(255, 255, 255, 145),
+        );
+        let bay_w = (bw as f32 * 0.80).round() as i32;
+        let bay_h = ((bay_w as f32 * 1.04).round() as i32).min(bh - 28);
+        let bay_x = bx + (bw - bay_w) / 2;
+        let bay_y = by + (bh - bay_h) / 2;
+        let cradle_r = bay_w as f32 * 0.48;
+        let bay_outer = LabelBounds::asymmetric(bay_x, bay_y, bay_w, bay_h, cradle_r, 8.0);
+        canvas.fill_stroke_label(
+            &bay_outer,
+            1.5,
+            Color::rgb(176, 184, 200),
+            Color::rgb(142, 150, 166),
+        );
+        let bay_inner = LabelBounds::asymmetric(
+            bay_x + 2,
+            bay_y + 2,
+            bay_w - 4,
+            bay_h - 4,
+            cradle_r - 2.0,
+            6.5,
+        );
+        canvas.fill_stroke_label(
+            &bay_inner,
+            1.0,
+            Color::rgb(176, 184, 200),
+            Color::rgb(228, 234, 244),
+        );
+        let notch_w = (bay_w as f32 * 0.28).round() as i32;
+        canvas.fill_rounded_rect(
+            bay_x + (bay_w - notch_w) / 2,
+            bay_y + bay_h - 5,
+            notch_w,
+            7,
+            2.5,
+            Color::rgb(156, 164, 180),
+        );
+        return RenderedCart {
+            width,
+            height,
+            rgba: canvas.data,
+        };
+    }
 
     if style.shape == MediaShape::FamicomDisk {
         canvas.fill_beveled_rounded_rect(bx, by, bw, bh, 4.0, Color::rgb(214, 220, 230));
@@ -1792,22 +1851,30 @@ pub fn render_disc_media_for_theme(
     text_engine: &TextEngine,
     theme: &Theme,
 ) -> RenderedCart {
-    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let style = MediaStyle::for_game(game);
     let size = DISC_TEXTURE_SIZE;
     let mut canvas = PixelCanvas::new(size, size);
+    let is_ink = theme.layout == LayoutMode::EditorialInk;
+    let paper = if theme.console_body.a > 0 {
+        theme.console_body
+    } else {
+        EDITORIAL_PAPER
+    };
+    let ink = if theme.console_outline.a > 0 {
+        theme.console_outline
+    } else {
+        EDITORIAL_INK
+    };
     if style.shape == MediaShape::FamicomDisk {
-        let is_ink = theme.layout == LayoutMode::EditorialInk;
-        let paper = if theme.console_body.a > 0 {
-            theme.console_body
-        } else {
-            EDITORIAL_PAPER
-        };
-        let ink = if theme.console_outline.a > 0 {
-            theme.console_outline
-        } else {
-            EDITORIAL_INK
-        };
         draw_fds_disk_card(&mut canvas, is_ink, paper, ink);
+        return RenderedCart {
+            width: size,
+            height: size,
+            rgba: canvas.data,
+        };
+    }
+    if style.shape == MediaShape::UmdCase {
+        draw_umd_shell_media(&mut canvas, game, &style, is_ink, paper, ink);
         return RenderedCart {
             width: size,
             height: size,
@@ -1820,11 +1887,28 @@ pub fn render_disc_media_for_theme(
 }
 
 pub fn render_disc_media(game: &GameEntry, text_engine: &TextEngine) -> RenderedCart {
-    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let style = MediaStyle::for_game(game);
     if style.shape == MediaShape::FamicomDisk {
         let size = DISC_TEXTURE_SIZE;
         let mut canvas = PixelCanvas::new(size, size);
         draw_fds_disk_card(&mut canvas, false, EDITORIAL_PAPER, EDITORIAL_INK);
+        return RenderedCart {
+            width: size,
+            height: size,
+            rgba: canvas.data,
+        };
+    }
+    if style.shape == MediaShape::UmdCase {
+        let size = DISC_TEXTURE_SIZE;
+        let mut canvas = PixelCanvas::new(size, size);
+        draw_umd_shell_media(
+            &mut canvas,
+            game,
+            &style,
+            false,
+            EDITORIAL_PAPER,
+            EDITORIAL_INK,
+        );
         return RenderedCart {
             width: size,
             height: size,
@@ -2113,6 +2197,211 @@ fn draw_fds_disk_card(canvas: &mut PixelCanvas, is_ink: bool, paper: Color, ink:
         canvas.fill_rounded_rect(ridge_x, ridge_y + 1, ridge_w, ridge_h, 2.0, FDS_YELLOW_HI);
         canvas.fill_rounded_rect(ridge_x, ridge_y, ridge_w, ridge_h, 2.0, FDS_YELLOW);
     }
+}
+
+fn umd_shell_sdf(rx: f32, ry: f32, w: f32, h: f32) -> f32 {
+    let cy = h * 0.49;
+    let r_top = (w * 0.49).min(cy);
+    let dx = rx - w * 0.5;
+    let dy = ry - cy;
+    let d_circle = (dx * dx + dy * dy).sqrt() - r_top;
+    let corner_r = (w * 0.145).round();
+    let d_base = rounded_rect_4_sdf(
+        rx,
+        ry,
+        w * 0.5 - r_top,
+        cy,
+        r_top * 2.0,
+        h - cy,
+        4.0,
+        4.0,
+        corner_r,
+        corner_r,
+    );
+    d_circle.min(d_base)
+}
+
+fn draw_umd_shell_media(
+    canvas: &mut PixelCanvas,
+    game: &GameEntry,
+    style: &MediaStyle,
+    is_ink: bool,
+    paper: Color,
+    ink: Color,
+) {
+    const UMD_SHELL_TOP: Color = Color::rgb(246, 248, 252);
+    const UMD_SHELL_BOT: Color = Color::rgb(218, 222, 232);
+    const UMD_SHELL_EDGE: Color = Color::rgb(154, 160, 174);
+    const UMD_WINDOW_DARK: Color = Color::rgb(28, 30, 36);
+    const UMD_SILVER_DISC: Color = Color::rgb(214, 220, 230);
+
+    let size = canvas.width.min(canvas.height);
+    let uw = (size as f32 * 0.90).round() as i32;
+    let uh = (size as f32 * 0.93).round() as i32;
+    let ux0 = (canvas.width - uw) / 2;
+    let uy0 = (canvas.height - uh) / 2;
+    let w = uw as f32;
+    let h = uh as f32;
+
+    for py in (uy0 - 1).max(0)..(uy0 + uh + 1).min(canvas.height) {
+        for px in (ux0 - 1).max(0)..(ux0 + uw + 1).min(canvas.width) {
+            let rx = px as f32 + 0.5 - ux0 as f32;
+            let ry = py as f32 + 0.5 - uy0 as f32;
+            let d = umd_shell_sdf(rx, ry, w, h);
+            let cov = (0.5 - d).clamp(0.0, 1.0);
+            if cov <= 0.0 {
+                continue;
+            }
+            let base = if is_ink {
+                if d > -2.4 {
+                    paper.lerp(ink, ((d + 2.4) / 1.2).clamp(0.0, 1.0))
+                } else {
+                    paper
+                }
+            } else {
+                let mut col = UMD_SHELL_TOP.lerp(UMD_SHELL_BOT, (ry / h).clamp(0.0, 1.0));
+                if d > -2.0 {
+                    col = col.lerp(UMD_SHELL_EDGE, ((d + 2.0) / 2.0).clamp(0.0, 0.72));
+                }
+                col
+            };
+            canvas.blend_px(
+                px,
+                py,
+                base.with_alpha(((base.a as f32) * cov).round() as u8),
+            );
+        }
+    }
+
+    let win_cx = ux0 as f32 + w * 0.5;
+    let win_cy = uy0 as f32 + h * 0.49;
+    let r_outer = size as f32 * 0.42;
+    let r_hole = size as f32 * 0.16;
+
+    if !is_ink {
+        let dedicated_disc = resolve_disc_art_path(game)
+            .as_deref()
+            .and_then(load_artwork_rgba);
+        let fallback_cover = if dedicated_disc.is_none() {
+            game.boxart_path
+                .as_deref()
+                .and_then(|p| load_cover_artwork_rgba(p, style.shape))
+        } else {
+            None
+        };
+
+        let diam = r_outer * 2.0;
+        let x0 = ((win_cx - r_outer - 1.0).floor() as i32).max(0);
+        let y0 = ((win_cy - r_outer - 1.0).floor() as i32).max(0);
+        let x1 = ((win_cx + r_outer + 1.0).ceil() as i32).min(canvas.width);
+        let y1 = ((win_cy + r_outer + 1.0).ceil() as i32).min(canvas.height);
+
+        for py in y0..y1 {
+            for px in x0..x1 {
+                let fx = px as f32 + 0.5;
+                let fy = py as f32 + 0.5;
+                let dx = fx - win_cx;
+                let dy = fy - win_cy;
+                let dist = (dx * dx + dy * dy).sqrt();
+                let cov = annulus_coverage(dist, r_hole, r_outer);
+                if cov <= 0.0 {
+                    continue;
+                }
+                canvas.blend_px(
+                    px,
+                    py,
+                    UMD_WINDOW_DARK.with_alpha((cov * 255.0).round() as u8),
+                );
+
+                if let Some((ref disc_rgba, dw, dh)) = dedicated_disc {
+                    let u = ((fx - (win_cx - r_outer)) / diam).clamp(0.0, 1.0);
+                    let v = ((fy - (win_cy - r_outer)) / diam).clamp(0.0, 1.0);
+                    let sx = (u * dw as f32).clamp(0.0, (dw - 1) as f32);
+                    let sy = (v * dh as f32).clamp(0.0, (dh - 1) as f32);
+                    let step = (dw as f32 / diam).max(dh as f32 / diam);
+                    let sampled = if step > 1.25 {
+                        sample_area_box(disc_rgba, dw, dh, sx, sy, step)
+                    } else {
+                        sample_bilinear(disc_rgba, dw, dh, sx, sy)
+                    };
+                    let a = ((sampled.a as f32) * cov).round() as u8;
+                    if a > 0 {
+                        canvas.blend_px(px, py, sampled.with_alpha(a));
+                    }
+                } else if let Some((ref art_rgba, aw, ah)) = fallback_cover {
+                    let scale = (diam / aw as f32).max(diam / ah as f32);
+                    let crop_w = diam / scale;
+                    let crop_h = diam / scale;
+                    let crop_x0 = (aw as f32 - crop_w) * 0.5;
+                    let crop_y0 = (ah as f32 - crop_h) * 0.5;
+                    let u = ((fx - (win_cx - r_outer)) / diam).clamp(0.0, 1.0);
+                    let v = ((fy - (win_cy - r_outer)) / diam).clamp(0.0, 1.0);
+                    let sx = (crop_x0 + u * crop_w).clamp(0.0, (aw - 1) as f32);
+                    let sy = (crop_y0 + v * crop_h).clamp(0.0, (ah - 1) as f32);
+                    let step = (crop_w / diam).max(crop_h / diam);
+                    let sampled = if step > 1.25 {
+                        sample_area_box(art_rgba, aw, ah, sx, sy, step)
+                    } else {
+                        sample_bilinear(art_rgba, aw, ah, sx, sy)
+                    };
+                    let a = ((sampled.a as f32) * cov).round() as u8;
+                    if a > 0 {
+                        canvas.blend_px(px, py, sampled.with_alpha(a));
+                    }
+                } else {
+                    let groove = ((dist * 0.7).sin() * 5.0) as i16;
+                    let col = if dy < -r_outer * 0.12 {
+                        shift_color(style.accent_color, groove)
+                    } else {
+                        shift_color(UMD_SILVER_DISC, groove - (dy * 0.14) as i16)
+                    };
+                    canvas.blend_px(px, py, col.with_alpha((cov * 255.0).round() as u8));
+                }
+
+                let diag = (fx / canvas.width as f32) * 0.72 + (fy / canvas.height as f32) * 0.54;
+                if (0.28..0.54).contains(&diag) {
+                    let band = (diag - 0.28) / 0.26;
+                    let peak = (band * std::f32::consts::PI).sin();
+                    canvas.blend_px(
+                        px,
+                        py,
+                        Color::rgba(255, 255, 255, (peak * 24.0 * cov).round() as u8),
+                    );
+                }
+            }
+        }
+    }
+
+    if is_ink {
+        canvas.stroke_circle(win_cx, win_cy, r_outer, 1.4, ink);
+        canvas.fill_circle(win_cx, win_cy, r_hole, paper);
+        canvas.stroke_circle(win_cx, win_cy, r_hole, 1.4, ink);
+        canvas.stroke_circle(win_cx, win_cy, r_hole * 0.40, 1.2, ink.with_alpha(175));
+    } else {
+        canvas.stroke_circle(win_cx, win_cy, r_outer + 0.5, 1.8, UMD_SHELL_EDGE);
+        canvas.stroke_circle(
+            win_cx,
+            win_cy,
+            r_outer - 1.0,
+            1.1,
+            Color::rgba(255, 255, 255, 165),
+        );
+        canvas.fill_circle(win_cx, win_cy, r_hole, UMD_SHELL_TOP);
+        canvas.stroke_circle(win_cx, win_cy, r_hole, 1.3, UMD_SHELL_EDGE);
+        canvas.fill_circle(win_cx, win_cy, r_hole * 0.44, Color::rgb(196, 202, 214));
+        canvas.fill_circle(win_cx, win_cy, r_hole * 0.24, Color::rgb(44, 48, 56));
+    }
+
+    let notch_cx = ux0 + (w * 0.855).round() as i32;
+    let notch_cy = uy0 + (h * 0.865).round() as i32;
+    let notch_col = if is_ink {
+        ink.with_alpha(170)
+    } else {
+        Color::rgb(138, 144, 158)
+    };
+    canvas.fill_rounded_rect(notch_cx - 5, notch_cy - 3, 10, 4, 1.5, notch_col);
+    canvas.fill_circle(notch_cx as f32 - 3.5, notch_cy as f32 + 1.5, 2.1, notch_col);
+    canvas.fill_circle(notch_cx as f32 + 3.5, notch_cy as f32 + 1.5, 2.1, notch_col);
 }
 
 fn draw_dedicated_disc_face(
@@ -2445,7 +2734,7 @@ fn render_contact_sheet(
         let cell_y = MARGIN + row * CELL_H;
 
         let entry = make_sample_entry(tag, title);
-        let style = MediaStyle::for_system(&entry.system_tag, &entry.title);
+        let style = MediaStyle::for_game(&entry);
         let rendered = render_cartridge_for_theme(&entry, text_engine, theme, variant);
         let rel = style.shape.relative_scale();
         let draw_w = ((rendered.width as f32) * rel).round().max(16.0) as i32;

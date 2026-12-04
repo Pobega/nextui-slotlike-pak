@@ -806,6 +806,12 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
     assert!(MediaShape::JewelCase.spins_on_insert());
     assert!(MediaShape::SegaCdCase.is_disc_based());
     assert!(MediaShape::SegaCdCase.spins_on_insert());
+    assert_eq!(
+        MediaShape::UmdCase.console_deck_kind(),
+        ConsoleDeckKind::OpticalDrive
+    );
+    assert!(MediaShape::UmdCase.is_disc_based());
+    assert!(!MediaShape::UmdCase.spins_on_insert());
 }
 
 #[test]
@@ -1531,6 +1537,7 @@ fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
         ("32X", 1.66, 1.76),
         ("MSX", 1.44, 1.56),
         ("NDS", 0.88, 0.92),
+        ("PSP", 0.55, 0.63),
     ] {
         let style = MediaStyle::for_system(tag, "");
         let bw = (220.0_f32 * style.aspect_ratio).round() as i32 - 8;
@@ -1544,4 +1551,46 @@ fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
             bounds.h
         );
     }
+}
+
+#[test]
+fn for_game_detects_pc_engine_cd_and_psp_umd_media() {
+    use nextui_slotlike::cart_renderer::{render_disc_media, render_disc_tray};
+    use nextui_slotlike::library::GameEntry;
+    use nextui_slotlike::media_style::{MediaShape, MediaStyle};
+    use nextui_slotlike::text::TextEngine;
+
+    let make_game = |system_tag: &str, system_name: &str, rom_name: &str| GameEntry {
+        id: format!("{system_tag}:{rom_name}"),
+        title: "Sample".to_string(),
+        raw_name: rom_name.to_string(),
+        system_tag: system_tag.to_string(),
+        system_name: system_name.to_string(),
+        rom_path: PathBuf::from(format!("/tmp/{rom_name}")),
+        emu_path: PathBuf::from("/tmp/emu.sh"),
+        boxart_path: None,
+        rel_path: format!("/Roms/{system_name}/{rom_name}"),
+        alias: None,
+    };
+
+    let pce_cd = make_game("PCE", "PC Engine CD (PCE)", "Rondo of Blood.chd");
+    let pce_cue = make_game("PCE", "PC Engine (PCE)", "Ys Book I & II.cue");
+    let pce_hucard = make_game("PCE", "PC Engine (PCE)", "Bonk's Adventure.pce");
+    assert_eq!(MediaStyle::for_game(&pce_cd).shape, MediaShape::JewelCase);
+    assert_eq!(MediaStyle::for_game(&pce_cue).shape, MediaShape::JewelCase);
+    assert_eq!(MediaStyle::for_game(&pce_hucard).shape, MediaShape::HuCard);
+
+    let psp = make_game("PSP", "PlayStation Portable (PSP)", "Lumines.iso");
+    let psp_style = MediaStyle::for_game(&psp);
+    assert_eq!(psp_style.shape, MediaShape::UmdCase);
+    assert!((psp_style.aspect_ratio - 0.62).abs() < 0.001);
+
+    let text_engine = TextEngine::load(None).expect("text engine");
+    let tray = render_disc_tray(&psp);
+    let media = render_disc_media(&psp, &text_engine);
+    assert_eq!(tray.height, 220);
+    assert_eq!(tray.width, 136);
+    assert!(tray.rgba.chunks_exact(4).any(|px| px[3] > 0));
+    assert!(media.width == 196 && media.height == 196);
+    assert!(media.rgba.chunks_exact(4).any(|px| px[3] > 0));
 }

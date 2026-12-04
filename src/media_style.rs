@@ -1,3 +1,4 @@
+use crate::library::GameEntry;
 use crate::sdl::Color;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -63,6 +64,7 @@ impl MediaShape {
                 | MediaShape::DreamcastCase
                 | MediaShape::SegaCdCase
                 | MediaShape::FamicomDisk
+                | MediaShape::UmdCase
         )
     }
 
@@ -101,7 +103,6 @@ impl MediaShape {
             | Self::HuCard
             | Self::NeoGeoPocket
             | Self::WonderSwan
-            | Self::UmdCase
             | Self::Pico8 => ConsoleDeckKind::HandheldFlush,
             Self::GameBoy | Self::GameBoyColor => ConsoleDeckKind::HandheldTall,
             Self::Snes
@@ -117,7 +118,8 @@ impl MediaShape {
             | Self::SaturnLongbox
             | Self::DreamcastCase
             | Self::SegaCdCase
-            | Self::FamicomDisk => ConsoleDeckKind::OpticalDrive,
+            | Self::FamicomDisk
+            | Self::UmdCase => ConsoleDeckKind::OpticalDrive,
         }
     }
 
@@ -125,6 +127,7 @@ impl MediaShape {
         match self {
             Self::SaturnLongbox => 1.12,
             Self::Nes | Self::ArcadeMvs => 1.00,
+            Self::UmdCase => 0.96,
             Self::Snes | Self::N64 | Self::AtariCart => 0.88,
             Self::Genesis | Self::Sega32X | Self::MasterSystem => 0.86,
             Self::HuCard | Self::MsxCart | Self::GenericCart => 0.84,
@@ -134,7 +137,6 @@ impl MediaShape {
             | Self::DreamcastCase
             | Self::SegaCdCase
             | Self::FamicomDisk
-            | Self::UmdCase
             | Self::Pico8 => 0.78,
             Self::VirtualBoy => 0.76,
             Self::NeoGeoPocket => 0.72,
@@ -165,6 +167,34 @@ impl MediaStyle {
         }
         style
     }
+
+    pub fn for_game(game: &GameEntry) -> Self {
+        let upper = game.system_tag.trim().to_ascii_uppercase();
+        if shape_from_tag(&upper) == MediaShape::HuCard && is_pce_cd_game(game) {
+            let shape = MediaShape::JewelCase;
+            let mut style = base_style_for_shape(shape);
+            if let Some(special) = iconic_special_shell(shape, &game.title) {
+                style.shell_color = special;
+            }
+            return style;
+        }
+        Self::for_system(&game.system_tag, &game.title)
+    }
+}
+
+fn is_pce_cd_game(game: &GameEntry) -> bool {
+    if game.system_name.to_ascii_uppercase().contains("CD") {
+        return true;
+    }
+    game.rom_path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "chd" | "cue" | "iso" | "m3u"
+            )
+        })
 }
 
 pub fn shape_from_tag(tag: &str) -> MediaShape {
@@ -437,8 +467,8 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
         },
         MediaShape::UmdCase => MediaStyle {
             shape,
-            aspect_ratio: 1.02,
-            shell_color: Color::rgb(240, 242, 246),
+            aspect_ratio: 0.62,
+            shell_color: Color::rgb(218, 224, 232),
             accent_color: Color::rgb(44, 118, 214),
             backdrop_color: Color::rgb(20, 24, 33),
             slot_bezel_color: Color::rgb(30, 35, 45),

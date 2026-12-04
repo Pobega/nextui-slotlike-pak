@@ -779,7 +779,7 @@ fn move_game(app: &mut AppState, delta: isize, sfx: &SoundBank) {
 }
 
 fn launch_kind_for_game(game: &GameEntry) -> LaunchAnimKind {
-    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let style = MediaStyle::for_game(game);
     if style.shape.is_disc_based() {
         LaunchAnimKind::Disc
     } else {
@@ -1131,7 +1131,7 @@ impl AppState {
 
 fn active_style(collection: &ShelfCollection, game_idx: usize) -> MediaStyle {
     if let Some(game) = collection.games.get(game_idx) {
-        return MediaStyle::for_system(&game.system_tag, &game.title);
+        return MediaStyle::for_game(game);
     }
     MediaStyle::for_system("GBA", "")
 }

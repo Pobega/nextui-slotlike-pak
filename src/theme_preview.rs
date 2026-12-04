@@ -40,7 +40,7 @@ pub fn render_all_theme_screenshots(out_dir: &Path) -> Result<Vec<PathBuf>, Stri
         .games
         .get(FOCUSED_INDEX)
         .ok_or_else(|| "preview library missing focused game".to_string())?;
-    let active_style = MediaStyle::for_system(&focused_game.system_tag, &focused_game.title);
+    let active_style = MediaStyle::for_game(focused_game);
 
     let mut out_paths = Vec::with_capacity(registry.len() * 2);
     for (idx, base_theme) in registry.themes().iter().enumerate() {
@@ -164,7 +164,7 @@ fn render_console_closeup(text: &TextEngine, theme: &Theme, game: &GameEntry) ->
     const CROP_Y: i32 = 160;
     const CROP_H: i32 = FRAME_H - CROP_Y;
 
-    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let style = MediaStyle::for_game(game);
     let g = LayoutGeometry::new(FRAME_W, FRAME_H, theme.layout);
     let mut full = render_backdrop(
         g.width,

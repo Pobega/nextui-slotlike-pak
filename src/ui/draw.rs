@@ -146,7 +146,7 @@ pub fn compute_idle_carousel_poses(
     for slot in visible_slots {
         let idx = slot.rem_euclid(len_isize) as usize;
         let game = &games[idx];
-        let style = MediaStyle::for_system(&game.system_tag, &game.title);
+        let style = MediaStyle::for_game(game);
         let dist = slot as f32 - scroll_pos;
         let abs_dist = dist.abs();
         let focus_t = (1.0 - abs_dist).clamp(0.0, 1.0);
@@ -282,7 +282,7 @@ fn compute_edge_spaced_centers(
             let abs_dist = (slot as f32 - scroll_pos).abs();
             let focus_t = (1.0 - abs_dist).clamp(0.0, 1.0);
             let scale = layout_card_scale(theme, abs_dist, focus_t);
-            let style = MediaStyle::for_system(&game.system_tag, &game.title);
+            let style = MediaStyle::for_game(game);
             (g.hero_h as f32) * scale * style.shape.relative_scale() * style.aspect_ratio
         })
         .collect();
@@ -499,7 +499,7 @@ pub fn draw_carousel(
     let focused_pose = poses.iter().find(|p| p.is_focused).copied();
     let focused_shape = games
         .get(focused_idx)
-        .map(|entry| MediaStyle::for_system(&entry.system_tag, &entry.title).shape);
+        .map(|entry| MediaStyle::for_game(entry).shape);
     let flips_on_insert = focused_shape.is_some_and(MediaShape::flips_on_insert);
     let rise = console_rise_progress(insert_phase);
     let lift_offset = if flips_on_insert { 26.0 } else { 22.0 };
@@ -659,7 +659,7 @@ pub fn draw_carousel(
             let render_angle = pose.angle_deg + if is_focused { focus_angle_extra } else { 0.0 };
             renderer.copy_ex_f(tex, dst, render_angle as f64, Some(center));
         } else {
-            let style = MediaStyle::for_system(&game.system_tag, &game.title);
+            let style = MediaStyle::for_game(game);
             renderer.fill_rect(
                 SdlRect {
                     x: dst_x as i32,
@@ -711,7 +711,7 @@ fn compute_focused_disc_drop_dist(
     let Some(game) = games.get(focused_idx) else {
         return g.height as f32 * 0.5;
     };
-    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let style = MediaStyle::for_game(game);
     let layout = disc_well_layout(&style);
     let (dst_y, draw_h) = match focused_pose {
         Some(fp) => (fp.bottom_y - fp.draw_h, fp.draw_h),
@@ -891,7 +891,7 @@ fn draw_focused_disc_case(
     pose: &DiscAnimPose,
     theme: &Theme,
 ) {
-    let style = MediaStyle::for_system(&game.system_tag, &game.title);
+    let style = MediaStyle::for_game(game);
     let draw_h = card.draw_h;
     let draw_w = card.draw_w;
     let dst_y = card.bottom_y - draw_h + pose.case_lift_extra;

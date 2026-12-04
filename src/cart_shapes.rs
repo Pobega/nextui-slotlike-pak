@@ -442,25 +442,7 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
             d_case.min(d_nub_top).min(d_nub_bot)
         }
         MediaShape::FamicomDisk => rounded_rect_sdf(rx, ry, 0.0, 0.0, w, h, 3.5),
-        MediaShape::UmdCase => {
-            let cy = h * 0.49;
-            let r_top = (w * 0.49).min(cy);
-            let d_circle = ellipse_sdf(rx, ry, w * 0.5, cy, r_top, r_top);
-            let corner_r = (w * 0.145).round();
-            let d_base = rounded_rect_4_sdf(
-                rx,
-                ry,
-                w * 0.5 - r_top,
-                cy,
-                r_top * 2.0,
-                h - cy,
-                4.0,
-                4.0,
-                corner_r,
-                corner_r,
-            );
-            d_circle.min(d_base)
-        }
+        MediaShape::UmdCase => rounded_rect_sdf(rx, ry, 0.0, 0.0, w, h, 5.0),
         MediaShape::ArcadeMvs => rounded_rect_sdf(rx, ry, 0.0, 0.0, w, h, 5.0),
         MediaShape::Pico8 | MediaShape::GenericCart => {
             let d_upper = rounded_rect_sdf(rx, ry, 0.0, 0.0, w, h * 0.87, 7.0);
@@ -612,12 +594,13 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             (bh as f32 * 0.86).round() as i32,
             1.5,
         ),
-        MediaShape::UmdCase => {
-            let diam = (bw.min(bh) as f32 * 0.855).round() as i32;
-            let lx = bx + (bw - diam) / 2;
-            let ly = by + ((bh as f32 * 0.485) - diam as f32 * 0.5).round() as i32;
-            LabelBounds::uniform(lx, ly, diam, diam, diam as f32 * 0.5)
-        }
+        MediaShape::UmdCase => LabelBounds::uniform(
+            bx + (bw as f32 * 0.06).round() as i32,
+            by + (bh as f32 * 0.035).round() as i32,
+            (bw as f32 * 0.88).round() as i32,
+            (bh as f32 * 0.93).round() as i32,
+            2.0,
+        ),
         MediaShape::ArcadeMvs => LabelBounds::uniform(bx + 18, by + 38, bw - 36, bh - 72, 4.0),
         MediaShape::Pico8 | MediaShape::GenericCart => {
             LabelBounds::uniform(bx + 18, by + 34, bw - 36, bh - 56, 5.0)
@@ -770,7 +753,8 @@ pub fn render_shaded_shell(
         | MediaShape::SaturnLongbox
         | MediaShape::DreamcastCase
         | MediaShape::SegaCdCase
-        | MediaShape::FamicomDisk => Color::rgb(212, 218, 226),
+        | MediaShape::FamicomDisk
+        | MediaShape::UmdCase => Color::rgb(212, 218, 226),
         _ => style.shell_color,
     };
     fill_sdf_shaded_shell(canvas, style.shape, bx, by, bw, bh, shell_base, finish);
@@ -2993,28 +2977,6 @@ pub fn draw_post_label_overlay(
     is_ink: bool,
     ink: Color,
 ) {
-    if shape == MediaShape::UmdCase {
-        let cx = label_rect.x as f32 + label_rect.w as f32 * 0.5;
-        let cy = label_rect.y as f32 + label_rect.h as f32 * 0.5;
-        let disc_r = label_rect.w.min(label_rect.h) as f32 * 0.5;
-        if is_ink {
-            canvas.stroke_circle(cx, cy, disc_r - 0.5, 1.4, ink);
-            if has_boxart {
-                canvas.fill_circle(cx, cy, disc_r * 0.36, Color::rgb(244, 241, 234));
-                canvas.stroke_circle(cx, cy, disc_r * 0.36, 1.4, ink);
-            }
-        } else {
-            canvas.stroke_circle(cx, cy, disc_r - 1.2, 2.2, Color::rgba(218, 224, 234, 185));
-            if has_boxart {
-                let hub_r = disc_r * 0.37;
-                canvas.fill_circle(cx, cy, hub_r + 1.5, Color::rgba(28, 32, 40, 95));
-                canvas.fill_circle(cx, cy, hub_r, Color::rgb(242, 244, 248));
-                canvas.stroke_circle(cx, cy, hub_r - 0.5, 1.2, Color::rgba(182, 190, 204, 190));
-            }
-        }
-        return;
-    }
-
     if matches!(
         shape,
         MediaShape::MasterSystem | MediaShape::Genesis | MediaShape::MsxCart | MediaShape::Nes
@@ -3091,30 +3053,77 @@ fn draw_details_umd(
     bh: i32,
     pal: &SurfacePalette,
 ) {
-    let cx = bx as f32 + bw as f32 * 0.50;
-    let cy = by as f32 + bh as f32 * 0.485;
-    let window_r = (bw.min(bh) as f32 * 0.442).max(20.0);
-    let ring_col = if pal.is_ink {
-        pal.seam_dark
-    } else {
-        Color::rgba(156, 164, 178, 175)
-    };
-    canvas.stroke_circle(cx, cy, window_r, 1.8, ring_col);
-    if !pal.is_ink {
-        canvas.stroke_circle(cx, cy, window_r + 1.5, 1.1, Color::rgba(255, 255, 255, 165));
+    const HINGE_W: i32 = 4;
+    let hinge_x = bx + 3;
+
+    if pal.is_ink {
+        let inner = LabelBounds::uniform(bx + 3, by + 3, bw - 6, bh - 6, 3.5);
+        canvas.fill_stroke_label(&inner, 1.0, Color::rgba(0, 0, 0, 0), pal.seam_dark);
+        canvas.fill_rect_blend(
+            hinge_x + HINGE_W,
+            by + 3,
+            1,
+            bh - 6,
+            pal.ink.with_alpha(150),
+        );
+        return;
     }
 
-    // Tiny iconic gamepad orientation pip in the bottom-right white caddy corner.
-    let pip_cx = bx + (bw as f32 * 0.865).round() as i32;
-    let pip_cy = by + (bh as f32 * 0.875).round() as i32;
-    let pip_col = if pal.is_ink {
-        pal.ink.with_alpha(165)
-    } else {
-        Color::rgb(122, 128, 138)
-    };
-    canvas.fill_rounded_rect(pip_cx - 6, pip_cy - 3, 12, 5, 2.0, pip_col);
-    canvas.fill_circle(pip_cx as f32 - 4.5, pip_cy as f32 + 1.8, 2.6, pip_col);
-    canvas.fill_circle(pip_cx as f32 + 4.5, pip_cy as f32 + 1.8, 2.6, pip_col);
+    canvas.fill_rect_blend(bx + 3, by + 2, bw - 6, 2, Color::rgba(255, 255, 255, 135));
+    canvas.fill_rect_blend(
+        bx + 3,
+        by + bh - 4,
+        bw - 6,
+        2,
+        Color::rgba(124, 134, 150, 130),
+    );
+    canvas.fill_rect_blend(
+        bx + bw - 5,
+        by + 4,
+        2,
+        bh - 8,
+        Color::rgba(130, 140, 156, 125),
+    );
+
+    canvas.fill_rounded_rect(
+        hinge_x,
+        by + 4,
+        HINGE_W,
+        bh - 8,
+        1.5,
+        Color::rgba(255, 255, 255, 145),
+    );
+    canvas.fill_rect_blend(
+        hinge_x + HINGE_W,
+        by + 4,
+        1,
+        bh - 8,
+        Color::rgba(116, 126, 142, 145),
+    );
+
+    let frame = LabelBounds::uniform(bx + HINGE_W + 2, by + 4, bw - HINGE_W - 6, bh - 8, 3.0);
+    canvas.fill_stroke_label(
+        &frame,
+        1.0,
+        Color::rgba(0, 0, 0, 0),
+        Color::rgba(148, 158, 174, 130),
+    );
+    canvas.fill_rounded_rect(
+        bx + bw / 2 - 10,
+        by + 2,
+        20,
+        3,
+        1.0,
+        Color::rgba(255, 255, 255, 165),
+    );
+    canvas.fill_rounded_rect(
+        bx + bw / 2 - 10,
+        by + bh - 5,
+        20,
+        3,
+        1.0,
+        Color::rgba(255, 255, 255, 165),
+    );
 }
 
 fn draw_details_mvs(
