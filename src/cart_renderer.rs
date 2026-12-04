@@ -1777,36 +1777,15 @@ pub fn render_disc_media_for_theme(
         };
     }
 
-    let cx = size as f32 * 0.5;
-    let cy = size as f32 * 0.5;
-
-    let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
-    if let Some((art_rgba, aw, ah)) = loaded_art {
-        draw_disc_art_face(&mut canvas, cx, cy, &art_rgba, aw, ah);
-    } else {
-        draw_disc_fallback_face(&mut canvas, cx, cy, &style, game, text_engine);
-    }
-
-    if let Some(overlay_path) = theme.disc_overlay_path() {
-        if let Some((ov_rgba, ow, oh)) = load_image_rgba(&overlay_path) {
-            canvas.blit_stretch(&ov_rgba, ow, oh, 0, 0, size, size);
-        }
-    }
-
-    draw_disc_rings_and_sheen(&mut canvas, cx, cy);
-
-    RenderedCart {
-        width: size,
-        height: size,
-        rgba: canvas.data,
-    }
+    let overlay_path = theme.disc_overlay_path();
+    render_optical_disc_canvas(game, &style, text_engine, overlay_path.as_deref())
 }
 
 pub fn render_disc_media(game: &GameEntry, text_engine: &TextEngine) -> RenderedCart {
     let style = MediaStyle::for_system(&game.system_tag, &game.title);
-    let size = DISC_TEXTURE_SIZE;
-    let mut canvas = PixelCanvas::new(size, size);
     if style.shape == MediaShape::FamicomDisk {
+        let size = DISC_TEXTURE_SIZE;
+        let mut canvas = PixelCanvas::new(size, size);
         draw_fds_disk_card(&mut canvas, false, EDITORIAL_PAPER, EDITORIAL_INK);
         return RenderedCart {
             width: size,
@@ -1814,18 +1793,67 @@ pub fn render_disc_media(game: &GameEntry, text_engine: &TextEngine) -> Rendered
             rgba: canvas.data,
         };
     }
+    render_optical_disc_canvas(game, &style, text_engine, None)
+}
 
+pub fn resolve_disc_art_path(game: &GameEntry) -> Option<std::path::PathBuf> {
+    if let Some(boxart) = game.boxart_path.as_deref() {
+        if let (Some(parent), Some(stem)) = (boxart.parent(), boxart.file_stem()) {
+            let candidate = parent.join(format!("{}.disc.png", stem.to_string_lossy()));
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    if let (Some(rom_dir), Some(stem)) = (game.rom_path.parent(), game.rom_path.file_stem()) {
+        let candidate = rom_dir
+            .join(".media")
+            .join(format!("{}.disc.png", stem.to_string_lossy()));
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn render_optical_disc_canvas(
+    game: &GameEntry,
+    style: &MediaStyle,
+    text_engine: &TextEngine,
+    overlay_path: Option<&Path>,
+) -> RenderedCart {
+    let size = DISC_TEXTURE_SIZE;
+    let mut canvas = PixelCanvas::new(size, size);
     let cx = size as f32 * 0.5;
     let cy = size as f32 * 0.5;
 
-    let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
-    if let Some((art_rgba, aw, ah)) = loaded_art {
-        draw_disc_art_face(&mut canvas, cx, cy, &art_rgba, aw, ah);
+    if let Some((disc_rgba, dw, dh)) = resolve_disc_art_path(game)
+        .as_deref()
+        .and_then(load_artwork_rgba)
+    {
+        draw_dedicated_disc_face(&mut canvas, cx, cy, &disc_rgba, dw, dh);
+        if let Some(ov_path) = overlay_path {
+            if let Some((ov_rgba, ow, oh)) = load_image_rgba(ov_path) {
+                canvas.blit_stretch(&ov_rgba, ow, oh, 0, 0, size, size);
+            }
+        }
+        draw_disc_sheen_only(&mut canvas, cx, cy);
     } else {
-        draw_disc_fallback_face(&mut canvas, cx, cy, &style, game, text_engine);
-    }
+        let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
+        if let Some((art_rgba, aw, ah)) = loaded_art {
+            draw_disc_art_face(&mut canvas, cx, cy, &art_rgba, aw, ah);
+        } else {
+            draw_disc_fallback_face(&mut canvas, cx, cy, style, game, text_engine);
+        }
 
-    draw_disc_rings_and_sheen(&mut canvas, cx, cy);
+        if let Some(ov_path) = overlay_path {
+            if let Some((ov_rgba, ow, oh)) = load_image_rgba(ov_path) {
+                canvas.blit_stretch(&ov_rgba, ow, oh, 0, 0, size, size);
+            }
+        }
+
+        draw_disc_rings_and_sheen(&mut canvas, cx, cy);
+    }
 
     RenderedCart {
         width: size,
@@ -2043,6 +2071,89 @@ fn draw_fds_disk_card(canvas: &mut PixelCanvas, is_ink: bool, paper: Color, ink:
         );
         canvas.fill_rounded_rect(ridge_x, ridge_y + 1, ridge_w, ridge_h, 2.0, FDS_YELLOW_HI);
         canvas.fill_rounded_rect(ridge_x, ridge_y, ridge_w, ridge_h, 2.0, FDS_YELLOW);
+    }
+}
+
+fn draw_dedicated_disc_face(
+    canvas: &mut PixelCanvas,
+    cx: f32,
+    cy: f32,
+    src: &[u8],
+    src_w: u32,
+    src_h: u32,
+) {
+    if src_w == 0 || src_h == 0 {
+        return;
+    }
+    let diam = DISC_R_OUTER * 2.0;
+    let step_x = src_w as f32 / diam;
+    let step_y = src_h as f32 / diam;
+    let use_box = step_x > 1.25 || step_y > 1.25;
+
+    for py in 0..canvas.height {
+        for px in 0..canvas.width {
+            let fx = px as f32 + 0.5;
+            let fy = py as f32 + 0.5;
+            let dx = fx - cx;
+            let dy = fy - cy;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let cov = annulus_coverage(dist, DISC_R_HOLE, DISC_R_OUTER);
+            if cov <= 0.0 {
+                continue;
+            }
+            let u = ((fx - (cx - DISC_R_OUTER)) / diam).clamp(0.0, 1.0);
+            let v = ((fy - (cy - DISC_R_OUTER)) / diam).clamp(0.0, 1.0);
+            let sx = (u * src_w as f32).clamp(0.0, (src_w - 1) as f32);
+            let sy = (v * src_h as f32).clamp(0.0, (src_h - 1) as f32);
+            let sampled = if use_box {
+                sample_area_box(src, src_w, src_h, sx, sy, step_x.max(step_y))
+            } else {
+                sample_bilinear(src, src_w, src_h, sx, sy)
+            };
+            let a = ((sampled.a as f32) * cov).round() as u8;
+            if a > 0 {
+                canvas.blend_px(px, py, sampled.with_alpha(a));
+            }
+        }
+    }
+}
+
+fn draw_disc_sheen_only(canvas: &mut PixelCanvas, cx: f32, cy: f32) {
+    for py in 0..canvas.height {
+        for px in 0..canvas.width {
+            let fx = px as f32 + 0.5;
+            let fy = py as f32 + 0.5;
+            let dx = fx - cx;
+            let dy = fy - cy;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if !(DISC_R_HOLE - 0.5..=DISC_R_OUTER + 0.5).contains(&dist) {
+                let idx = ((py * canvas.width + px) * 4) as usize;
+                canvas.data[idx..idx + 4].fill(0);
+                continue;
+            }
+            // Subtle outer edge bevel and diagonal light sheen without obscuring real disc art
+            if dist >= DISC_R_OUTER - 1.5 {
+                let cov = annulus_coverage(dist, DISC_R_OUTER - 1.5, DISC_R_OUTER);
+                canvas.blend_px(
+                    px,
+                    py,
+                    Color::rgba(148, 154, 166, (cov * 150.0).round() as u8),
+                );
+                continue;
+            }
+            let u = fx / canvas.width as f32;
+            let v = fy / canvas.height as f32;
+            let diag = u * 0.72 + v * 0.54;
+            if (0.28..0.54).contains(&diag) {
+                let band = (diag - 0.28) / 0.26;
+                let peak = (band * std::f32::consts::PI).sin();
+                canvas.blend_px(
+                    px,
+                    py,
+                    Color::rgba(255, 252, 246, (peak * 22.0).round() as u8),
+                );
+            }
+        }
     }
 }
 
