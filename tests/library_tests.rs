@@ -1017,7 +1017,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
                 (rendered.width * rendered.height * 4) as usize
             );
             assert!(
-                rendered.rgba.chunks_exact(4).any(|px| px[3] > 0),
+                rendered.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0),
                 "empty standard render for {tag} on {theme_id}"
             );
         }
@@ -1030,7 +1030,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
                 (rendered.width * rendered.height * 4) as usize
             );
             assert!(
-                rendered.rgba.chunks_exact(4).any(|px| px[3] > 0),
+                rendered.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0),
                 "empty ink render for {tag} ({variant:?})"
             );
         }
@@ -1566,8 +1566,8 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
             let front = render_console_front_for_shape(720, 480, theme, shape, true);
             assert!(back.width == 720 && back.height > 0);
             assert!(front.width == 720 && front.height > 0);
-            assert!(back.data.chunks_exact(4).any(|px| px[3] > 0));
-            assert!(front.data.chunks_exact(4).any(|px| px[3] > 0));
+            assert!(back.data.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
+            assert!(front.data.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
         }
 
         let front_std = render_console_front_for_shape(720, 480, &zen_light, shape, true);
@@ -1722,7 +1722,7 @@ fn for_game_detects_pc_engine_cd_and_psp_umd_media() {
     let media = render_disc_media(&psp, &text_engine);
     assert_eq!(tray.height, 220);
     assert_eq!(tray.width, 136);
-    assert!(tray.rgba.chunks_exact(4).any(|px| px[3] > 0));
+    assert!(tray.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
     assert!(media.width == 196 && media.height == 196);
-    assert!(media.rgba.chunks_exact(4).any(|px| px[3] > 0));
+    assert!(media.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
 }
