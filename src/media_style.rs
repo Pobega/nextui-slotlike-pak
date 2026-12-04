@@ -15,6 +15,7 @@ pub enum MediaShape {
     NeoGeoPocket,
     WonderSwan,
     AtariCart,
+    VirtualBoy,
     DsCard,
     JewelCase,
     SaturnLongbox,
@@ -76,6 +77,7 @@ impl MediaShape {
     pub fn console_deck_kind(self) -> ConsoleDeckKind {
         match self {
             Self::GameBoyAdvance
+            | Self::VirtualBoy
             | Self::DsCard
             | Self::GameGear
             | Self::HuCard
@@ -107,6 +109,7 @@ impl MediaShape {
             Self::GameBoy | Self::GameBoyColor => 0.82,
             Self::GameGear => 0.80,
             Self::JewelCase | Self::DreamcastCase | Self::UmdCase | Self::Pico8 => 0.78,
+            Self::VirtualBoy => 0.76,
             Self::NeoGeoPocket => 0.72,
             Self::GameBoyAdvance | Self::WonderSwan => 0.68,
             Self::DsCard => 0.62,
@@ -154,9 +157,8 @@ pub fn shape_from_tag(tag: &str) -> MediaShape {
         "PCE" | "TG16" => MediaShape::HuCard,
         "NGP" | "NGPC" | "PKM" | "POKEMINI" => MediaShape::NeoGeoPocket,
         "WS" | "WSC" | "LYNX" => MediaShape::WonderSwan,
-        "A2600" | "A5200" | "A7800" | "COLECO" | "INTV" | "ATARI" | "VB" | "VBOY" => {
-            MediaShape::AtariCart
-        }
+        "A2600" | "A5200" | "A7800" | "COLECO" | "INTV" | "ATARI" => MediaShape::AtariCart,
+        "VB" | "VBOY" | "VIRTUALBOY" => MediaShape::VirtualBoy,
         "NDS" | "3DS" | "DRASTIC" | "MELONDS" => MediaShape::DsCard,
         "DC" | "FLYCAST" => MediaShape::DreamcastCase,
         "SAT" | "SATURN" => MediaShape::SaturnLongbox,
@@ -179,6 +181,8 @@ fn shape_from_tag_fallback(upper: &str) -> MediaShape {
         MediaShape::Snes
     } else if upper.contains("N64") || upper.contains("MUPEN") {
         MediaShape::N64
+    } else if upper.contains("VIRTUAL") || upper.contains("VBOY") {
+        MediaShape::VirtualBoy
     } else if upper.contains("SATURN") {
         MediaShape::SaturnLongbox
     } else if upper.contains("PSX") || upper.contains("PS1") || upper.contains("PCSX") {
@@ -312,6 +316,15 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
             backdrop_color: Color::rgb(24, 21, 19),
             slot_bezel_color: Color::rgb(36, 32, 29),
             band_text_color: Color::rgb(252, 246, 240),
+        },
+        MediaShape::VirtualBoy => MediaStyle {
+            shape,
+            aspect_ratio: 1.04,
+            shell_color: Color::rgb(162, 164, 168),
+            accent_color: Color::rgb(214, 34, 42),
+            backdrop_color: Color::rgb(28, 14, 18),
+            slot_bezel_color: Color::rgb(32, 34, 40),
+            band_text_color: Color::rgb(244, 240, 240),
         },
         MediaShape::DsCard => MediaStyle {
             shape,

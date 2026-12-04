@@ -739,6 +739,9 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
     assert_eq!(shape_from_tag("NGPC"), MediaShape::NeoGeoPocket);
     assert_eq!(shape_from_tag("WSC"), MediaShape::WonderSwan);
     assert_eq!(shape_from_tag("A2600"), MediaShape::AtariCart);
+    assert_eq!(shape_from_tag("VB"), MediaShape::VirtualBoy);
+    assert_eq!(shape_from_tag("VBOY"), MediaShape::VirtualBoy);
+    assert_eq!(shape_from_tag("VIRTUALBOY"), MediaShape::VirtualBoy);
     assert_eq!(shape_from_tag("PCSX"), MediaShape::JewelCase);
     assert_eq!(shape_from_tag("SAT"), MediaShape::SaturnLongbox);
     assert_eq!(shape_from_tag("SATURN"), MediaShape::SaturnLongbox);
@@ -755,6 +758,10 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
     assert_eq!(
         MediaShape::AtariCart.console_deck_kind(),
         ConsoleDeckKind::HomeTopLoader
+    );
+    assert_eq!(
+        MediaShape::VirtualBoy.console_deck_kind(),
+        ConsoleDeckKind::HandheldFlush
     );
     assert_eq!(
         MediaShape::MasterSystem.console_deck_kind(),
@@ -797,6 +804,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         "NGP",
         "WS",
         "A2600",
+        "VB",
         "NDS",
         "PS",
         "SAT",
@@ -856,7 +864,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         }
     }
 
-    assert_eq!(seen_shapes.len(), 21);
+    assert_eq!(seen_shapes.len(), 22);
 }
 
 #[test]
@@ -1359,6 +1367,7 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
         "NGP",
         "WS",
         "A2600",
+        "VB",
         "NDS",
         "PS",
         "DC",
@@ -1391,9 +1400,9 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
         ink_fronts.insert(front_ink.data);
     }
 
-    assert_eq!(seen_shapes.len(), 20);
-    assert_eq!(shaded_fronts.len(), 20);
-    assert_eq!(ink_fronts.len(), 20);
+    assert_eq!(seen_shapes.len(), 21);
+    assert_eq!(shaded_fronts.len(), 21);
+    assert_eq!(ink_fronts.len(), 21);
 }
 
 #[test]
@@ -1414,6 +1423,7 @@ fn seated_cart_bottom_y_aligns_handheld_top_flush_with_console() {
             for (shape, deck_top) in [
                 (MediaShape::GameBoy, 4),
                 (MediaShape::GameBoyColor, 4),
+                (MediaShape::VirtualBoy, 5),
                 (MediaShape::GameBoyAdvance, 7),
             ] {
                 let draw_h = (g.hero_h as f32) * shape.relative_scale();
@@ -1477,6 +1487,7 @@ fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
         ("NGPC", 1.83, 1.95),
         ("SMS", 5.0, 5.6),
         ("SATURN", 0.64, 0.72),
+        ("VB", 1.24, 1.34),
     ] {
         let style = MediaStyle::for_system(tag, "");
         let bw = (220.0_f32 * style.aspect_ratio).round() as i32 - 8;

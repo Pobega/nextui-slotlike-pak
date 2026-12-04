@@ -84,6 +84,7 @@ const CONSOLE_SAMPLES: &[(&str, &str)] = &[
     ("NGP", "SNK vs. Capcom Match of the Millennium"),
     ("WS", "Final Fantasy"),
     ("A2600", "Pitfall!"),
+    ("VB", "Virtual Boy Wario Land"),
     ("NDS", "Mario Kart DS"),
     ("PS", "Metal Gear Solid"),
     ("DC", "Jet Set Radio"),

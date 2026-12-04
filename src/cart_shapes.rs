@@ -263,6 +263,42 @@ fn smooth_intersect(a: f32, b: f32, k: f32) -> f32 {
     a.max(b) + h * h * k * 0.25
 }
 
+const VB_TOP_CORNER_RADIUS: f32 = 9.5;
+const VB_BODY_BOTTOM_RATIO: f32 = 0.835;
+const VB_CAP_INSET_RATIO: f32 = 0.024;
+const VB_CAP_CORNER_RADIUS: f32 = 3.5;
+
+fn virtual_boy_shell_sdf(rx: f32, ry: f32, w: f32, h: f32) -> f32 {
+    let body_h = h * VB_BODY_BOTTOM_RATIO;
+    let d_body = rounded_rect_4_sdf(
+        rx,
+        ry,
+        0.0,
+        0.0,
+        w,
+        body_h,
+        VB_TOP_CORNER_RADIUS,
+        VB_TOP_CORNER_RADIUS,
+        2.5,
+        2.5,
+    );
+    let cap_inset = w * VB_CAP_INSET_RATIO;
+    let cap_top = body_h - 3.0;
+    let d_cap = rounded_rect_4_sdf(
+        rx,
+        ry,
+        cap_inset,
+        cap_top,
+        w - cap_inset * 2.0,
+        h - cap_top,
+        1.5,
+        1.5,
+        VB_CAP_CORNER_RADIUS,
+        VB_CAP_CORNER_RADIUS,
+    );
+    d_body.min(d_cap)
+}
+
 pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
     match shape {
         MediaShape::GameBoy | MediaShape::GameBoyColor => {
@@ -370,6 +406,7 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
             d_main.max(-nl).max(-nr)
         }
         MediaShape::AtariCart => rounded_rect_sdf(rx, ry, 0.0, 0.0, w, h, 3.0),
+        MediaShape::VirtualBoy => virtual_boy_shell_sdf(rx, ry, w, h),
         MediaShape::DsCard => {
             rounded_rect_4_sdf(rx, ry, 0.0, 0.0, w, h, 5.5, 5.5, 5.5, (w * 0.125).round())
         }
@@ -500,6 +537,17 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             (bh as f32 * 0.885).round() as i32,
             4.0,
         ),
+        MediaShape::VirtualBoy => {
+            let lw = (bw as f32 * 0.74).round() as i32;
+            let lh = (bh as f32 * 0.595).round() as i32;
+            LabelBounds::uniform(
+                bx + (bw - lw) / 2,
+                by + (bh as f32 * 0.095).round() as i32,
+                lw,
+                lh,
+                2.5,
+            )
+        }
         MediaShape::DsCard => LabelBounds::uniform(
             bx + (bw as f32 * 0.092).round() as i32,
             by + (bh as f32 * 0.068).round() as i32,
@@ -758,6 +806,7 @@ pub fn draw_ink_mono_interior(
             | MediaShape::UmdCase
             | MediaShape::HuCard
             | MediaShape::MasterSystem
+            | MediaShape::VirtualBoy
     ) {
         let tri_cx = bx + bw / 2;
         let tri_y = by + bh - 12;
@@ -966,6 +1015,7 @@ fn draw_surface_details(
         MediaShape::NeoGeoPocket => draw_details_ngp(canvas, bx, by, bw, bh, pal),
         MediaShape::WonderSwan => draw_details_wonderswan(canvas, bx, by, bw, bh, pal),
         MediaShape::AtariCart => draw_details_atari(canvas, bx, by, bw, bh, pal),
+        MediaShape::VirtualBoy => draw_details_vb(canvas, bx, by, bw, bh, pal),
         MediaShape::DsCard => draw_details_ds(canvas, bx, by, bw, bh, pal),
         MediaShape::JewelCase | MediaShape::SaturnLongbox => {
             draw_details_jewel(canvas, bx, by, bw, bh, pal)
@@ -1932,6 +1982,158 @@ fn draw_details_atari(
             1,
             bh - 4,
             pal.groove_dark.with_alpha(120),
+        );
+    }
+}
+
+fn draw_details_vb(
+    canvas: &mut PixelCanvas,
+    bx: i32,
+    by: i32,
+    bw: i32,
+    bh: i32,
+    pal: &SurfacePalette,
+) {
+    const RAIL_INSET_RATIO: f32 = 0.088;
+    const TOP_LIP_RATIO: f32 = 0.048;
+    const ARROW_Y_RATIO: f32 = 0.755;
+
+    let body_bottom_y = by + (bh as f32 * VB_BODY_BOTTOM_RATIO).round() as i32;
+    let body_h = (body_bottom_y - by).max(16);
+    let rail_offset = (bw as f32 * RAIL_INSET_RATIO).round().max(14.0) as i32;
+    let seam_top = by + 4;
+    let seam_h = (body_h - 6).max(12);
+    let left_seam_x = bx + rail_offset;
+    let right_seam_x = bx + bw - rail_offset - 2;
+
+    if !pal.is_ink {
+        canvas.fill_rounded_rect(
+            bx + 2,
+            by + 6,
+            (rail_offset - 3).max(4),
+            (body_h - 8).max(8),
+            2.0,
+            pal.groove_light.with_alpha(34),
+        );
+        canvas.fill_rounded_rect(
+            right_seam_x + 2,
+            by + 6,
+            (rail_offset - 3).max(4),
+            (body_h - 8).max(8),
+            2.0,
+            pal.groove_light.with_alpha(28),
+        );
+    }
+
+    draw_seam_v(canvas, left_seam_x, seam_top, seam_h, pal);
+    draw_seam_v(canvas, right_seam_x, seam_top, seam_h, pal);
+
+    let top_lip_y = by + (bh as f32 * TOP_LIP_RATIO).round().max(7.0) as i32;
+    let lip_color = if pal.is_ink {
+        pal.seam_dark.with_alpha(120)
+    } else {
+        pal.groove_light.with_alpha(85)
+    };
+    canvas.fill_rect_blend(
+        left_seam_x + 2,
+        top_lip_y,
+        (right_seam_x - left_seam_x - 2).max(4),
+        1,
+        lip_color,
+    );
+
+    let label_rect = default_label_bounds(MediaShape::VirtualBoy, bx, by, bw, bh);
+    if pal.is_ink {
+        let outer = label_rect.offset(0, 0, 2);
+        canvas.fill_stroke_label(&outer, 1.0, Color::rgba(0, 0, 0, 0), pal.seam_dark);
+    } else {
+        let bevel = label_rect.offset(0, 0, 2);
+        canvas.fill_rounded_rect(
+            bevel.x,
+            bevel.y - 1,
+            bevel.w,
+            bevel.h + 1,
+            bevel.top_radius,
+            pal.groove_dark.with_alpha(135),
+        );
+        canvas.fill_rounded_rect(
+            bevel.x,
+            bevel.y + 1,
+            bevel.w,
+            bevel.h,
+            bevel.top_radius,
+            pal.groove_light.with_alpha(110),
+        );
+    }
+
+    let arrow_y = by + (bh as f32 * ARROW_Y_RATIO).round() as i32;
+    draw_down_triangle(canvas, bx + bw / 2, arrow_y, 6, pal);
+
+    // Slightly narrower matte-black bottom dust-cover section
+    let cap_inset = (bw as f32 * VB_CAP_INSET_RATIO).round() as i32;
+    let cap_x = bx + cap_inset;
+    let cap_w = (bw - cap_inset * 2).max(16);
+    let cap_h = (by + bh - body_bottom_y).max(12);
+    if pal.is_ink {
+        canvas.fill_rounded_rect(
+            cap_x + 1,
+            body_bottom_y,
+            (cap_w - 2).max(8),
+            (cap_h - 1).max(6),
+            2.5,
+            pal.seam_dark.with_alpha(230),
+        );
+        canvas.fill_rect_blend(cap_x, body_bottom_y, cap_w, 1, pal.seam_dark);
+    } else {
+        canvas.fill_rounded_rect(
+            cap_x,
+            body_bottom_y,
+            cap_w,
+            cap_h,
+            VB_CAP_CORNER_RADIUS,
+            Color::rgb(32, 34, 39),
+        );
+        // Subtle bevel at the gray-to-black step and along the bottom edge
+        canvas.fill_rect_blend(
+            cap_x + 2,
+            body_bottom_y,
+            (cap_w - 4).max(4),
+            2,
+            Color::rgba(14, 15, 18, 190),
+        );
+        canvas.fill_rect_blend(
+            cap_x + 4,
+            body_bottom_y + 2,
+            (cap_w - 8).max(4),
+            1,
+            Color::rgba(74, 78, 88, 95),
+        );
+        canvas.fill_rect_blend(
+            cap_x + 4,
+            by + bh - 3,
+            (cap_w - 8).max(4),
+            1,
+            Color::rgba(64, 68, 76, 85),
+        );
+        // Subtle embossed center grip strip where the Virtual Boy logo sits
+        let emboss_w = (cap_w as f32 * 0.42).round() as i32;
+        let emboss_h = (cap_h as f32 * 0.42).round().max(8.0) as i32;
+        let emboss_x = cap_x + (cap_w - emboss_w) / 2;
+        let emboss_y = body_bottom_y + (cap_h - emboss_h) / 2;
+        canvas.fill_rounded_rect(
+            emboss_x,
+            emboss_y,
+            emboss_w,
+            emboss_h,
+            2.0,
+            Color::rgba(22, 24, 28, 130),
+        );
+        canvas.fill_rect_blend(
+            emboss_x + 2,
+            emboss_y + emboss_h - 1,
+            (emboss_w - 4).max(4),
+            1,
+            Color::rgba(70, 74, 84, 70),
         );
     }
 }

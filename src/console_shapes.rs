@@ -4,6 +4,7 @@ use crate::sdl::Color;
 use crate::theme::{LayoutGeometry, LayoutMode, Theme};
 
 const GB_DECK_TOP_Y: i32 = 4;
+const VB_DECK_TOP_Y: i32 = 5;
 const GBA_DECK_TOP_Y: i32 = 7;
 const CART_TOP_PAD_RATIO: f32 = 4.0 / 220.0;
 
@@ -26,6 +27,8 @@ const ATARI_GOLD_TRIM: Color = Color::rgb(214, 122, 40);
 const ATARI_WALNUT: Color = Color::rgb(123, 74, 38);
 const ATARI_WOOD_STREAK: Color = Color::rgb(93, 53, 24);
 const ATARI_SILVER_TOGGLE: Color = Color::rgb(200, 204, 210);
+const VB_CRIMSON_RED: Color = Color::rgb(198, 28, 36);
+const VB_VISOR_BLACK: Color = Color::rgb(26, 28, 34);
 const GB_PUTTY: Color = Color::rgb(200, 198, 188);
 const GBC_TEAL: Color = Color::rgb(15, 142, 155);
 const GBC_IR_WINDOW: Color = Color::rgb(29, 25, 36);
@@ -163,6 +166,7 @@ fn authentic_shell_color(shape: MediaShape, theme: &Theme) -> Color {
         MediaShape::Genesis => GENESIS_BLACK,
         MediaShape::MasterSystem => SMS_BLACK,
         MediaShape::AtariCart => ATARI_BLACK,
+        MediaShape::VirtualBoy => VB_CRIMSON_RED,
         MediaShape::GameBoy => GB_PUTTY,
         MediaShape::GameBoyColor => GBC_TEAL,
         MediaShape::GameBoyAdvance => GBA_INDIGO,
@@ -190,7 +194,7 @@ pub fn deck_bounds(screen_w: i32, shape: MediaShape) -> (i32, i32) {
         MediaShape::UmdCase => 0.56,
         MediaShape::GenericCart => 0.58,
         MediaShape::GameBoyAdvance | MediaShape::WonderSwan | MediaShape::AtariCart => 0.60,
-        MediaShape::Nes => 0.62,
+        MediaShape::Nes | MediaShape::VirtualBoy => 0.62,
         MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => 0.64,
         MediaShape::Snes
         | MediaShape::N64
@@ -206,6 +210,7 @@ pub fn slot_mouth_bounds(deck_x: i32, deck_w: i32, shape: MediaShape) -> (i32, i
     let frac = match shape {
         MediaShape::HuCard => 0.44,
         MediaShape::DsCard | MediaShape::AtariCart => 0.48,
+        MediaShape::VirtualBoy => 0.50,
         MediaShape::Nes => 0.54,
         MediaShape::UmdCase => 0.58,
         MediaShape::GameBoy
@@ -232,6 +237,9 @@ pub fn seated_cart_bottom_y(g: &LayoutGeometry, shape: MediaShape, draw_h: f32) 
         }
         MediaShape::GameBoyAdvance => {
             (g.console_y + GBA_DECK_TOP_Y) as f32 + draw_h * (1.0 - CART_TOP_PAD_RATIO)
+        }
+        MediaShape::VirtualBoy => {
+            (g.console_y + VB_DECK_TOP_Y) as f32 + draw_h * (1.0 - CART_TOP_PAD_RATIO)
         }
         _ => g.console_slot_y as f32 + shape.cart_insert_depth_ratio() * draw_h,
     }
@@ -266,6 +274,7 @@ pub fn render_console_back_for_shape(
         MediaShape::Genesis => draw_genesis_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::MasterSystem => draw_sms_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::AtariCart => draw_atari_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
+        MediaShape::VirtualBoy => draw_vb_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::GameBoy => draw_gb_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::GameBoyColor => draw_gbc_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::GameBoyAdvance => draw_gba_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
@@ -370,6 +379,17 @@ pub fn render_console_front_for_shape(
             &pal,
         ),
         MediaShape::AtariCart => draw_atari_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::VirtualBoy => draw_vb_front(
             &mut canvas,
             cx,
             front_y,
@@ -1591,6 +1611,113 @@ fn draw_atari_front(
     for i in 0..4 {
         canvas.fill_rect_blend(cx + 12, wood_y + 4 + i * 6, cw - 24, 1, streak_col);
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_vb_back(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    cw: i32,
+    ch: i32,
+    slot_y: i32,
+    mx: i32,
+    mw: i32,
+    pal: &ConsolePalette,
+) {
+    draw_deck_back_box(canvas, cx, VB_DECK_TOP_Y, cw, ch, 8.0, pal);
+    draw_flush_top_bay(canvas, mx, VB_DECK_TOP_Y, slot_y, mw, 4, pal);
+
+    let side_w = ((mx - cx) - 18).max(16);
+    draw_vent_louvers(canvas, cx + 10, 10, side_w, 3, 4, pal);
+    draw_vent_louvers(canvas, mx + mw + 8, 10, side_w, 3, 4, pal);
+
+    let visor_trim = if pal.is_ink {
+        pal.outline.with_alpha(150)
+    } else {
+        VB_VISOR_BLACK
+    };
+    canvas.fill_rect_blend(cx + 8, slot_y + 1, cw - 16, 2, visor_trim);
+    draw_slot_cavity(canvas, mx, slot_y, mw, 5, 2.5, pal);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_vb_front(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    front_y: i32,
+    cw: i32,
+    front_h: i32,
+    mx: i32,
+    mw: i32,
+    led_active: bool,
+    pal: &ConsolePalette,
+) {
+    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 7.0, mx, mw, pal);
+
+    let side_w = ((mx - cx) - 18).max(18);
+    draw_vent_louvers(canvas, cx + 10, front_y + 6, side_w, 2, 4, pal);
+    draw_vent_louvers(canvas, mx + mw + 8, front_y + 6, side_w, 2, 4, pal);
+
+    draw_led_dot(
+        canvas,
+        (cx + 18) as f32,
+        (front_y + 18) as f32,
+        2.8,
+        LED_RED,
+        led_active,
+        pal,
+    );
+
+    let visor_y = front_y + 24;
+    let visor_h = (front_h - 30).max(18);
+    let visor_fill = if pal.is_ink { pal.slot } else { VB_VISOR_BLACK };
+    canvas.fill_stroke_rounded_rect(
+        cx + 8,
+        visor_y,
+        cw - 16,
+        visor_h,
+        6.0,
+        1.2,
+        visor_fill,
+        pal.outline,
+    );
+
+    let eye_w = ((cw - 44) / 2).max(24);
+    let eye_h = (visor_h - 10).max(10);
+    let eye_y = visor_y + 5;
+    let eye_fill = if pal.is_ink {
+        pal.body
+    } else {
+        shift_color(VB_VISOR_BLACK, 12)
+    };
+    let eye_border = if pal.is_ink {
+        pal.outline
+    } else {
+        shift_color(VB_VISOR_BLACK, 32)
+    };
+    canvas.fill_stroke_rounded_rect(cx + 16, eye_y, eye_w, eye_h, 4.0, 1.0, eye_fill, eye_border);
+    canvas.fill_stroke_rounded_rect(
+        cx + cw - 16 - eye_w,
+        eye_y,
+        eye_w,
+        eye_h,
+        4.0,
+        1.0,
+        eye_fill,
+        eye_border,
+    );
+
+    let slider_w = 14;
+    canvas.fill_stroke_rounded_rect(
+        cx + (cw - slider_w) / 2,
+        visor_y - 3,
+        slider_w,
+        7,
+        2.0,
+        1.0,
+        pal.tint(shift_color(VB_CRIMSON_RED, -24)),
+        pal.outline,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
