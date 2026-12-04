@@ -8,11 +8,12 @@ use std::path::{Path, PathBuf};
 use crate::art_cache::ArtCache;
 use crate::audio::{SoundBank, SoundEffect};
 use crate::boot_hook;
-use crate::config::{detect_resolution, CliOptions, NextUiPaths, UserConfig};
+use crate::config::{detect_resolution, resolve_resume_slot, CliOptions, NextUiPaths, UserConfig};
 use crate::input::{Action, InputFrame, InputManager};
 use crate::library::{
     add_to_collection, list_rom_systems, load_collection, remove_from_collection,
-    scan_system_games, write_next_launch_cmd, GameEntry, ShelfCollection, SystemFolder,
+    resolve_launch_rom_path, scan_system_games, write_next_launch_cmd, GameEntry, ShelfCollection,
+    SystemFolder,
 };
 use crate::media_style::MediaStyle;
 use crate::osd::HardwareOsd;
@@ -51,6 +52,7 @@ enum MenuPage {
     Root,
     ShelfManagement,
     Settings,
+    MinarchSettings,
 }
 
 impl MenuPage {
@@ -59,6 +61,7 @@ impl MenuPage {
             Self::Root => "Slotlike Menu",
             Self::ShelfManagement => "Shelf Management",
             Self::Settings => "Settings",
+            Self::MinarchSettings => "Minarch Settings",
         }
     }
 }
@@ -85,12 +88,15 @@ enum OverlayMode {
 enum MenuAction {
     OpenShelfManagement,
     OpenSettings,
+    OpenMinarchSettings,
     AddGame,
     RemoveGame,
     CycleTheme,
     CycleAppearance,
     ToggleBootHook,
+    ToggleDisableEmuMenus,
     ToggleSimpleMode,
+    ToggleAutoResume,
     ToggleSfx,
     ExitToNextUi,
     PowerOff,
@@ -283,6 +289,14 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
 
     if !app.opts.preview {
         if let Some(game) = app.pending_launch.take() {
+            const RESUME_SLOT_PATH: &str = "/tmp/resume_slot.txt";
+            if app.cfg.auto_resume {
+                let launch_rom = resolve_launch_rom_path(&game.rom_path);
+                let slot = resolve_resume_slot(&app.paths, &game.system_tag, &launch_rom);
+                let _ = fs::write(Path::new(RESUME_SLOT_PATH), format!("{slot}\n"));
+            } else {
+                let _ = fs::remove_file(Path::new(RESUME_SLOT_PATH));
+            }
             write_next_launch_cmd(&app.paths, &game)
                 .map_err(|e| format!("failed to write /tmp/next: {e}"))?;
         }
@@ -375,6 +389,10 @@ fn handle_menu_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank
             MenuPage::Settings => OverlayMode::Menu {
                 page: MenuPage::Root,
                 idx: root_menu_index_for(app, MenuAction::OpenSettings),
+            },
+            MenuPage::MinarchSettings => OverlayMode::Menu {
+                page: MenuPage::Root,
+                idx: root_menu_index_for(app, MenuAction::OpenMinarchSettings),
             },
         };
         sfx.play(SoundEffect::Back);
@@ -540,6 +558,13 @@ fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBa
                 idx: 0,
             };
         }
+        MenuAction::OpenMinarchSettings => {
+            sfx.play(SoundEffect::Toggle);
+            app.overlay = OverlayMode::Menu {
+                page: MenuPage::MinarchSettings,
+                idx: 0,
+            };
+        }
         MenuAction::AddGame => {
             if app.opts.preview {
                 sfx.play(SoundEffect::Toggle);
@@ -582,8 +607,22 @@ fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBa
                 }
             }
         }
+        MenuAction::ToggleDisableEmuMenus => {
+            app.cfg.disable_emu_menus = !app.cfg.disable_emu_menus;
+            sfx.play(SoundEffect::Toggle);
+            if !app.opts.preview {
+                let _ = app.cfg.save(&app.paths.config_path());
+            }
+        }
         MenuAction::ToggleSimpleMode => {
             app.cfg.simple_mode = !app.cfg.simple_mode;
+            sfx.play(SoundEffect::Toggle);
+            if !app.opts.preview {
+                let _ = app.cfg.save(&app.paths.config_path());
+            }
+        }
+        MenuAction::ToggleAutoResume => {
+            app.cfg.auto_resume = !app.cfg.auto_resume;
             sfx.play(SoundEffect::Toggle);
             if !app.opts.preview {
                 let _ = app.cfg.save(&app.paths.config_path());
@@ -647,6 +686,10 @@ fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction
                 MenuAction::OpenShelfManagement,
             ));
             items.push(("Settings >".to_string(), MenuAction::OpenSettings));
+            items.push((
+                "Minarch Settings >".to_string(),
+                MenuAction::OpenMinarchSettings,
+            ));
             items.push(("Exit to NextUI".to_string(), MenuAction::ExitToNextUi));
             items.push(("Power Off".to_string(), MenuAction::PowerOff));
         }
@@ -674,6 +717,26 @@ fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction
             ));
             items.push((
                 format!(
+                    "Sound Effects: {}",
+                    if app.cfg.sfx_enabled { "ON" } else { "OFF" }
+                ),
+                MenuAction::ToggleSfx,
+            ));
+        }
+        MenuPage::MinarchSettings => {
+            items.push((
+                format!(
+                    "Disable Emulator Menus: {}",
+                    if app.cfg.disable_emu_menus {
+                        "ON"
+                    } else {
+                        "OFF"
+                    }
+                ),
+                MenuAction::ToggleDisableEmuMenus,
+            ));
+            items.push((
+                format!(
                     "Simple Mode: {}",
                     if app.cfg.simple_mode { "ON" } else { "OFF" }
                 ),
@@ -681,10 +744,10 @@ fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction
             ));
             items.push((
                 format!(
-                    "Sound Effects: {}",
-                    if app.cfg.sfx_enabled { "ON" } else { "OFF" }
+                    "Resume Save State: {}",
+                    if app.cfg.auto_resume { "ON" } else { "OFF" }
                 ),
-                MenuAction::ToggleSfx,
+                MenuAction::ToggleAutoResume,
             ));
         }
     }

@@ -70,9 +70,23 @@ clippy:
 test-shim:
 	@mkdir -p "$(BUILD_DIR)/host"
 	gcc -shared -fPIC -O2 -Wall -Wextra -Werror shim/simple_mode.c -o "$(BUILD_DIR)/host/$(SHIM_NAME)" -ldl
-	SLOTLIKE_SIMPLE_MODE_PATH="/tmp/slotlike-shim-test-$$$$" \
-		LD_PRELOAD="$(BUILD_DIR)/host/$(SHIM_NAME)" \
-		python3 -c 'import os; p = os.environ["SLOTLIKE_SIMPLE_MODE_PATH"]; assert os.access(p, os.F_OK) and os.access(p, os.R_OK) and not os.access(p + ".other", os.F_OK)'
+	python3 -c 'import os, struct, subprocess, tempfile; \
+		td = tempfile.TemporaryDirectory(); \
+		cfg = os.path.join(td.name, "test.cfg"); \
+		other = os.path.join(td.name, "other.txt"); \
+		evp = os.path.join(td.name, "evdev.bin"); \
+		open(cfg, "wb").write(b"player1_up = UP\n"); \
+		open(other, "wb").write(b"untouched\n"); \
+		EV_KEY, START, MENU, VOLP = 1, 311, 312, 115; \
+		seq = [(MENU,1),(MENU,0),(START,1),(START,0),(MENU,1),(START,1),(START,0),(MENU,0),(MENU,1),(VOLP,1),(VOLP,0),(MENU,0)]; \
+		open(evp, "wb").write(b"".join(struct.pack("qqHHi", 0, 0, EV_KEY, c, v) for c, v in seq)); \
+		code = """import ctypes, os, struct\nlibc = ctypes.CDLL(None)\nlibc.fopen.restype = ctypes.c_void_p\nlibc.fopen.argtypes = [ctypes.c_char_p, ctypes.c_char_p]\nlibc.fread.restype = ctypes.c_size_t\nlibc.fread.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_void_p]\nlibc.fclose.argtypes = [ctypes.c_void_p]\nlibc.open.argtypes = [ctypes.c_char_p, ctypes.c_int]\nlibc.read.restype = ctypes.c_ssize_t\nlibc.read.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_size_t]\nlibc.close.argtypes = [ctypes.c_int]\ndef read_file(p):\n  fp = libc.fopen(p.encode(), b"r"); assert fp\n  buf = ctypes.create_string_buffer(4096)\n  n = libc.fread(buf, 1, 4096, fp)\n  libc.fclose(fp)\n  return buf.raw[:n]\ndef read_evdev(p):\n  fd = libc.open(p.encode(), os.O_RDONLY); assert fd >= 0\n  chunk = ctypes.create_string_buffer(24)\n  out = []\n  while libc.read(fd, chunk, 24) == 24:\n    _, _, t, c, v = struct.unpack("qqHHi", chunk.raw)\n    out.append((c, v))\n  libc.close(fd)\n  return out\nsm = os.environ.get("SLOTLIKE_SIMPLE_MODE") == "1"\ndm = os.environ.get("SLOTLIKE_DISABLE_MENUS") == "1"\nsmp = os.environ["SLOTLIKE_SIMPLE_MODE_PATH"]\nassert os.access(smp, os.F_OK) == sm and os.access(smp, os.R_OK) == sm and not os.access(smp + ".other", os.F_OK)\nexp_cfg = b"bind Save & Quit = MENU+START\\nplayer1_up = UP\\n" if dm else b"player1_up = UP\\n"\nassert read_file(os.environ["SLOTLIKE_TEST_CFG_PATH"]) == exp_cfg\nassert read_file(os.environ["OTHER_PATH"]) == b"untouched\\n"\nexp_ev = [(311,1),(311,0),(312,1),(311,1),(311,0),(312,0),(312,1),(115,1),(115,0),(312,0)] if dm else [(312,1),(312,0),(311,1),(311,0),(312,1),(311,1),(311,0),(312,0),(312,1),(115,1),(115,0),(312,0)]\nassert read_evdev(os.environ["SLOTLIKE_TEST_EVDEV_PATH"]) == exp_ev\n"""; \
+		base = dict(os.environ, LD_PRELOAD="$(BUILD_DIR)/host/$(SHIM_NAME)", SLOTLIKE_SIMPLE_MODE_PATH=os.path.join(td.name, "missing-simple"), SLOTLIKE_TEST_CFG_PATH=cfg, SLOTLIKE_TEST_EVDEV_PATH=evp, OTHER_PATH=other); \
+		[base.pop(k, None) for k in ("SLOTLIKE_SIMPLE_MODE", "SLOTLIKE_DISABLE_MENUS")]; \
+		subprocess.run(["python3", "-c", code], env=dict(base, SLOTLIKE_SIMPLE_MODE="1"), check=True); \
+		subprocess.run(["python3", "-c", code], env=dict(base, SLOTLIKE_DISABLE_MENUS="1"), check=True); \
+		subprocess.run(["python3", "-c", code], env=base, check=True); \
+		td.cleanup()'
 
 test:
 	cargo test

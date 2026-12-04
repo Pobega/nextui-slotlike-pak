@@ -16,8 +16,9 @@ Slotlike displays a **single curated shelf** backed by a standard NextUI collect
 |---|---|
 | `Left` / `Right` | Scroll cartridges and jewel cases along the shelf |
 | `A` | Insert cartridge or disc into the console & launch emulator |
-| `Start` / `Menu` | Open Slotlike menu (`Shelf Management >`, `Settings >`, `Exit to NextUI`, `Power Off`) |
+| `Start` / `Menu` | Open Slotlike menu (`Shelf Management >`, `Settings >`, `Minarch Settings >`, `Exit to NextUI`, `Power Off`) |
 | `B` | Back / Close menu / Exit back to NextUI |
+| `Menu + Start` *(in-game)* | Save & Quit back to Slotlike when **Disable Emulator Menus** is enabled |
 
 ## Curating Your Shelf
 
@@ -47,13 +48,20 @@ slotlike-themes/<your-theme>/
 
 Every PNG and font is optional — Slotlike falls back to its built-in renderer for omitted assets and automatically composites NextUI `.media/` boxart into custom media label boxes.
 
-## Settings, Simple Mode & Boot Failsafe
+## Settings, Minarch Settings & Boot Failsafe
 
 Inside **Menu → Settings**:
 
+- **Theme**: Cycles between built-in and custom themes.
+- **Appearance**: Switches between `Theme Default`, `Light`, and `Dark` variants.
 - **Boot into Slotlike**: Writes a composable NextUI boot hook at `$USERDATA_PATH/.hooks/boot.d/99-slotlike.sync.sh`. To bypass Slotlike on boot and fall back into stock NextUI, hold **`B`** or **`MENU`** while the device powers on. Turning it to `OFF` removes the hook file cleanly.
-- **Simple Mode** *(default `ON`)*: Enables MinArch Simple Mode only for ROMs launched from Slotlike by preloading `libslotlike_simple.so` via `LD_PRELOAD` (intercepting the `enable-simple-mode` check in memory without writing to your SD card), leaving stock NextUI unaffected.
 - **Sound Effects**: Toggles UI audio cues (`ON` / `OFF`).
+
+Inside **Menu → Minarch Settings** *(applied only to ROMs launched from Slotlike; never mutates stock NextUI config)*:
+
+- **Disable Emulator Menus** *(default `ON`)*: Swallows plain `Menu` taps in MinArch and binds **`Menu + Start`** to **Save & Quit** in memory via `libslotlike_simple.so` (`Menu + Vol±` brightness chords keep working).
+- **Simple Mode** *(default `OFF`)*: Enables MinArch's built-in Simple Mode in memory (hiding Options/Save/Load if emulator menus are enabled) without writing `enable-simple-mode` to your SD card.
+- **Resume Save State** *(default `ON`)*: Automatically loads your last-used save state slot (falling back to slot `0`) on launch via `/tmp/resume_slot.txt`, matching NextUI's `X` button. Set to `OFF` to always boot games fresh.
 
 ## Building & Desktop Preview
 

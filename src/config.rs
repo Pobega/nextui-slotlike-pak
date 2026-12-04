@@ -149,6 +149,30 @@ impl AppearanceMode {
     }
 }
 
+const DEFAULT_RESUME_SLOT: i32 = 0;
+const MAX_RESUME_SLOT: i32 = 9;
+
+pub fn resolve_resume_slot(paths: &NextUiPaths, emu_tag: &str, rom_path: &Path) -> i32 {
+    let Some(rom_name) = rom_path.file_name().and_then(|s| s.to_str()) else {
+        return DEFAULT_RESUME_SLOT;
+    };
+    if emu_tag.is_empty() || rom_name.is_empty() {
+        return DEFAULT_RESUME_SLOT;
+    }
+    let slot_path = paths
+        .shared_userdata
+        .join(".minui")
+        .join(emu_tag)
+        .join(format!("{rom_name}.txt"));
+    let Ok(raw) = fs::read_to_string(slot_path) else {
+        return DEFAULT_RESUME_SLOT;
+    };
+    match raw.trim().parse::<i32>() {
+        Ok(slot) if (DEFAULT_RESUME_SLOT..=MAX_RESUME_SLOT).contains(&slot) => slot,
+        _ => DEFAULT_RESUME_SLOT,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserConfig {
     pub collection: String,
@@ -156,7 +180,9 @@ pub struct UserConfig {
     pub appearance: AppearanceMode,
     pub last_game: String,
     pub sfx_enabled: bool,
+    pub disable_emu_menus: bool,
     pub simple_mode: bool,
+    pub auto_resume: bool,
 }
 
 impl Default for UserConfig {
@@ -167,7 +193,9 @@ impl Default for UserConfig {
             appearance: AppearanceMode::Auto,
             last_game: String::new(),
             sfx_enabled: true,
-            simple_mode: true,
+            disable_emu_menus: true,
+            simple_mode: false,
+            auto_resume: true,
         }
     }
 }
@@ -178,6 +206,8 @@ impl UserConfig {
             return Self::default();
         };
         let mut cfg = Self::default();
+        let mut saw_disable_emu_menus = false;
+        let mut legacy_pure_slot: Option<bool> = None;
         for line in raw.lines() {
             let trimmed = line.trim();
             if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -192,9 +222,22 @@ impl UserConfig {
                     "appearance" => cfg.appearance = AppearanceMode::from_cfg_str(v),
                     "last_game" => cfg.last_game = v.to_string(),
                     "sfx_enabled" => cfg.sfx_enabled = parse_bool(v, true),
-                    "simple_mode" => cfg.simple_mode = parse_bool(v, true),
+                    "disable_emu_menus" => {
+                        cfg.disable_emu_menus = parse_bool(v, true);
+                        saw_disable_emu_menus = true;
+                    }
+                    "pure_slot_mode" => {
+                        legacy_pure_slot = Some(parse_bool(v, true));
+                    }
+                    "simple_mode" => cfg.simple_mode = parse_bool(v, false),
+                    "auto_resume" => cfg.auto_resume = parse_bool(v, true),
                     _ => {}
                 }
+            }
+        }
+        if !saw_disable_emu_menus {
+            if let Some(legacy) = legacy_pure_slot {
+                cfg.disable_emu_menus = legacy;
             }
         }
         cfg
@@ -205,13 +248,15 @@ impl UserConfig {
             fs::create_dir_all(parent)?;
         }
         let body = format!(
-            "collection={}\ntheme={}\nappearance={}\nlast_game={}\nsfx_enabled={}\nsimple_mode={}\n",
+            "collection={}\ntheme={}\nappearance={}\nlast_game={}\nsfx_enabled={}\ndisable_emu_menus={}\nsimple_mode={}\nauto_resume={}\n",
             sanitize_cfg_value(&self.collection),
             sanitize_cfg_value(&self.theme),
             self.appearance.as_cfg_str(),
             sanitize_cfg_value(&self.last_game),
             if self.sfx_enabled { "1" } else { "0" },
-            if self.simple_mode { "1" } else { "0" }
+            if self.disable_emu_menus { "1" } else { "0" },
+            if self.simple_mode { "1" } else { "0" },
+            if self.auto_resume { "1" } else { "0" }
         );
         fs::write(path, body)
     }

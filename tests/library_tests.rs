@@ -297,38 +297,85 @@ fn recents_launch_quoting_and_config_roundtrip_work() {
         appearance: AppearanceMode::Dark,
         last_game: game.rel_path.clone(),
         sfx_enabled: false,
-        simple_mode: false,
+        disable_emu_menus: false,
+        simple_mode: true,
+        auto_resume: false,
     };
     cfg.save(&paths.config_path()).unwrap();
     let loaded = UserConfig::load(&paths.config_path());
     assert_eq!(loaded, cfg);
     assert_eq!(UserConfig::default().theme, "single-zen");
     assert_eq!(UserConfig::default().appearance, AppearanceMode::Auto);
-    assert!(UserConfig::default().simple_mode);
+    assert!(UserConfig::default().disable_emu_menus);
+    assert!(!UserConfig::default().simple_mode);
+    assert!(UserConfig::default().auto_resume);
 }
 
 #[test]
-fn simple_mode_config_defaults_on_and_roundtrips() {
-    let sd = TempSd::new("simple_mode");
+fn disable_emu_menus_and_simple_mode_roundtrip_and_migrate_legacy_key() {
+    let sd = TempSd::new("split_menu_simple");
     let cfg_path = sd.paths().config_path();
 
-    assert!(UserConfig::default().simple_mode);
-    assert!(UserConfig::load(&cfg_path).simple_mode);
+    let defaults = UserConfig::load(&cfg_path);
+    assert!(defaults.disable_emu_menus);
+    assert!(!defaults.simple_mode);
 
     let mut cfg = UserConfig {
-        simple_mode: false,
+        disable_emu_menus: false,
+        simple_mode: true,
         ..Default::default()
     };
     cfg.save(&cfg_path).unwrap();
-    let raw_off = fs::read_to_string(&cfg_path).unwrap();
-    assert!(raw_off.contains("simple_mode=0\n"));
-    assert!(!UserConfig::load(&cfg_path).simple_mode);
+    let raw = fs::read_to_string(&cfg_path).unwrap();
+    assert!(raw.contains("disable_emu_menus=0\n"));
+    assert!(raw.contains("simple_mode=1\n"));
+    let reloaded = UserConfig::load(&cfg_path);
+    assert!(!reloaded.disable_emu_menus);
+    assert!(reloaded.simple_mode);
 
-    cfg.simple_mode = true;
+    cfg.disable_emu_menus = true;
+    cfg.simple_mode = false;
     cfg.save(&cfg_path).unwrap();
-    let raw_on = fs::read_to_string(&cfg_path).unwrap();
-    assert!(raw_on.contains("simple_mode=1\n"));
-    assert!(UserConfig::load(&cfg_path).simple_mode);
+    let reloaded2 = UserConfig::load(&cfg_path);
+    assert!(reloaded2.disable_emu_menus);
+    assert!(!reloaded2.simple_mode);
+
+    fs::write(&cfg_path, "pure_slot_mode=0\n").unwrap();
+    let migrated = UserConfig::load(&cfg_path);
+    assert!(!migrated.disable_emu_menus);
+    assert!(!migrated.simple_mode);
+
+    fs::write(&cfg_path, "pure_slot_mode=0\ndisable_emu_menus=1\n").unwrap();
+    assert!(UserConfig::load(&cfg_path).disable_emu_menus);
+}
+
+#[test]
+fn resolve_resume_slot_reads_minui_slot_and_falls_back_to_zero() {
+    use nextui_slotlike::config::resolve_resume_slot;
+
+    let sd = TempSd::new("resume_slot");
+    let paths = sd.paths();
+    let rom_path = paths.sdcard.join("Roms/GBA/Minish Cap.gba");
+    let slot_dir = paths.shared_userdata.join(".minui").join("GBA");
+    fs::create_dir_all(&slot_dir).unwrap();
+    let slot_file = slot_dir.join("Minish Cap.gba.txt");
+
+    assert_eq!(resolve_resume_slot(&paths, "GBA", &rom_path), 0);
+
+    fs::write(&slot_file, "4\n").unwrap();
+    assert_eq!(resolve_resume_slot(&paths, "GBA", &rom_path), 4);
+
+    fs::write(&slot_file, "9\n").unwrap();
+    assert_eq!(resolve_resume_slot(&paths, "GBA", &rom_path), 9);
+
+    fs::write(&slot_file, "invalid\n").unwrap();
+    assert_eq!(resolve_resume_slot(&paths, "GBA", &rom_path), 0);
+
+    fs::write(&slot_file, "12\n").unwrap();
+    assert_eq!(resolve_resume_slot(&paths, "GBA", &rom_path), 0);
+
+    fs::write(&slot_file, "-1\n").unwrap();
+    assert_eq!(resolve_resume_slot(&paths, "GBA", &rom_path), 0);
 }
 
 #[test]

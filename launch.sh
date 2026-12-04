@@ -62,20 +62,32 @@ parse_hook_cmd() {
 	export HOOK_CMD HOOK_EMU_PATH HOOK_TYPE HOOK_ROM_PATH HOOK_LAST
 }
 
-simple_mode_enabled() {
+read_shim_flags() {
+	DISABLE_EMU_MENUS=1
+	SIMPLE_MODE=0
 	[ -n "$USERDATA_PATH" ] || return 0
 	_cfg="$USERDATA_PATH/slotlike.cfg"
 	[ -f "$_cfg" ] || return 0
-	_val=""
+	_disable_val=""
+	_legacy_val=""
+	_simple_val=""
 	while IFS='=' read -r _k _v || [ -n "$_k" ]; do
 		_k=$(printf '%s' "$_k" | tr -d '[:space:]')
-		if [ "$_k" = "simple_mode" ]; then
-			_val=$(printf '%s' "$_v" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
-		fi
+		_v=$(printf '%s' "$_v" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+		case "$_k" in
+			disable_emu_menus) _disable_val="$_v" ;;
+			pure_slot_mode) _legacy_val="$_v" ;;
+			simple_mode) _simple_val="$_v" ;;
+		esac
 	done < "$_cfg"
-	case "$_val" in
-		0|false|off|no) return 1 ;;
-		*) return 0 ;;
+	_effective_disable="${_disable_val:-$_legacy_val}"
+	case "$_effective_disable" in
+		0|false|off|no) DISABLE_EMU_MENUS=0 ;;
+		*) DISABLE_EMU_MENUS=1 ;;
+	esac
+	case "$_simple_val" in
+		1|true|on|yes) SIMPLE_MODE=1 ;;
+		*) SIMPLE_MODE=0 ;;
 	esac
 }
 
@@ -117,8 +129,16 @@ while true; do
 		"$SYSTEM_PATH/bin/run_hooks.sh" pre-launch.d
 	fi
 
-	if [ "$HOOK_TYPE" = "rom" ] && simple_mode_enabled && [ -f "$SIMPLE_SHIM" ]; then
+	read_shim_flags
+	if [ "$HOOK_TYPE" = "rom" ] && [ -f "$SIMPLE_SHIM" ] && { [ "$DISABLE_EMU_MENUS" = "1" ] || [ "$SIMPLE_MODE" = "1" ]; }; then
 		(
+			export PLATFORM="$PLATFORM_NAME"
+			if [ "$DISABLE_EMU_MENUS" = "1" ]; then
+				export SLOTLIKE_DISABLE_MENUS=1
+			fi
+			if [ "$SIMPLE_MODE" = "1" ]; then
+				export SLOTLIKE_SIMPLE_MODE=1
+			fi
 			if [ -n "$LD_PRELOAD" ]; then
 				export LD_PRELOAD="$SIMPLE_SHIM:$LD_PRELOAD"
 			else
