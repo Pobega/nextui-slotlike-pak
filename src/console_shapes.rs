@@ -32,6 +32,9 @@ const ATARI_GOLD_TRIM: Color = Color::rgb(214, 122, 40);
 const ATARI_WALNUT: Color = Color::rgb(123, 74, 38);
 const ATARI_WOOD_STREAK: Color = Color::rgb(93, 53, 24);
 const ATARI_SILVER_TOGGLE: Color = Color::rgb(200, 204, 210);
+const MSX_CHARCOAL: Color = Color::rgb(38, 41, 48);
+const MSX_CYAN_TRIM: Color = Color::rgb(52, 148, 212);
+const MSX_SILVER_TRIM: Color = Color::rgb(186, 192, 202);
 const VB_CRIMSON_RED: Color = Color::rgb(198, 28, 36);
 const VB_VISOR_BLACK: Color = Color::rgb(26, 28, 34);
 const GB_PUTTY: Color = Color::rgb(200, 198, 188);
@@ -175,6 +178,7 @@ fn authentic_shell_color(shape: MediaShape, theme: &Theme) -> Color {
         MediaShape::Sega32X => SEGA32X_BLACK,
         MediaShape::MasterSystem => SMS_BLACK,
         MediaShape::AtariCart => ATARI_BLACK,
+        MediaShape::MsxCart => MSX_CHARCOAL,
         MediaShape::VirtualBoy => VB_CRIMSON_RED,
         MediaShape::GameBoy => GB_PUTTY,
         MediaShape::GameBoyColor => GBC_TEAL,
@@ -214,6 +218,7 @@ pub fn deck_bounds(screen_w: i32, shape: MediaShape) -> (i32, i32) {
         | MediaShape::N64
         | MediaShape::Genesis
         | MediaShape::Sega32X
+        | MediaShape::MsxCart
         | MediaShape::MasterSystem
         | MediaShape::ArcadeMvs => 0.72,
     };
@@ -239,7 +244,7 @@ pub fn slot_mouth_bounds(deck_x: i32, deck_w: i32, shape: MediaShape) -> (i32, i
         | MediaShape::DreamcastCase
         | MediaShape::SegaCdCase => 0.64,
         MediaShape::NeoGeoPocket => 0.66,
-        MediaShape::ArcadeMvs | MediaShape::Sega32X => 0.68,
+        MediaShape::ArcadeMvs | MediaShape::Sega32X | MediaShape::MsxCart => 0.68,
         MediaShape::GameBoyAdvance | MediaShape::Genesis | MediaShape::MasterSystem => 0.70,
         MediaShape::N64 => 0.71,
         MediaShape::Snes => 0.72,
@@ -294,6 +299,7 @@ pub fn render_console_back_for_shape(
         MediaShape::Sega32X => draw_32x_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::MasterSystem => draw_sms_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::AtariCart => draw_atari_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
+        MediaShape::MsxCart => draw_msx_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::VirtualBoy => draw_vb_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::GameBoy => draw_gb_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::GameBoyColor => draw_gbc_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
@@ -412,6 +418,17 @@ pub fn render_console_front_for_shape(
             &pal,
         ),
         MediaShape::AtariCart => draw_atari_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::MsxCart => draw_msx_front(
             &mut canvas,
             cx,
             front_y,
@@ -1839,6 +1856,97 @@ fn draw_atari_front(
     };
     for i in 0..4 {
         canvas.fill_rect_blend(cx + 12, wood_y + 4 + i * 6, cw - 24, 1, streak_col);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_msx_back(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    cw: i32,
+    ch: i32,
+    slot_y: i32,
+    mx: i32,
+    mw: i32,
+    pal: &ConsolePalette,
+) {
+    draw_deck_back_box(canvas, cx, 4, cw, ch, 5.0, pal);
+
+    let right_w = ((cx + cw) - (mx + mw) - 18).max(16);
+    draw_vent_louvers(canvas, mx + mw + 8, 9, right_w, 4, 4, pal);
+
+    let trim_col = if pal.is_ink {
+        pal.outline.with_alpha(145)
+    } else {
+        MSX_SILVER_TRIM
+    };
+    canvas.fill_rect_blend(cx + 10, slot_y + 1, (mx - cx - 18).max(12), 2, trim_col);
+    draw_slot_cavity(canvas, mx, slot_y, mw, 6, 2.5, pal);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_msx_front(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    front_y: i32,
+    cw: i32,
+    front_h: i32,
+    mx: i32,
+    mw: i32,
+    led_active: bool,
+    pal: &ConsolePalette,
+) {
+    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 5.0, mx, mw, pal);
+
+    let silver_col = if pal.is_ink {
+        pal.outline.with_alpha(150)
+    } else {
+        MSX_SILVER_TRIM
+    };
+    let cyan_col = if pal.is_ink {
+        pal.outline
+    } else {
+        MSX_CYAN_TRIM
+    };
+    canvas.fill_rect_blend(cx + 10, front_y + 6, cw - 20, 2, silver_col);
+    canvas.fill_rect_blend(cx + 10, front_y + 9, cw - 20, 2, cyan_col);
+
+    draw_led_dot(
+        canvas,
+        (cx + 22) as f32,
+        (front_y + 24) as f32,
+        3.0,
+        LED_GREEN,
+        led_active,
+        pal,
+    );
+    draw_led_dot(
+        canvas,
+        (cx + 36) as f32,
+        (front_y + 24) as f32,
+        3.0,
+        LED_RED,
+        led_active,
+        pal,
+    );
+
+    let right_vent_x = cx + cw - 72;
+    draw_vent_louvers(canvas, right_vent_x, front_y + 18, 56, 3, 5, pal);
+
+    let key_y = front_y + 24;
+    let key_span = (right_vent_x - (cx + 58)).max(64);
+    for i in 0..4 {
+        let kx = cx + 52 + (i * key_span) / 4;
+        canvas.fill_stroke_rounded_rect(
+            kx,
+            key_y,
+            12,
+            10,
+            1.5,
+            1.0,
+            pal.tint(shift_color(MSX_CHARCOAL, 18)),
+            pal.outline,
+        );
     }
 }
 

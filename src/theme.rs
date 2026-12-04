@@ -393,6 +393,7 @@ fn shape_media_fallback_key(shape: MediaShape) -> &'static str {
         | MediaShape::Genesis
         | MediaShape::Sega32X
         | MediaShape::MasterSystem
+        | MediaShape::MsxCart
         | MediaShape::WonderSwan
         | MediaShape::ArcadeMvs => "cart_wide",
         _ => "cart_tall",

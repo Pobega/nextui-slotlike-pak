@@ -744,6 +744,10 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
     assert_eq!(shape_from_tag("NGPC"), MediaShape::NeoGeoPocket);
     assert_eq!(shape_from_tag("WSC"), MediaShape::WonderSwan);
     assert_eq!(shape_from_tag("A2600"), MediaShape::AtariCart);
+    assert_eq!(shape_from_tag("MSX"), MediaShape::MsxCart);
+    assert_eq!(shape_from_tag("MSX2"), MediaShape::MsxCart);
+    assert_eq!(shape_from_tag("OPENMSX"), MediaShape::MsxCart);
+    assert_eq!(shape_from_tag("MYMSX"), MediaShape::MsxCart);
     assert_eq!(shape_from_tag("VB"), MediaShape::VirtualBoy);
     assert_eq!(shape_from_tag("VBOY"), MediaShape::VirtualBoy);
     assert_eq!(shape_from_tag("VIRTUALBOY"), MediaShape::VirtualBoy);
@@ -771,6 +775,10 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
     );
     assert_eq!(
         MediaShape::AtariCart.console_deck_kind(),
+        ConsoleDeckKind::HomeTopLoader
+    );
+    assert_eq!(
+        MediaShape::MsxCart.console_deck_kind(),
         ConsoleDeckKind::HomeTopLoader
     );
     assert_eq!(
@@ -829,6 +837,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         "NGP",
         "WS",
         "A2600",
+        "MSX",
         "VB",
         "NDS",
         "PS",
@@ -890,7 +899,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         }
     }
 
-    assert_eq!(seen_shapes.len(), 25);
+    assert_eq!(seen_shapes.len(), 26);
 }
 
 #[test]
@@ -1395,6 +1404,7 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
         "NGP",
         "WS",
         "A2600",
+        "MSX",
         "VB",
         "NDS",
         "PS",
@@ -1429,9 +1439,9 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
         ink_fronts.insert(front_ink.data);
     }
 
-    assert_eq!(seen_shapes.len(), 24);
-    assert_eq!(shaded_fronts.len(), 24);
-    assert_eq!(ink_fronts.len(), 24);
+    assert_eq!(seen_shapes.len(), 25);
+    assert_eq!(shaded_fronts.len(), 25);
+    assert_eq!(ink_fronts.len(), 25);
 }
 
 #[test]
@@ -1519,6 +1529,7 @@ fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
         ("VB", 1.24, 1.34),
         ("FDS", 0.94, 1.04),
         ("32X", 1.66, 1.76),
+        ("MSX", 1.44, 1.56),
     ] {
         let style = MediaStyle::for_system(tag, "");
         let bw = (220.0_f32 * style.aspect_ratio).round() as i32 - 8;

@@ -16,6 +16,7 @@ pub enum MediaShape {
     NeoGeoPocket,
     WonderSwan,
     AtariCart,
+    MsxCart,
     VirtualBoy,
     DsCard,
     JewelCase,
@@ -83,7 +84,7 @@ impl MediaShape {
         match self {
             // Top-loaders whose label runs down most of the front sit shallower
             // in the slot so the title and artwork stay clearly above the lip.
-            Self::N64 | Self::AtariCart | Self::ArcadeMvs | Self::GenericCart => {
+            Self::N64 | Self::AtariCart | Self::MsxCart | Self::ArcadeMvs | Self::GenericCart => {
                 FULL_LABEL_TOP_LOADER_DEPTH
             }
             Self::Genesis | Self::Sega32X => GENESIS_TOP_LOADER_DEPTH,
@@ -108,6 +109,7 @@ impl MediaShape {
             | Self::Genesis
             | Self::Sega32X
             | Self::AtariCart
+            | Self::MsxCart
             | Self::ArcadeMvs
             | Self::GenericCart => ConsoleDeckKind::HomeTopLoader,
             Self::Nes | Self::MasterSystem => ConsoleDeckKind::HomeFrontLoader,
@@ -125,7 +127,7 @@ impl MediaShape {
             Self::Nes | Self::ArcadeMvs => 1.00,
             Self::Snes | Self::N64 | Self::AtariCart => 0.88,
             Self::Genesis | Self::Sega32X | Self::MasterSystem => 0.86,
-            Self::HuCard | Self::GenericCart => 0.84,
+            Self::HuCard | Self::MsxCart | Self::GenericCart => 0.84,
             Self::GameBoy | Self::GameBoyColor => 0.82,
             Self::GameGear => 0.80,
             Self::JewelCase
@@ -183,6 +185,7 @@ pub fn shape_from_tag(tag: &str) -> MediaShape {
         "NGP" | "NGPC" | "PKM" | "POKEMINI" => MediaShape::NeoGeoPocket,
         "WS" | "WSC" | "LYNX" => MediaShape::WonderSwan,
         "A2600" | "A5200" | "A7800" | "COLECO" | "INTV" | "ATARI" => MediaShape::AtariCart,
+        "MSX" | "MSX2" | "MSX2+" | "OPENMSX" | "BLUEMSX" | "FMSX" => MediaShape::MsxCart,
         "VB" | "VBOY" | "VIRTUALBOY" => MediaShape::VirtualBoy,
         "NDS" | "3DS" | "DRASTIC" | "MELONDS" => MediaShape::DsCard,
         "DC" | "FLYCAST" => MediaShape::DreamcastCase,
@@ -205,6 +208,8 @@ fn shape_from_tag_fallback(upper: &str) -> MediaShape {
         MediaShape::GameBoyColor
     } else if upper.contains("SNES") || upper.contains("SFC") {
         MediaShape::Snes
+    } else if upper.contains("MSX") {
+        MediaShape::MsxCart
     } else if upper.contains("32X") {
         MediaShape::Sega32X
     } else if upper.contains("N64") || upper.contains("MUPEN") {
@@ -357,6 +362,15 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
             backdrop_color: Color::rgb(24, 21, 19),
             slot_bezel_color: Color::rgb(36, 32, 29),
             band_text_color: Color::rgb(252, 246, 240),
+        },
+        MediaShape::MsxCart => MediaStyle {
+            shape,
+            aspect_ratio: 1.56,
+            shell_color: Color::rgb(30, 32, 37),
+            accent_color: Color::rgb(52, 148, 212),
+            backdrop_color: Color::rgb(18, 22, 28),
+            slot_bezel_color: Color::rgb(26, 28, 34),
+            band_text_color: Color::rgb(244, 246, 250),
         },
         MediaShape::VirtualBoy => MediaStyle {
             shape,

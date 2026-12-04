@@ -427,6 +427,7 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
             d_main.max(-nl).max(-nr)
         }
         MediaShape::AtariCart => rounded_rect_sdf(rx, ry, 0.0, 0.0, w, h, 3.0),
+        MediaShape::MsxCart => rounded_rect_4_sdf(rx, ry, 0.0, 0.0, w, h, 8.0, 8.0, 5.0, 5.0),
         MediaShape::VirtualBoy => virtual_boy_shell_sdf(rx, ry, w, h),
         MediaShape::DsCard => {
             rounded_rect_4_sdf(rx, ry, 0.0, 0.0, w, h, 5.5, 5.5, 5.5, (w * 0.125).round())
@@ -573,6 +574,11 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             (bh as f32 * 0.885).round() as i32,
             4.0,
         ),
+        MediaShape::MsxCart => {
+            let lw = (bw as f32 * 0.72).round() as i32;
+            let lh = (bh as f32 * 0.76).round() as i32;
+            LabelBounds::asymmetric(bx + (bw - lw) / 2, by, lw, lh, 0.0, 4.0)
+        }
         MediaShape::VirtualBoy => {
             let lw = (bw as f32 * 0.74).round() as i32;
             let lh = (bh as f32 * 0.595).round() as i32;
@@ -873,6 +879,7 @@ pub fn draw_ink_mono_interior(
             | MediaShape::UmdCase
             | MediaShape::HuCard
             | MediaShape::MasterSystem
+            | MediaShape::MsxCart
             | MediaShape::VirtualBoy
     ) {
         let tri_cx = bx + bw / 2;
@@ -1083,6 +1090,7 @@ fn draw_surface_details(
         MediaShape::NeoGeoPocket => draw_details_ngp(canvas, bx, by, bw, bh, pal),
         MediaShape::WonderSwan => draw_details_wonderswan(canvas, bx, by, bw, bh, pal),
         MediaShape::AtariCart => draw_details_atari(canvas, bx, by, bw, bh, pal),
+        MediaShape::MsxCart => draw_details_msx(canvas, bx, by, bw, bh, pal),
         MediaShape::VirtualBoy => draw_details_vb(canvas, bx, by, bw, bh, pal),
         MediaShape::DsCard => draw_details_ds(canvas, bx, by, bw, bh, pal),
         MediaShape::JewelCase | MediaShape::SaturnLongbox => {
@@ -2433,6 +2441,136 @@ fn draw_details_vb(
     }
 }
 
+fn draw_details_msx(
+    canvas: &mut PixelCanvas,
+    bx: i32,
+    by: i32,
+    bw: i32,
+    bh: i32,
+    pal: &SurfacePalette,
+) {
+    const SHOULDER_Y_RATIO: f32 = 0.12;
+    const GRIP_TOP_RATIO: f32 = 0.14;
+    const GRIP_BOT_RATIO: f32 = 0.82;
+    const GRIP_PITCH: i32 = 4;
+    const DIMPLE_CX_RATIO: f32 = 0.072;
+    const DIMPLE_CY_RATIO: f32 = 0.72;
+    const DIMPLE_RADIUS: f32 = 7.5;
+    const TRIANGLE_Y_RATIO: f32 = 0.845;
+    const TRIANGLE_H_RATIO: f32 = 0.08;
+    const TRIANGLE_HALF_W_RATIO: f32 = 0.19;
+
+    let label_rect = default_label_bounds(MediaShape::MsxCart, bx, by, bw, bh);
+    let left_rib_x = bx + 4;
+    let left_rib_w = (label_rect.x - 4 - left_rib_x).max(0);
+    let right_rib_x = label_rect.x + label_rect.w + 4;
+    let right_rib_w = (bx + bw - 4 - right_rib_x).max(0);
+
+    let shoulder_y = by + (bh as f32 * SHOULDER_Y_RATIO).round() as i32;
+    draw_seam_h(canvas, left_rib_x, shoulder_y, left_rib_w, pal);
+    draw_seam_h(canvas, right_rib_x, shoulder_y, right_rib_w, pal);
+
+    let dimple_cx = bx as f32 + bw as f32 * DIMPLE_CX_RATIO;
+    let dimple_cy = by as f32 + bh as f32 * DIMPLE_CY_RATIO;
+    let dimple_y_min = dimple_cy - DIMPLE_RADIUS - 2.0;
+    let dimple_y_max = dimple_cy + DIMPLE_RADIUS + 2.0;
+
+    let grip_y0 = by + (bh as f32 * GRIP_TOP_RATIO).round() as i32;
+    let grip_y1 = by + (bh as f32 * GRIP_BOT_RATIO).round() as i32;
+    for gy in (grip_y0..grip_y1).step_by(GRIP_PITCH as usize) {
+        if right_rib_w > 0 {
+            if pal.is_ink {
+                canvas.fill_rect_blend(right_rib_x, gy, right_rib_w, 1, pal.groove_dark);
+            } else {
+                canvas.fill_rect_blend(right_rib_x, gy, right_rib_w, 1, pal.groove_dark);
+                canvas.fill_rect_blend(right_rib_x, gy + 1, right_rib_w, 1, pal.groove_light);
+            }
+        }
+        let fy = gy as f32;
+        if left_rib_w > 0 && !(dimple_y_min..=dimple_y_max).contains(&fy) {
+            if pal.is_ink {
+                canvas.fill_rect_blend(left_rib_x, gy, left_rib_w, 1, pal.groove_dark);
+            } else {
+                canvas.fill_rect_blend(left_rib_x, gy, left_rib_w, 1, pal.groove_dark);
+                canvas.fill_rect_blend(left_rib_x, gy + 1, left_rib_w, 1, pal.groove_light);
+            }
+        }
+    }
+
+    if pal.is_ink {
+        canvas.fill_circle(dimple_cx, dimple_cy, DIMPLE_RADIUS, pal.paper);
+        canvas.stroke_circle(dimple_cx, dimple_cy, DIMPLE_RADIUS, 1.3, pal.ink);
+    } else {
+        canvas.fill_circle(
+            dimple_cx + 0.8,
+            dimple_cy + 0.8,
+            DIMPLE_RADIUS + 0.4,
+            pal.groove_light.with_alpha(115),
+        );
+        canvas.fill_circle(
+            dimple_cx - 0.5,
+            dimple_cy - 0.5,
+            DIMPLE_RADIUS + 0.3,
+            pal.groove_dark.with_alpha(180),
+        );
+        canvas.fill_circle(dimple_cx, dimple_cy, DIMPLE_RADIUS - 1.0, pal.recess_fill);
+    }
+
+    draw_seam_v(
+        canvas,
+        label_rect.x - 1,
+        label_rect.y + 1,
+        label_rect.h,
+        pal,
+    );
+    draw_seam_v(
+        canvas,
+        label_rect.x + label_rect.w,
+        label_rect.y + 1,
+        label_rect.h,
+        pal,
+    );
+    draw_seam_h(
+        canvas,
+        label_rect.x,
+        label_rect.y + label_rect.h,
+        label_rect.w,
+        pal,
+    );
+
+    let tri_cx = bx + bw / 2;
+    let tri_y = by + (bh as f32 * TRIANGLE_Y_RATIO).round() as i32;
+    let tri_half_w = (bw as f32 * TRIANGLE_HALF_W_RATIO).round() as i32;
+    let tri_h = (bh as f32 * TRIANGLE_H_RATIO).round().max(10.0) as i32;
+    if pal.is_ink {
+        draw_wide_down_triangle_outline(canvas, tri_cx, tri_y, tri_half_w, tri_h, pal.ink);
+    } else {
+        draw_wide_down_triangle(canvas, tri_cx, tri_y, tri_half_w, tri_h, pal);
+    }
+}
+
+fn draw_wide_down_triangle_outline(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    y: i32,
+    half_w: i32,
+    height: i32,
+    col: Color,
+) {
+    let h = height.max(3);
+    canvas.fill_rect_blend(cx - half_w, y, half_w * 2 + 1, 1, col);
+    for row in 1..h {
+        let t = row as f32 / (h - 1) as f32;
+        let span = ((1.0 - t) * half_w as f32).round() as i32;
+        if span <= 0 {
+            canvas.blend_px(cx, y + row, col);
+        } else {
+            canvas.fill_rect_blend(cx - span, y + row, 2, 1, col);
+            canvas.fill_rect_blend(cx + span - 1, y + row, 2, 1, col);
+        }
+    }
+}
+
 fn draw_details_ds(
     canvas: &mut PixelCanvas,
     bx: i32,
@@ -2879,7 +3017,7 @@ pub fn draw_post_label_overlay(
 
     if matches!(
         shape,
-        MediaShape::MasterSystem | MediaShape::Genesis | MediaShape::Nes
+        MediaShape::MasterSystem | MediaShape::Genesis | MediaShape::MsxCart | MediaShape::Nes
     ) {
         draw_top_wrap_label_fold(canvas, shape, label_rect, is_ink, ink);
         return;

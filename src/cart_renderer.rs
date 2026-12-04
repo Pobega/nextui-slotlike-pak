@@ -697,7 +697,7 @@ fn render_standard_cartridge(
     let label_rect = render_shaded_shell(&mut canvas, style, finish, bx, by, bw, bh);
 
     match style.shape {
-        MediaShape::MasterSystem | MediaShape::Genesis => {
+        MediaShape::MasterSystem | MediaShape::Genesis | MediaShape::MsxCart => {
             canvas.draw_top_wrap_recessed_well(&label_rect, style.shell_color, 3);
         }
         MediaShape::Nes | MediaShape::Snes => {
@@ -726,6 +726,7 @@ fn render_standard_cartridge(
             | MediaShape::UmdCase
             | MediaShape::MasterSystem
             | MediaShape::Genesis
+            | MediaShape::MsxCart
             | MediaShape::Nes
     ) {
         draw_post_label_overlay(
@@ -2352,6 +2353,7 @@ pub fn render_sample_pack(out_dir: &Path) -> Result<(), String> {
         ("NGP", "SNK vs. Capcom Match of the Millennium"),
         ("WS", "Final Fantasy"),
         ("A2600", "Pitfall!"),
+        ("MSX", "Metal Gear 2: Solid Snake"),
         ("VB", "Virtual Boy Wario Land"),
         ("NDS", "Mario Kart DS"),
         ("PS", "Metal Gear Solid"),
