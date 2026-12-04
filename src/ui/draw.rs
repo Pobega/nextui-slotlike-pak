@@ -10,7 +10,7 @@ use crate::sdl::{Color, SdlFPoint, SdlFRect, SdlRect, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
 use crate::theme::{LayoutGeometry, LayoutMode, Theme};
 use crate::ui::anim::{
-    ease_in_cubic, ease_in_out_cubic, ease_out_cubic, InsertPhase, LaunchAnimKind,
+    ease_in_cubic, ease_in_out_cubic, ease_out_cubic, BackdropBlend, InsertPhase, LaunchAnimKind,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -319,15 +319,21 @@ pub fn draw_backdrop(
     cache: &mut ArtCache,
     m: &UiMetrics,
     theme: &Theme,
-    system_bg: Color,
-    system_accent: Color,
+    blend: &BackdropBlend,
 ) {
-    if let Some(tex) =
-        cache.get_or_render_backdrop(renderer, m.width, m.height, theme, system_bg, system_accent)
-    {
+    let prev_alpha = blend.prev_overlay_alpha();
+    let (prev_tex, target_tex) = cache.get_backdrop_pair(renderer, m.width, m.height, theme, blend);
+    if let Some(tex) = target_tex {
+        tex.set_alpha(255);
         renderer.copy(tex, None, None);
     } else {
         renderer.clear(theme.backdrop_top);
+    }
+    if prev_alpha > 0 {
+        if let Some(tex) = prev_tex {
+            tex.set_alpha(prev_alpha);
+            renderer.copy(tex, None, None);
+        }
     }
 }
 
@@ -641,8 +647,7 @@ pub fn draw_carousel(
         }
 
         let priority = pose.abs_dist < 1.5;
-        if let Some(tex) = cache.get_or_render(renderer, text, game, theme, pose.variant, priority)
-        {
+        if let Some(tex) = cache.get_or_render(text, game, theme, pose.variant, priority) {
             tex.set_alpha((alpha_f * 255.0).round() as u8);
             let tint = (pose.tint * 255.0).round().clamp(0.0, 255.0) as u8;
             tex.set_color_mod(tint, tint, tint);
@@ -974,9 +979,7 @@ fn draw_focused_disc_case(
     }
 
     if pose.cover_angle_deg < 90.0 && pose.case_alpha > 0.02 {
-        if let Some(cover_tex) =
-            cache.get_or_render(renderer, text, game, theme, card.variant, true)
-        {
+        if let Some(cover_tex) = cache.get_or_render(text, game, theme, card.variant, true) {
             draw_swinging_front_cover(
                 renderer,
                 cover_tex,

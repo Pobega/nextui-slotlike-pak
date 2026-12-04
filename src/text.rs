@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use fontdue::{Font, FontSettings};
 
@@ -22,7 +23,7 @@ struct CachedText {
 }
 
 pub struct TextEngine {
-    font: Font,
+    font: Arc<Font>,
     cache: HashMap<CacheKey, CachedText>,
     use_counter: u64,
 }
@@ -43,10 +44,22 @@ impl TextEngine {
         let font = Font::from_bytes(bytes, FontSettings::default())
             .map_err(|e| format!("failed to parse font: {e}"))?;
         Ok(Self {
-            font,
+            font: Arc::new(font),
             cache: HashMap::new(),
             use_counter: 0,
         })
+    }
+
+    pub fn from_shared_font(font: Arc<Font>) -> Self {
+        Self {
+            font,
+            cache: HashMap::new(),
+            use_counter: 0,
+        }
+    }
+
+    pub fn shared_font(&self) -> Arc<Font> {
+        Arc::clone(&self.font)
     }
 
     pub fn reload_font(
@@ -59,7 +72,7 @@ impl TextEngine {
             .or_else(|| fallback_font_path.and_then(|p| fs::read(p).ok()))
             .unwrap_or_else(|| EMBEDDED_FONT.to_vec());
         if let Ok(font) = Font::from_bytes(bytes, FontSettings::default()) {
-            self.font = font;
+            self.font = Arc::new(font);
             self.cache.clear();
         }
     }

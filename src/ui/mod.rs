@@ -161,6 +161,9 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
 
     let game_idx = resolve_initial_cursor(&collection, &cfg);
     let initial_style = active_style(&collection, game_idx);
+    if let Some(initial_game) = collection.games.get(game_idx) {
+        art_cache.prewarm_initial_cart(&renderer, &text, initial_game, &resolved_theme);
+    }
 
     let insert_phase = if opts.returned && !opts.preview {
         if let Some(game) = collection.games.get(game_idx) {
@@ -191,7 +194,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         collection,
         game_idx,
         scroll: Spring::new(game_idx as f32, 210.0, 24.0),
-        backdrop: BackdropBlend::new(initial_style.backdrop_color),
+        backdrop: BackdropBlend::new(initial_style.backdrop_color, initial_style.accent_color),
         insert_phase,
         screen_fade: ScreenFade::boot_fade_in(),
         overlay: OverlayMode::None,
@@ -253,6 +256,17 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         sync_theme_font(&mut app, &mut text);
 
         art_cache.begin_frame();
+        art_cache.pump_uploads(&renderer);
+        if !app.insert_phase.is_busy() {
+            art_cache.prewarm_for_focus(
+                metrics.width,
+                metrics.height,
+                &text,
+                &app.collection.games,
+                app.game_idx,
+                app.current_theme(),
+            );
+        }
         render_frame(&app, &renderer, &mut text, &mut art_cache, &metrics);
         renderer.present();
 
@@ -975,14 +989,7 @@ fn render_frame(
     let style = active_style(&app.collection, app.game_idx);
     let theme = app.current_theme();
 
-    draw_backdrop(
-        renderer,
-        art_cache,
-        m,
-        theme,
-        app.backdrop.current,
-        style.accent_color,
-    );
+    draw_backdrop(renderer, art_cache, m, theme, &app.backdrop);
 
     draw_header(renderer, text, m, &app.status, theme);
 
@@ -1170,7 +1177,9 @@ fn active_style(collection: &ShelfCollection, game_idx: usize) -> MediaStyle {
 }
 
 fn update_backdrop_target(app: &mut AppState) {
-    app.backdrop.target = active_style(&app.collection, app.game_idx).backdrop_color;
+    let style = active_style(&app.collection, app.game_idx);
+    app.backdrop
+        .set_target(style.backdrop_color, style.accent_color);
 }
 
 fn resolve_initial_cursor(collection: &ShelfCollection, cfg: &UserConfig) -> usize {

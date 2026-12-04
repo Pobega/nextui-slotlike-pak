@@ -115,23 +115,51 @@ impl ToastState {
     }
 }
 
+pub const BACKDROP_CROSSFADE_DURATION_S: f32 = 0.28;
+
 #[derive(Clone, Debug)]
 pub struct BackdropBlend {
-    pub current: Color,
-    pub target: Color,
+    pub prev_bg: Color,
+    pub prev_accent: Color,
+    pub target_bg: Color,
+    pub target_accent: Color,
+    pub progress: f32,
 }
 
 impl BackdropBlend {
-    pub fn new(initial: Color) -> Self {
+    pub fn new(initial_bg: Color, initial_accent: Color) -> Self {
         Self {
-            current: initial,
-            target: initial,
+            prev_bg: initial_bg,
+            prev_accent: initial_accent,
+            target_bg: initial_bg,
+            target_accent: initial_accent,
+            progress: 1.0,
         }
     }
 
+    pub fn set_target(&mut self, bg: Color, accent: Color) {
+        if bg == self.target_bg && accent == self.target_accent {
+            return;
+        }
+        if self.progress >= 0.5 {
+            self.prev_bg = self.target_bg;
+            self.prev_accent = self.target_accent;
+        }
+        self.target_bg = bg;
+        self.target_accent = accent;
+        self.progress = 0.0;
+    }
+
     pub fn step(&mut self, dt: f32) {
-        let t = (dt * 6.5).clamp(0.0, 1.0);
-        self.current = self.current.lerp(self.target, t);
+        if self.progress < 1.0 {
+            self.progress = (self.progress + dt / BACKDROP_CROSSFADE_DURATION_S).clamp(0.0, 1.0);
+        }
+    }
+
+    pub fn prev_overlay_alpha(&self) -> u8 {
+        ((1.0 - ease_out_cubic(self.progress)) * 255.0)
+            .round()
+            .clamp(0.0, 255.0) as u8
     }
 }
 
@@ -272,5 +300,34 @@ mod tests {
         assert!(!fade.step(POWEROFF_BLACK_HOLD_SECS * 0.5));
         assert_eq!(fade.overlay_alpha(), 255);
         assert!(fade.step(POWEROFF_BLACK_HOLD_SECS));
+    }
+
+    #[test]
+    fn backdrop_blend_crossfades_from_prev_to_target_over_duration() {
+        let a_bg = Color::rgb(10, 20, 30);
+        let a_acc = Color::rgb(100, 110, 120);
+        let b_bg = Color::rgb(40, 50, 60);
+        let b_acc = Color::rgb(200, 210, 220);
+
+        let mut blend = BackdropBlend::new(a_bg, a_acc);
+        assert_eq!(blend.progress, 1.0);
+        assert_eq!(blend.prev_overlay_alpha(), 0);
+
+        blend.set_target(b_bg, b_acc);
+        assert_eq!(blend.prev_bg, a_bg);
+        assert_eq!(blend.prev_accent, a_acc);
+        assert_eq!(blend.target_bg, b_bg);
+        assert_eq!(blend.target_accent, b_acc);
+        assert_eq!(blend.progress, 0.0);
+        assert_eq!(blend.prev_overlay_alpha(), 255);
+
+        blend.step(BACKDROP_CROSSFADE_DURATION_S * 0.5);
+        let mid_alpha = blend.prev_overlay_alpha();
+        assert!(mid_alpha > 0 && mid_alpha < 255);
+        assert!((blend.progress - 0.5).abs() < 1e-5);
+
+        blend.step(BACKDROP_CROSSFADE_DURATION_S);
+        assert_eq!(blend.progress, 1.0);
+        assert_eq!(blend.prev_overlay_alpha(), 0);
     }
 }
