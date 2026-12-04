@@ -76,6 +76,7 @@ const CONSOLE_SAMPLES: &[(&str, &str)] = &[
     ("GBC", "The Legend of Zelda Oracle of Seasons"),
     ("SNES", "Chrono Trigger"),
     ("NES", "Super Mario Bros. 3"),
+    ("FDS", "The Legend of Zelda"),
     ("N64", "The Legend of Zelda Ocarina of Time"),
     ("MD", "Sonic the Hedgehog 2"),
     ("SMS", "Phantasy Star"),

@@ -416,6 +416,7 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
             let d_nub_bot = rounded_rect_sdf(rx, ry, 0.0, h * 0.885, 5.0, h * 0.075, 1.5);
             d_case.min(d_nub_top).min(d_nub_bot)
         }
+        MediaShape::FamicomDisk => rounded_rect_sdf(rx, ry, 0.0, 0.0, w, h, 3.5),
         MediaShape::UmdCase => {
             let cy = h * 0.49;
             let r_top = (w * 0.49).min(cy);
@@ -560,6 +561,13 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             let spine_w = (bw as f32 * 0.095).round() as i32;
             LabelBounds::uniform(bx + spine_w + 6, by + 5, bw - spine_w - 14, bh - 10, 1.5)
         }
+        MediaShape::FamicomDisk => LabelBounds::uniform(
+            bx + (bw as f32 * 0.055).round() as i32,
+            by + (bh as f32 * 0.04).round() as i32,
+            (bw as f32 * 0.89).round() as i32,
+            (bh as f32 * 0.86).round() as i32,
+            1.5,
+        ),
         MediaShape::UmdCase => {
             let diam = (bw.min(bh) as f32 * 0.855).round() as i32;
             let lx = bx + (bw - diam) / 2;
@@ -714,9 +722,10 @@ pub fn render_shaded_shell(
     bh: i32,
 ) -> LabelBounds {
     let shell_base = match style.shape {
-        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => {
-            Color::rgb(212, 218, 226)
-        }
+        MediaShape::JewelCase
+        | MediaShape::SaturnLongbox
+        | MediaShape::DreamcastCase
+        | MediaShape::FamicomDisk => Color::rgb(212, 218, 226),
         _ => style.shell_color,
     };
     fill_sdf_shaded_shell(canvas, style.shape, bx, by, bw, bh, shell_base, finish);
@@ -768,6 +777,22 @@ pub fn draw_ink_mono_interior(
         let r = (rect.w.min(rect.h) as f32 * 0.36).max(16.0);
         canvas.stroke_circle(cx, cy, r, 1.3, faint);
         canvas.stroke_circle(cx, cy, (r * 0.24).max(5.0), 1.3, mid);
+    } else if shape == MediaShape::FamicomDisk {
+        let icon_s = (rect.w.min(rect.h) as f32 * 0.56).round().max(24.0) as i32;
+        let ix = rect.x + (rect.w - icon_s) / 2;
+        let iy = rect.y + (rect.h - icon_s) / 2;
+        let card = LabelBounds::uniform(ix, iy, icon_s, icon_s, 3.0);
+        canvas.fill_stroke_label(&card, 1.2, Color::rgba(0, 0, 0, 0), faint);
+        let win_w = (icon_s as f32 * 0.14).round().max(4.0) as i32;
+        let win_h = (icon_s as f32 * 0.30).round().max(8.0) as i32;
+        canvas.fill_rect_blend(ix + (icon_s - win_w) / 2, iy + 3, win_w, win_h, mid);
+        canvas.stroke_circle(
+            ix as f32 + icon_s as f32 * 0.5,
+            iy as f32 + icon_s as f32 * 0.54,
+            (icon_s as f32 * 0.14).max(5.0),
+            1.2,
+            mid,
+        );
     } else if shape == MediaShape::MasterSystem {
         let cell = (rect.h as f32 / 5.0).round().max(8.0) as i32;
         let mut gx = rect.x + cell;
@@ -803,6 +828,7 @@ pub fn draw_ink_mono_interior(
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
             | MediaShape::DreamcastCase
+            | MediaShape::FamicomDisk
             | MediaShape::UmdCase
             | MediaShape::HuCard
             | MediaShape::MasterSystem
@@ -1021,6 +1047,7 @@ fn draw_surface_details(
             draw_details_jewel(canvas, bx, by, bw, bh, pal)
         }
         MediaShape::DreamcastCase => draw_details_dreamcast(canvas, bx, by, bw, bh, pal),
+        MediaShape::FamicomDisk => draw_details_fds_case(canvas, bx, by, bw, bh, pal),
         MediaShape::UmdCase => draw_details_umd(canvas, bx, by, bw, bh, pal),
         MediaShape::ArcadeMvs => draw_details_mvs(canvas, bx, by, bw, bh, pal),
         MediaShape::Pico8 | MediaShape::GenericCart => {
@@ -2342,6 +2369,81 @@ fn draw_details_dreamcast(
     }
 
     draw_jewel_acrylic_chrome(canvas, bx, by, bw, bh, spine_w, pal);
+}
+
+fn draw_details_fds_case(
+    canvas: &mut PixelCanvas,
+    bx: i32,
+    by: i32,
+    bw: i32,
+    bh: i32,
+    pal: &SurfacePalette,
+) {
+    let inset_x = (bw as f32 * 0.036).round().max(4.0) as i32;
+    let inset_top = (bh as f32 * 0.024).round().max(3.0) as i32;
+    let lip_top = by + (bh as f32 * 0.905).round() as i32;
+    let tray_h = (lip_top - (by + inset_top) - 2).max(16);
+
+    if pal.is_ink {
+        let tray =
+            LabelBounds::uniform(bx + inset_x, by + inset_top, bw - inset_x * 2, tray_h, 2.0);
+        canvas.fill_stroke_label(&tray, 1.0, Color::rgba(0, 0, 0, 0), pal.seam_dark);
+        canvas.fill_rect_blend(bx + 3, lip_top, bw - 6, 1, pal.ink.with_alpha(150));
+        canvas.fill_rect_blend(
+            bx + (bw as f32 * 0.28).round() as i32,
+            lip_top + 3,
+            (bw as f32 * 0.44).round() as i32,
+            1,
+            pal.seam_dark,
+        );
+        return;
+    }
+
+    canvas.fill_rect_blend(bx + 3, by + 2, bw - 6, 2, Color::rgba(255, 255, 255, 130));
+    canvas.fill_rect_blend(bx + 3, by + 4, 2, bh - 8, Color::rgba(255, 255, 255, 110));
+    canvas.fill_rect_blend(
+        bx + bw - 5,
+        by + 4,
+        2,
+        bh - 8,
+        Color::rgba(130, 140, 156, 120),
+    );
+
+    let tray = LabelBounds::uniform(bx + inset_x, by + inset_top, bw - inset_x * 2, tray_h, 2.0);
+    canvas.fill_stroke_label(
+        &tray,
+        1.1,
+        Color::rgba(0, 0, 0, 0),
+        Color::rgba(148, 158, 174, 150),
+    );
+
+    let lip_h = (by + bh - 3 - lip_top).max(6);
+    canvas.fill_rounded_rect(
+        bx + 4,
+        lip_top,
+        bw - 8,
+        lip_h,
+        2.0,
+        Color::rgba(232, 238, 246, 115),
+    );
+    canvas.fill_rect_blend(bx + 5, lip_top, bw - 10, 1, Color::rgba(255, 255, 255, 185));
+    canvas.fill_rect_blend(
+        bx + 5,
+        by + bh - 4,
+        bw - 10,
+        1,
+        Color::rgba(116, 126, 142, 145),
+    );
+    for tab_x in [bx + bw / 3 - 8, bx + (bw * 2) / 3 - 8] {
+        canvas.fill_rounded_rect(
+            tab_x,
+            lip_top + 2,
+            16,
+            3,
+            1.0,
+            Color::rgba(255, 255, 255, 165),
+        );
+    }
 }
 
 fn draw_top_wrap_label_fold(

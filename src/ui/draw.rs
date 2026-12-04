@@ -732,6 +732,7 @@ struct DiscAnimPose {
     disc_lift_y: f32,
     disc_drop_y: f32,
     disc_rot_deg: f32,
+    disc_flip_deg: f32,
     clip_to_slot: bool,
 }
 
@@ -801,6 +802,7 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                 disc_lift_y,
                 disc_drop_y,
                 disc_rot_deg,
+                disc_flip_deg: 180.0 * pop_k,
                 clip_to_slot: p >= 0.54,
             })
         }
@@ -828,6 +830,7 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_lift_y: -10.0,
                     disc_drop_y: (1.0 - k) * drop_dist,
                     disc_rot_deg: 420.0 - 335.0 * k,
+                    disc_flip_deg: 180.0,
                     clip_to_slot: true,
                 })
             } else if p < 0.52 {
@@ -841,6 +844,7 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_lift_y: -10.0 * (1.0 - k),
                     disc_drop_y: 0.0,
                     disc_rot_deg: 85.0 * (1.0 - k),
+                    disc_flip_deg: 180.0 * (1.0 - k),
                     clip_to_slot: false,
                 })
             } else if p < 0.72 {
@@ -854,6 +858,7 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_lift_y: 0.0,
                     disc_drop_y: 0.0,
                     disc_rot_deg: 0.0,
+                    disc_flip_deg: 0.0,
                     clip_to_slot: false,
                 })
             } else {
@@ -866,6 +871,7 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_lift_y: 0.0,
                     disc_drop_y: 0.0,
                     disc_rot_deg: 0.0,
+                    disc_flip_deg: 0.0,
                     clip_to_slot: false,
                 })
             }
@@ -952,7 +958,13 @@ fn draw_focused_disc_case(
             disc_cx,
             disc_cy,
             disc_size,
-            pose.disc_rot_deg,
+            if style.shape.spins_on_insert() {
+                pose.disc_rot_deg
+            } else if style.shape.flips_on_insert() {
+                pose.disc_flip_deg
+            } else {
+                0.0
+            },
             pose.disc_scale > 1.01 && pose.disc_drop_y < 24.0,
         );
 

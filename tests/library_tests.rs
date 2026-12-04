@@ -734,6 +734,8 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
     assert_eq!(shape_from_tag("ARMSNES"), MediaShape::Snes);
     assert_eq!(shape_from_tag("SFC"), MediaShape::Snes);
     assert_eq!(shape_from_tag("FC"), MediaShape::Nes);
+    assert_eq!(shape_from_tag("FDS"), MediaShape::FamicomDisk);
+    assert_eq!(shape_from_tag("FAMICOM DISK"), MediaShape::FamicomDisk);
     assert_eq!(shape_from_tag("ARMN64"), MediaShape::N64);
     assert_eq!(shape_from_tag("SMS"), MediaShape::MasterSystem);
     assert_eq!(shape_from_tag("NGPC"), MediaShape::NeoGeoPocket);
@@ -775,6 +777,13 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
         MediaShape::WonderSwan.console_deck_kind(),
         ConsoleDeckKind::HandheldFlush
     );
+    assert_eq!(
+        MediaShape::FamicomDisk.console_deck_kind(),
+        ConsoleDeckKind::OpticalDrive
+    );
+    assert!(MediaShape::FamicomDisk.is_disc_based());
+    assert!(!MediaShape::FamicomDisk.spins_on_insert());
+    assert!(MediaShape::JewelCase.spins_on_insert());
 }
 
 #[test]
@@ -795,6 +804,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         "GBC",
         "GBA",
         "NES",
+        "FDS",
         "SNES",
         "N64",
         "MD",
@@ -864,7 +874,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         }
     }
 
-    assert_eq!(seen_shapes.len(), 22);
+    assert_eq!(seen_shapes.len(), 23);
 }
 
 #[test]
@@ -1358,6 +1368,7 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
         "GBC",
         "GBA",
         "NES",
+        "FDS",
         "SNES",
         "N64",
         "MD",
@@ -1400,9 +1411,9 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
         ink_fronts.insert(front_ink.data);
     }
 
-    assert_eq!(seen_shapes.len(), 21);
-    assert_eq!(shaded_fronts.len(), 21);
-    assert_eq!(ink_fronts.len(), 21);
+    assert_eq!(seen_shapes.len(), 22);
+    assert_eq!(shaded_fronts.len(), 22);
+    assert_eq!(ink_fronts.len(), 22);
 }
 
 #[test]
@@ -1488,6 +1499,7 @@ fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
         ("SMS", 5.0, 5.6),
         ("SATURN", 0.64, 0.72),
         ("VB", 1.24, 1.34),
+        ("FDS", 0.94, 1.04),
     ] {
         let style = MediaStyle::for_system(tag, "");
         let bw = (220.0_f32 * style.aspect_ratio).round() as i32 - 8;

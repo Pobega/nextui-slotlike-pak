@@ -20,6 +20,7 @@ pub enum MediaShape {
     JewelCase,
     SaturnLongbox,
     DreamcastCase,
+    FamicomDisk,
     UmdCase,
     ArcadeMvs,
     Pico8,
@@ -54,12 +55,22 @@ impl MediaShape {
     pub fn is_disc_based(self) -> bool {
         matches!(
             self,
+            MediaShape::JewelCase
+                | MediaShape::SaturnLongbox
+                | MediaShape::DreamcastCase
+                | MediaShape::FamicomDisk
+        )
+    }
+
+    pub fn spins_on_insert(self) -> bool {
+        matches!(
+            self,
             MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase
         )
     }
 
     pub fn flips_on_insert(self) -> bool {
-        matches!(self, MediaShape::HuCard)
+        matches!(self, MediaShape::HuCard | MediaShape::FamicomDisk)
     }
 
     pub fn cart_insert_depth_ratio(self) -> f32 {
@@ -93,7 +104,7 @@ impl MediaShape {
             | Self::ArcadeMvs
             | Self::GenericCart => ConsoleDeckKind::HomeTopLoader,
             Self::Nes | Self::MasterSystem => ConsoleDeckKind::HomeFrontLoader,
-            Self::JewelCase | Self::SaturnLongbox | Self::DreamcastCase => {
+            Self::JewelCase | Self::SaturnLongbox | Self::DreamcastCase | Self::FamicomDisk => {
                 ConsoleDeckKind::OpticalDrive
             }
         }
@@ -108,7 +119,11 @@ impl MediaShape {
             Self::HuCard | Self::GenericCart => 0.84,
             Self::GameBoy | Self::GameBoyColor => 0.82,
             Self::GameGear => 0.80,
-            Self::JewelCase | Self::DreamcastCase | Self::UmdCase | Self::Pico8 => 0.78,
+            Self::JewelCase
+            | Self::DreamcastCase
+            | Self::FamicomDisk
+            | Self::UmdCase
+            | Self::Pico8 => 0.78,
             Self::VirtualBoy => 0.76,
             Self::NeoGeoPocket => 0.72,
             Self::GameBoyAdvance | Self::WonderSwan => 0.68,
@@ -146,7 +161,8 @@ pub fn shape_from_tag(tag: &str) -> MediaShape {
         "GB" | "SGB" | "DMG" | "GAMBATTE" | "SAMEBOY" => MediaShape::GameBoy,
         "GBC" | "TGBDUAL" => MediaShape::GameBoyColor,
         "GBA" | "MGBA" | "ARMGBA" | "GPSP" | "VBA" | "VBAM" => MediaShape::GameBoyAdvance,
-        "NES" | "FC" | "FDS" | "FCEUMM" | "NESTOPIA" => MediaShape::Nes,
+        "NES" | "FC" | "FCEUMM" | "NESTOPIA" => MediaShape::Nes,
+        "FDS" => MediaShape::FamicomDisk,
         "SNES" | "SFC" | "SUPA" | "SNES9X" | "ARMSNES" | "BSNES" => MediaShape::Snes,
         "N64" | "ARMN64" | "MUPEN64" | "MUPEN64PLUS" | "PN64" | "PARALLEL" => MediaShape::N64,
         "MD" | "GEN" | "GENESIS" | "MEGADRIVE" | "SEGA32X" | "32X" | "PICODRIVE" => {
@@ -191,6 +207,8 @@ fn shape_from_tag_fallback(upper: &str) -> MediaShape {
         MediaShape::DsCard
     } else if upper.contains("PSP") {
         MediaShape::UmdCase
+    } else if upper.contains("FDS") || upper.contains("FAMICOM DISK") {
+        MediaShape::FamicomDisk
     } else if upper.contains("NES") {
         MediaShape::Nes
     } else {
@@ -361,6 +379,15 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
             backdrop_color: Color::rgb(30, 24, 21),
             slot_bezel_color: Color::rgb(26, 28, 34),
             band_text_color: Color::rgb(245, 248, 252),
+        },
+        MediaShape::FamicomDisk => MediaStyle {
+            shape,
+            aspect_ratio: 0.96,
+            shell_color: Color::rgb(218, 224, 232),
+            accent_color: Color::rgb(240, 184, 18),
+            backdrop_color: Color::rgb(34, 18, 18),
+            slot_bezel_color: Color::rgb(42, 24, 24),
+            band_text_color: Color::rgb(248, 244, 236),
         },
         MediaShape::UmdCase => MediaStyle {
             shape,

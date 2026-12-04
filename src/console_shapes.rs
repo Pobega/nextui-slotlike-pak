@@ -17,6 +17,8 @@ const N64_RECESS: Color = Color::rgb(36, 38, 44);
 const NES_UPPER_GREY: Color = Color::rgb(212, 210, 204);
 const NES_LOWER_GREY: Color = Color::rgb(158, 156, 152);
 const NES_JET_BLACK: Color = Color::rgb(32, 34, 38);
+const FDS_CRIMSON: Color = Color::rgb(178, 28, 34);
+const FDS_CREAM: Color = Color::rgb(236, 228, 210);
 const GENESIS_BLACK: Color = Color::rgb(32, 34, 38);
 const GENESIS_METALLIC_RING: Color = Color::rgb(152, 157, 168);
 const GENESIS_GOLD: Color = Color::rgb(201, 164, 76);
@@ -174,6 +176,7 @@ fn authentic_shell_color(shape: MediaShape, theme: &Theme) -> Color {
         MediaShape::JewelCase => PS1_GREY,
         MediaShape::SaturnLongbox => SATURN_CHARCOAL,
         MediaShape::DreamcastCase => DC_ALABASTER,
+        MediaShape::FamicomDisk => FDS_CRIMSON,
         MediaShape::UmdCase => PSP_BLACK,
         MediaShape::HuCard => TG16_CHARCOAL,
         MediaShape::GameGear => GG_CHARCOAL,
@@ -194,7 +197,7 @@ pub fn deck_bounds(screen_w: i32, shape: MediaShape) -> (i32, i32) {
         MediaShape::UmdCase => 0.56,
         MediaShape::GenericCart => 0.58,
         MediaShape::GameBoyAdvance | MediaShape::WonderSwan | MediaShape::AtariCart => 0.60,
-        MediaShape::Nes | MediaShape::VirtualBoy => 0.62,
+        MediaShape::Nes | MediaShape::VirtualBoy | MediaShape::FamicomDisk => 0.62,
         MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => 0.64,
         MediaShape::Snes
         | MediaShape::N64
@@ -212,6 +215,7 @@ pub fn slot_mouth_bounds(deck_x: i32, deck_w: i32, shape: MediaShape) -> (i32, i
         MediaShape::DsCard | MediaShape::AtariCart => 0.48,
         MediaShape::VirtualBoy => 0.50,
         MediaShape::Nes => 0.54,
+        MediaShape::FamicomDisk => 0.56,
         MediaShape::UmdCase => 0.58,
         MediaShape::GameBoy
         | MediaShape::GameBoyColor
@@ -285,6 +289,7 @@ pub fn render_console_back_for_shape(
         MediaShape::DreamcastCase => {
             draw_dreamcast_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal)
         }
+        MediaShape::FamicomDisk => draw_fds_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::UmdCase => draw_psp_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::HuCard => draw_tg16_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::GameGear => draw_gg_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
@@ -430,6 +435,17 @@ pub fn render_console_front_for_shape(
             &pal,
         ),
         MediaShape::DreamcastCase => draw_dreamcast_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::FamicomDisk => draw_fds_front(
             &mut canvas,
             cx,
             front_y,
@@ -1331,6 +1347,102 @@ fn draw_nes_front(
             pal.outline,
         );
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_fds_back(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    cw: i32,
+    ch: i32,
+    slot_y: i32,
+    mx: i32,
+    mw: i32,
+    pal: &ConsolePalette,
+) {
+    draw_deck_back_box(canvas, cx, 5, cw, ch, 7.0, pal);
+
+    let trim_col = if pal.is_ink {
+        pal.outline.with_alpha(150)
+    } else {
+        FDS_CREAM
+    };
+    canvas.fill_rect_blend(cx + 10, 9, cw - 20, 3, trim_col);
+    draw_slot_cavity(canvas, mx, slot_y, mw, 6, 2.5, pal);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_fds_front(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    front_y: i32,
+    cw: i32,
+    front_h: i32,
+    mx: i32,
+    mw: i32,
+    led_active: bool,
+    pal: &ConsolePalette,
+) {
+    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 6.0, mx, mw, pal);
+
+    let apron_y = front_y + 18;
+    let apron_h = (front_h - 24).max(16);
+    canvas.fill_stroke_rounded_rect(
+        cx + 8,
+        apron_y,
+        cw - 16,
+        apron_h,
+        4.0,
+        1.1,
+        pal.tint(FDS_CREAM),
+        pal.outline,
+    );
+
+    canvas.fill_stroke_rounded_rect(
+        mx - 4,
+        front_y + 3,
+        mw + 8,
+        8,
+        2.0,
+        1.0,
+        pal.slot,
+        pal.outline,
+    );
+
+    let led_x = cx + 24;
+    let led_y = apron_y + 10;
+    let led = pal.resolve_led(LED_AMBER_RED);
+    if !pal.is_ink && led_active {
+        canvas.draw_radial_glow((led_x + 5) as f32, (led_y + 3) as f32, 13.0, led, 145);
+    }
+    let led_fill = if pal.is_ink && !led_active {
+        pal.body
+    } else {
+        led
+    };
+    canvas.fill_stroke_rounded_rect(led_x, led_y, 11, 6, 1.5, 1.0, led_fill, pal.outline);
+
+    let eject_w = 28;
+    let eject_h = 14;
+    let eject_x = cx + cw - eject_w - 20;
+    let eject_y = apron_y + 6;
+    canvas.fill_stroke_rounded_rect(
+        eject_x,
+        eject_y,
+        eject_w,
+        eject_h,
+        2.0,
+        1.1,
+        pal.tint(shift_color(FDS_CREAM, -14)),
+        pal.outline,
+    );
+    canvas.fill_rect_blend(
+        eject_x + 4,
+        eject_y + eject_h / 2,
+        eject_w - 8,
+        2,
+        pal.recess,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]

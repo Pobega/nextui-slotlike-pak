@@ -384,6 +384,7 @@ fn shape_media_fallback_key(shape: MediaShape) -> &'static str {
         MediaShape::JewelCase
         | MediaShape::SaturnLongbox
         | MediaShape::DreamcastCase
+        | MediaShape::FamicomDisk
         | MediaShape::UmdCase => "jewel_case",
         MediaShape::GameBoyAdvance
         | MediaShape::Snes
