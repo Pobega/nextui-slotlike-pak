@@ -209,6 +209,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
 
     let mut power_monitor = PowerMonitor::new(!app.opts.preview);
     let mut prev_ticks = sdl::ticks();
+    let mut perf_logger = PerfLogger::new(prev_ticks);
     while !app.should_exit && app.pending_launch.is_none() {
         let now = sdl::ticks();
         let dt = ((now.saturating_sub(prev_ticks)) as f32 / 1000.0).clamp(0.001, 0.05);
@@ -271,6 +272,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         renderer.present();
 
         let frame_elapsed = sdl::ticks().saturating_sub(now);
+        perf_logger.record(sdl::ticks(), frame_elapsed);
         if frame_elapsed < FRAME_BUDGET_MS {
             sdl::delay(FRAME_BUDGET_MS - frame_elapsed);
         }
@@ -1180,6 +1182,49 @@ fn update_backdrop_target(app: &mut AppState) {
     let style = active_style(&app.collection, app.game_idx);
     app.backdrop
         .set_target(style.backdrop_color, style.accent_color);
+}
+
+struct PerfLogger {
+    enabled: bool,
+    window_start_ms: u32,
+    frames: u32,
+    total_frame_ms: u64,
+    max_frame_ms: u32,
+}
+
+impl PerfLogger {
+    fn new(now_ms: u32) -> Self {
+        let enabled = std::env::var("SLOTLIKE_PERF").ok().as_deref() == Some("1");
+        Self {
+            enabled,
+            window_start_ms: now_ms,
+            frames: 0,
+            total_frame_ms: 0,
+            max_frame_ms: 0,
+        }
+    }
+
+    fn record(&mut self, now_ms: u32, frame_ms: u32) {
+        if !self.enabled {
+            return;
+        }
+        self.frames += 1;
+        self.total_frame_ms += frame_ms as u64;
+        self.max_frame_ms = self.max_frame_ms.max(frame_ms);
+        let elapsed_ms = now_ms.saturating_sub(self.window_start_ms);
+        if elapsed_ms >= 1000 && self.frames > 0 {
+            let fps = self.frames as f32 * 1000.0 / elapsed_ms as f32;
+            let avg_ms = self.total_frame_ms as f32 / self.frames as f32;
+            eprintln!(
+                "[perf] fps={fps:.1} avg={avg_ms:.2}ms max={}ms frames={}",
+                self.max_frame_ms, self.frames
+            );
+            self.window_start_ms = now_ms;
+            self.frames = 0;
+            self.total_frame_ms = 0;
+            self.max_frame_ms = 0;
+        }
+    }
 }
 
 fn resolve_initial_cursor(collection: &ShelfCollection, cfg: &UserConfig) -> usize {
