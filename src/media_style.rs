@@ -9,6 +9,7 @@ pub enum MediaShape {
     Snes,
     N64,
     Genesis,
+    Sega32X,
     MasterSystem,
     GameGear,
     HuCard,
@@ -80,7 +81,7 @@ impl MediaShape {
             Self::N64 | Self::AtariCart | Self::ArcadeMvs | Self::GenericCart => {
                 FULL_LABEL_TOP_LOADER_DEPTH
             }
-            Self::Genesis => GENESIS_TOP_LOADER_DEPTH,
+            Self::Genesis | Self::Sega32X => GENESIS_TOP_LOADER_DEPTH,
             _ => self.console_deck_kind().cart_insert_depth_ratio(),
         }
     }
@@ -100,6 +101,7 @@ impl MediaShape {
             Self::Snes
             | Self::N64
             | Self::Genesis
+            | Self::Sega32X
             | Self::AtariCart
             | Self::ArcadeMvs
             | Self::GenericCart => ConsoleDeckKind::HomeTopLoader,
@@ -115,7 +117,7 @@ impl MediaShape {
             Self::SaturnLongbox => 1.12,
             Self::Nes | Self::ArcadeMvs => 1.00,
             Self::Snes | Self::N64 | Self::AtariCart => 0.88,
-            Self::Genesis | Self::MasterSystem => 0.86,
+            Self::Genesis | Self::Sega32X | Self::MasterSystem => 0.86,
             Self::HuCard | Self::GenericCart => 0.84,
             Self::GameBoy | Self::GameBoyColor => 0.82,
             Self::GameGear => 0.80,
@@ -165,9 +167,8 @@ pub fn shape_from_tag(tag: &str) -> MediaShape {
         "FDS" => MediaShape::FamicomDisk,
         "SNES" | "SFC" | "SUPA" | "SNES9X" | "ARMSNES" | "BSNES" => MediaShape::Snes,
         "N64" | "ARMN64" | "MUPEN64" | "MUPEN64PLUS" | "PN64" | "PARALLEL" => MediaShape::N64,
-        "MD" | "GEN" | "GENESIS" | "MEGADRIVE" | "SEGA32X" | "32X" | "PICODRIVE" => {
-            MediaShape::Genesis
-        }
+        "MD" | "GEN" | "GENESIS" | "MEGADRIVE" | "PICODRIVE" => MediaShape::Genesis,
+        "SEGA32X" | "32X" => MediaShape::Sega32X,
         "SMS" | "SG1000" => MediaShape::MasterSystem,
         "GG" => MediaShape::GameGear,
         "PCE" | "TG16" => MediaShape::HuCard,
@@ -195,6 +196,8 @@ fn shape_from_tag_fallback(upper: &str) -> MediaShape {
         MediaShape::GameBoyColor
     } else if upper.contains("SNES") || upper.contains("SFC") {
         MediaShape::Snes
+    } else if upper.contains("32X") {
+        MediaShape::Sega32X
     } else if upper.contains("N64") || upper.contains("MUPEN") {
         MediaShape::N64
     } else if upper.contains("VIRTUAL") || upper.contains("VBOY") {
@@ -280,6 +283,15 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
             backdrop_color: Color::rgb(21, 23, 28),
             slot_bezel_color: Color::rgb(28, 30, 36),
             band_text_color: Color::rgb(248, 248, 250),
+        },
+        MediaShape::Sega32X => MediaStyle {
+            shape,
+            aspect_ratio: 1.48,
+            shell_color: Color::rgb(30, 32, 37),
+            accent_color: Color::rgb(228, 178, 32),
+            backdrop_color: Color::rgb(20, 20, 26),
+            slot_bezel_color: Color::rgb(24, 26, 32),
+            band_text_color: Color::rgb(246, 244, 236),
         },
         MediaShape::MasterSystem => MediaStyle {
             shape,

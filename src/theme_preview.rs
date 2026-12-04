@@ -79,6 +79,7 @@ const CONSOLE_SAMPLES: &[(&str, &str)] = &[
     ("FDS", "The Legend of Zelda"),
     ("N64", "The Legend of Zelda Ocarina of Time"),
     ("MD", "Sonic the Hedgehog 2"),
+    ("32X", "Knuckles' Chaotix"),
     ("SMS", "Phantasy Star"),
     ("GG", "Sonic Chaos"),
     ("PCE", "Bonk's Adventure"),

@@ -299,6 +299,26 @@ fn virtual_boy_shell_sdf(rx: f32, ry: f32, w: f32, h: f32) -> f32 {
     d_body.min(d_cap)
 }
 
+const THIRTY2X_TOP_CORNER_R: f32 = 12.0;
+const THIRTY2X_BOT_CORNER_R: f32 = 3.5;
+
+fn sega_32x_shell_sdf(rx: f32, ry: f32, w: f32, h: f32) -> f32 {
+    let d_rect = rounded_rect_4_sdf(
+        rx,
+        ry,
+        0.0,
+        0.0,
+        w,
+        h,
+        THIRTY2X_TOP_CORNER_R,
+        THIRTY2X_TOP_CORNER_R,
+        THIRTY2X_BOT_CORNER_R,
+        THIRTY2X_BOT_CORNER_R,
+    );
+    let d_crown = ellipse_sdf(rx, ry, w * 0.5, h * 6.0, w * 6.0, h * 6.0);
+    smooth_intersect(d_rect, d_crown, 3.0)
+}
+
 pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
     match shape {
         MediaShape::GameBoy | MediaShape::GameBoyColor => {
@@ -363,6 +383,7 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
                 10.0,
             )
         }
+        MediaShape::Sega32X => sega_32x_shell_sdf(rx, ry, w, h),
         MediaShape::MasterSystem => {
             let d_main = rounded_rect_sdf(rx, ry, 0.0, 0.0, w, h, 3.0);
             let notch_w = (w * 0.016).max(2.5);
@@ -494,6 +515,17 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             0.0,
             6.0,
         ),
+        MediaShape::Sega32X => {
+            let lw = (bw as f32 * 0.69).round() as i32;
+            let lh = (bh as f32 * 0.60).round() as i32;
+            LabelBounds::uniform(
+                bx + (bw - lw) / 2,
+                by + (bh as f32 * 0.095).round() as i32,
+                lw,
+                lh,
+                7.0,
+            )
+        }
         MediaShape::MasterSystem => LabelBounds::asymmetric(
             bx + (bw as f32 * 0.032).round() as i32,
             by + 1,
@@ -1035,6 +1067,7 @@ fn draw_surface_details(
         MediaShape::Nes => draw_details_nes(canvas, bx, by, bw, bh, pal),
         MediaShape::N64 => draw_details_n64(canvas, bx, by, bw, bh, pal),
         MediaShape::Genesis => draw_details_genesis(canvas, bx, by, bw, bh, pal),
+        MediaShape::Sega32X => draw_details_32x(canvas, bx, by, bw, bh, pal),
         MediaShape::MasterSystem => draw_details_sms(canvas, bx, by, bw, bh, pal),
         MediaShape::GameGear => draw_details_gg(canvas, bx, by, bw, bh, pal),
         MediaShape::HuCard => draw_details_hucard(canvas, bx, by, bw, bh, pal),
@@ -1576,6 +1609,231 @@ fn draw_details_genesis(
                     }
                 }
             }
+        }
+    }
+}
+
+fn draw_32x_seam_stroke(
+    canvas: &mut PixelCanvas,
+    x: f32,
+    y: f32,
+    pal: &SurfacePalette,
+    light_dx: i32,
+    light_dy: i32,
+) {
+    let px = x.round() as i32;
+    let py = y.round() as i32;
+    if pal.is_ink {
+        canvas.fill_rect_blend(px, py, 1, 1, pal.seam_dark);
+    } else {
+        canvas.fill_rect_blend(px, py, 2, 2, pal.seam_dark.with_alpha(200));
+        canvas.fill_rect_blend(
+            px + light_dx,
+            py + light_dy,
+            1,
+            1,
+            pal.seam_light.with_alpha(150),
+        );
+    }
+}
+
+fn draw_32x_inner_cradle(
+    canvas: &mut PixelCanvas,
+    bx: i32,
+    by: i32,
+    bw: i32,
+    bh: i32,
+    pal: &SurfacePalette,
+) {
+    const TOP_X_RATIO: f32 = 0.092;
+    const BOT_X_RATIO: f32 = 0.118;
+    const CORNER_START_Y: f32 = 0.66;
+    const ARC_EDGE_Y: f32 = 0.785;
+    const ARC_CENTER_Y: f32 = 0.825;
+
+    let left_top_x = bx as f32 + bw as f32 * TOP_X_RATIO;
+    let left_bot_x = bx as f32 + bw as f32 * BOT_X_RATIO;
+    let right_top_x = (bx + bw) as f32 - bw as f32 * TOP_X_RATIO - 1.0;
+    let right_bot_x = (bx + bw) as f32 - bw as f32 * BOT_X_RATIO - 1.0;
+    let y_top = by as f32 + 2.0;
+    let y_corner_start = by as f32 + bh as f32 * CORNER_START_Y;
+    let y_arc_edge = by as f32 + bh as f32 * ARC_EDGE_Y;
+    let y_arc_center = by as f32 + bh as f32 * ARC_CENTER_Y;
+    let corner_end_x_inset = (bw as f32 * 0.065).max(16.0);
+
+    // Left and right sides descending from the top edge
+    let side_steps = ((y_corner_start - y_top).ceil() as i32).max(1);
+    for i in 0..=side_steps {
+        let t = i as f32 / side_steps as f32;
+        let py = y_top + t * (y_corner_start - y_top);
+        let lx = left_top_x + t * (left_bot_x - left_top_x);
+        let rx = right_top_x + t * (right_bot_x - right_top_x);
+        draw_32x_seam_stroke(canvas, lx, py, pal, 2, 0);
+        draw_32x_seam_stroke(canvas, rx, py, pal, -1, 0);
+    }
+
+    // Smooth quadratic corners curving from the sides into the bottom arc
+    let corner_steps = 48;
+    let lc_p0 = (left_bot_x, y_corner_start);
+    let lc_p1 = (left_bot_x + 2.0, y_arc_edge);
+    let lc_p2 = (left_bot_x + corner_end_x_inset, y_arc_edge);
+
+    let rc_p0 = (right_bot_x, y_corner_start);
+    let rc_p1 = (right_bot_x - 2.0, y_arc_edge);
+    let rc_p2 = (right_bot_x - corner_end_x_inset, y_arc_edge);
+
+    for i in 0..=corner_steps {
+        let t = i as f32 / corner_steps as f32;
+        let inv = 1.0 - t;
+        let lx = inv * inv * lc_p0.0 + 2.0 * inv * t * lc_p1.0 + t * t * lc_p2.0;
+        let ly = inv * inv * lc_p0.1 + 2.0 * inv * t * lc_p1.1 + t * t * lc_p2.1;
+        draw_32x_seam_stroke(canvas, lx, ly, pal, 1, 2);
+
+        let rx = inv * inv * rc_p0.0 + 2.0 * inv * t * rc_p1.0 + t * t * rc_p2.0;
+        let ry = inv * inv * rc_p0.1 + 2.0 * inv * t * rc_p1.1 + t * t * rc_p2.1;
+        draw_32x_seam_stroke(canvas, rx, ry, pal, -1, 2);
+    }
+
+    // Continuous shallow convex bottom arc connecting both corners beneath the label
+    let arc_x0 = lc_p2.0;
+    let arc_x1 = rc_p2.0;
+    let arc_steps = ((arc_x1 - arc_x0).ceil() as i32).max(1);
+    let arc_drop = y_arc_center - y_arc_edge;
+    for i in 0..=arc_steps {
+        let t = i as f32 / arc_steps as f32;
+        let px = arc_x0 + t * (arc_x1 - arc_x0);
+        let arch = (t * std::f32::consts::PI).sin();
+        let py = y_arc_edge + arch * arc_drop;
+        draw_32x_seam_stroke(canvas, px, py, pal, 0, 2);
+    }
+}
+
+fn draw_32x_outer_cheeks(
+    canvas: &mut PixelCanvas,
+    bx: i32,
+    by: i32,
+    bw: i32,
+    bh: i32,
+    pal: &SurfacePalette,
+) {
+    const START_Y_RATIO: f32 = 0.095;
+    const KNEE_Y_RATIO: f32 = 0.785;
+    const END_Y_RATIO: f32 = 0.905;
+    const MAX_INSET_RATIO: f32 = 0.075;
+
+    let y_start = by as f32 + bh as f32 * START_Y_RATIO;
+    let y_knee = by as f32 + bh as f32 * KNEE_Y_RATIO;
+    let y_end = by as f32 + bh as f32 * END_Y_RATIO;
+    let max_inset = bw as f32 * MAX_INSET_RATIO;
+
+    // Upper-to-knee sweep originating from the outer edge and curving gently inward
+    let upper_steps = ((y_knee - y_start).ceil() as i32).max(1);
+    for i in 0..=upper_steps {
+        let t = i as f32 / upper_steps as f32;
+        let py = y_start + t * (y_knee - y_start);
+        // Quick initial curve off the outer wall, then long gentle inward slope
+        let inset = max_inset * (0.28 * (1.0 - (1.0 - t).powi(3)) + 0.72 * t);
+        let lx = bx as f32 + inset;
+        let rx = (bx + bw) as f32 - inset - 1.0;
+        draw_32x_seam_stroke(canvas, lx, py, pal, 2, 0);
+        draw_32x_seam_stroke(canvas, rx, py, pal, -1, 0);
+    }
+
+    // Lower return curve sweeping smoothly back out to the outer edge near the bottom
+    let lower_steps = 44;
+    let l0 = (bx as f32 + max_inset, y_knee);
+    let l1 = (
+        bx as f32 + max_inset * 0.85,
+        y_knee + (y_end - y_knee) * 0.55,
+    );
+    let l2 = (bx as f32 + 1.0, y_end);
+
+    let r0 = ((bx + bw) as f32 - max_inset - 1.0, y_knee);
+    let r1 = (
+        (bx + bw) as f32 - max_inset * 0.85 - 1.0,
+        y_knee + (y_end - y_knee) * 0.55,
+    );
+    let r2 = ((bx + bw) as f32 - 2.0, y_end);
+
+    for i in 0..=lower_steps {
+        let t = i as f32 / lower_steps as f32;
+        let inv = 1.0 - t;
+        let lx = inv * inv * l0.0 + 2.0 * inv * t * l1.0 + t * t * l2.0;
+        let ly = inv * inv * l0.1 + 2.0 * inv * t * l1.1 + t * t * l2.1;
+        draw_32x_seam_stroke(canvas, lx, ly, pal, 0, 2);
+
+        let rx = inv * inv * r0.0 + 2.0 * inv * t * r1.0 + t * t * r2.0;
+        let ry = inv * inv * r0.1 + 2.0 * inv * t * r1.1 + t * t * r2.1;
+        draw_32x_seam_stroke(canvas, rx, ry, pal, 0, 2);
+    }
+}
+
+fn draw_details_32x(
+    canvas: &mut PixelCanvas,
+    bx: i32,
+    by: i32,
+    bw: i32,
+    bh: i32,
+    pal: &SurfacePalette,
+) {
+    const NOTCH_COUNT: i32 = 6;
+    const NOTCH_SPAN_START: f32 = 0.24;
+    const NOTCH_SPAN_END: f32 = 0.76;
+    const NOTCH_TOP_RATIO: f32 = 0.875;
+    const NOTCH_BOT_RATIO: f32 = 0.95;
+
+    let label_rect = default_label_bounds(MediaShape::Sega32X, bx, by, bw, bh);
+    let bevel = label_rect.offset(0, 0, 2);
+    if pal.is_ink {
+        canvas.fill_stroke_label(&bevel, 1.0, Color::rgba(0, 0, 0, 0), pal.seam_dark);
+    } else {
+        canvas.fill_rounded_rect(
+            bevel.x,
+            bevel.y - 1,
+            bevel.w,
+            bevel.h + 1,
+            bevel.top_radius,
+            pal.groove_dark.with_alpha(155),
+        );
+        canvas.fill_rounded_rect(
+            bevel.x,
+            bevel.y + 1,
+            bevel.w,
+            bevel.h,
+            bevel.top_radius,
+            pal.groove_light.with_alpha(90),
+        );
+    }
+
+    draw_32x_outer_cheeks(canvas, bx, by, bw, bh, pal);
+    draw_32x_inner_cradle(canvas, bx, by, bw, bh, pal);
+
+    let notch_y = by + (bh as f32 * NOTCH_TOP_RATIO).round() as i32;
+    let notch_h = (bh as f32 * (NOTCH_BOT_RATIO - NOTCH_TOP_RATIO))
+        .round()
+        .max(10.0) as i32;
+    let notch_w = (bw as f32 * 0.016).round().max(4.0) as i32;
+    let span_x0 = bx + (bw as f32 * NOTCH_SPAN_START).round() as i32;
+    let span_x1 = bx + (bw as f32 * NOTCH_SPAN_END).round() as i32;
+    let span_w = (span_x1 - span_x0).max(NOTCH_COUNT * notch_w);
+
+    for i in 0..NOTCH_COUNT {
+        let nx = span_x0 + (i * span_w) / (NOTCH_COUNT - 1) - notch_w / 2;
+        if pal.is_ink {
+            canvas.fill_stroke_rounded_rect(
+                nx,
+                notch_y,
+                notch_w,
+                notch_h,
+                1.5,
+                1.0,
+                pal.paper,
+                pal.ink.with_alpha(170),
+            );
+        } else {
+            canvas.fill_rounded_rect(nx, notch_y - 1, notch_w, notch_h + 1, 1.5, pal.groove_dark);
+            canvas.fill_rounded_rect(nx, notch_y + 1, notch_w, notch_h, 1.5, pal.groove_light);
+            canvas.fill_rounded_rect(nx, notch_y, notch_w, notch_h, 1.5, pal.recess_fill);
         }
     }
 }

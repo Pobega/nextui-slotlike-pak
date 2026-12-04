@@ -738,6 +738,9 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
     assert_eq!(shape_from_tag("FAMICOM DISK"), MediaShape::FamicomDisk);
     assert_eq!(shape_from_tag("ARMN64"), MediaShape::N64);
     assert_eq!(shape_from_tag("SMS"), MediaShape::MasterSystem);
+    assert_eq!(shape_from_tag("32X"), MediaShape::Sega32X);
+    assert_eq!(shape_from_tag("SEGA32X"), MediaShape::Sega32X);
+    assert_eq!(shape_from_tag("MY32X"), MediaShape::Sega32X);
     assert_eq!(shape_from_tag("NGPC"), MediaShape::NeoGeoPocket);
     assert_eq!(shape_from_tag("WSC"), MediaShape::WonderSwan);
     assert_eq!(shape_from_tag("A2600"), MediaShape::AtariCart);
@@ -755,6 +758,10 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
 
     assert_eq!(
         MediaShape::Snes.console_deck_kind(),
+        ConsoleDeckKind::HomeTopLoader
+    );
+    assert_eq!(
+        MediaShape::Sega32X.console_deck_kind(),
         ConsoleDeckKind::HomeTopLoader
     );
     assert_eq!(
@@ -808,6 +815,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         "SNES",
         "N64",
         "MD",
+        "32X",
         "SMS",
         "GG",
         "PCE",
@@ -874,7 +882,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         }
     }
 
-    assert_eq!(seen_shapes.len(), 23);
+    assert_eq!(seen_shapes.len(), 24);
 }
 
 #[test]
@@ -1372,6 +1380,7 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
         "SNES",
         "N64",
         "MD",
+        "32X",
         "SMS",
         "GG",
         "PCE",
@@ -1411,9 +1420,9 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
         ink_fronts.insert(front_ink.data);
     }
 
-    assert_eq!(seen_shapes.len(), 22);
-    assert_eq!(shaded_fronts.len(), 22);
-    assert_eq!(ink_fronts.len(), 22);
+    assert_eq!(seen_shapes.len(), 23);
+    assert_eq!(shaded_fronts.len(), 23);
+    assert_eq!(ink_fronts.len(), 23);
 }
 
 #[test]
@@ -1500,6 +1509,7 @@ fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
         ("SATURN", 0.64, 0.72),
         ("VB", 1.24, 1.34),
         ("FDS", 0.94, 1.04),
+        ("32X", 1.66, 1.76),
     ] {
         let style = MediaStyle::for_system(tag, "");
         let bw = (220.0_f32 * style.aspect_ratio).round() as i32 - 8;

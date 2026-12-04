@@ -22,6 +22,9 @@ const FDS_CREAM: Color = Color::rgb(236, 228, 210);
 const GENESIS_BLACK: Color = Color::rgb(32, 34, 38);
 const GENESIS_METALLIC_RING: Color = Color::rgb(152, 157, 168);
 const GENESIS_GOLD: Color = Color::rgb(201, 164, 76);
+const SEGA32X_BLACK: Color = Color::rgb(30, 32, 37);
+const SEGA32X_GOLD: Color = Color::rgb(228, 178, 32);
+const SEGA32X_RED_STRIPE: Color = Color::rgb(206, 44, 48);
 const SMS_BLACK: Color = Color::rgb(30, 32, 36);
 const SMS_CRIMSON: Color = Color::rgb(204, 38, 46);
 const ATARI_BLACK: Color = Color::rgb(30, 32, 36);
@@ -166,6 +169,7 @@ fn authentic_shell_color(shape: MediaShape, theme: &Theme) -> Color {
         MediaShape::N64 => N64_CHARCOAL,
         MediaShape::Nes => NES_UPPER_GREY,
         MediaShape::Genesis => GENESIS_BLACK,
+        MediaShape::Sega32X => SEGA32X_BLACK,
         MediaShape::MasterSystem => SMS_BLACK,
         MediaShape::AtariCart => ATARI_BLACK,
         MediaShape::VirtualBoy => VB_CRIMSON_RED,
@@ -202,6 +206,7 @@ pub fn deck_bounds(screen_w: i32, shape: MediaShape) -> (i32, i32) {
         MediaShape::Snes
         | MediaShape::N64
         | MediaShape::Genesis
+        | MediaShape::Sega32X
         | MediaShape::MasterSystem
         | MediaShape::ArcadeMvs => 0.72,
     };
@@ -224,7 +229,7 @@ pub fn slot_mouth_bounds(deck_x: i32, deck_w: i32, shape: MediaShape) -> (i32, i
         MediaShape::GenericCart => 0.62,
         MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => 0.64,
         MediaShape::NeoGeoPocket => 0.66,
-        MediaShape::ArcadeMvs => 0.68,
+        MediaShape::ArcadeMvs | MediaShape::Sega32X => 0.68,
         MediaShape::GameBoyAdvance | MediaShape::Genesis | MediaShape::MasterSystem => 0.70,
         MediaShape::N64 => 0.71,
         MediaShape::Snes => 0.72,
@@ -276,6 +281,7 @@ pub fn render_console_back_for_shape(
         MediaShape::N64 => draw_n64_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::Nes => draw_nes_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::Genesis => draw_genesis_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
+        MediaShape::Sega32X => draw_32x_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::MasterSystem => draw_sms_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::AtariCart => draw_atari_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::VirtualBoy => draw_vb_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
@@ -362,6 +368,17 @@ pub fn render_console_front_for_shape(
             &pal,
         ),
         MediaShape::Genesis => draw_genesis_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::Sega32X => draw_32x_front(
             &mut canvas,
             cx,
             front_y,
@@ -1541,6 +1558,84 @@ fn draw_genesis_front(
         pal.tint(Color::rgb(78, 82, 92)),
         pal.outline,
     );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_32x_back(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    cw: i32,
+    ch: i32,
+    slot_y: i32,
+    mx: i32,
+    mw: i32,
+    pal: &ConsolePalette,
+) {
+    draw_deck_back_box(canvas, cx, 4, cw, ch, 22.0, pal);
+
+    let side_w = ((mx - cx) - 24).max(16);
+    draw_vent_louvers(canvas, cx + 14, 12, side_w, 3, 4, pal);
+    draw_vent_louvers(canvas, mx + mw + 10, 12, side_w, 3, 4, pal);
+    canvas.fill_rect_blend(cx + 28, 8, cw - 56, 2, pal.rim_highlight);
+
+    draw_slot_cavity(canvas, mx, slot_y, mw, 6, 3.0, pal);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_32x_front(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    front_y: i32,
+    cw: i32,
+    front_h: i32,
+    mx: i32,
+    mw: i32,
+    led_active: bool,
+    pal: &ConsolePalette,
+) {
+    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 16.0, mx, mw, pal);
+
+    let side_w = ((mx - cx) - 24).max(16);
+    draw_vent_louvers(canvas, cx + 14, front_y + 8, side_w, 3, 5, pal);
+    draw_vent_louvers(canvas, mx + mw + 10, front_y + 8, side_w, 3, 5, pal);
+
+    draw_led_dot(
+        canvas,
+        (cx + 24) as f32,
+        (front_y + 30) as f32,
+        3.2,
+        LED_RED,
+        led_active,
+        pal,
+    );
+
+    let badge_w = 92;
+    let badge_h = 16;
+    let badge_x = cx + (cw - badge_w) / 2;
+    let badge_y = front_y + 12;
+    canvas.fill_stroke_rounded_rect(
+        badge_x,
+        badge_y,
+        badge_w,
+        badge_h,
+        3.0,
+        1.1,
+        pal.tint(shift_color(SEGA32X_BLACK, -10)),
+        pal.outline,
+    );
+
+    let gold_col = if pal.is_ink {
+        pal.outline
+    } else {
+        SEGA32X_GOLD
+    };
+    let red_col = if pal.is_ink {
+        pal.outline.with_alpha(150)
+    } else {
+        SEGA32X_RED_STRIPE
+    };
+    canvas.fill_rounded_rect(badge_x + 8, badge_y + 4, badge_w - 16, 3, 1.0, gold_col);
+    canvas.fill_rounded_rect(badge_x + 14, badge_y + 9, badge_w - 28, 3, 1.0, red_col);
 }
 
 #[allow(clippy::too_many_arguments)]

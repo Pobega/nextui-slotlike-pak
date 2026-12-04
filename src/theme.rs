@@ -390,6 +390,7 @@ fn shape_media_fallback_key(shape: MediaShape) -> &'static str {
         | MediaShape::Snes
         | MediaShape::N64
         | MediaShape::Genesis
+        | MediaShape::Sega32X
         | MediaShape::MasterSystem
         | MediaShape::WonderSwan
         | MediaShape::ArcadeMvs => "cart_wide",
