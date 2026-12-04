@@ -17,6 +17,7 @@ use crate::sdl::{Color, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
 use crate::theme::{render_backdrop, BackdropPattern, LayoutMode, Theme};
 use crate::ui::anim::BackdropBlend;
+use crate::ui::draw::{render_wifi_icon_canvas, WifiStatus};
 
 const MAX_CACHE_SLOTS: usize = 64;
 const MAX_DISC_SLOTS: usize = 8;
@@ -365,12 +366,21 @@ fn execute_render_job(job: RenderJob) -> RenderOutput {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct WifiIconKey {
+    width: i32,
+    height: i32,
+    status: WifiStatus,
+    rgba: (u8, u8, u8, u8),
+}
+
 pub struct ArtCache {
     slots: LruCache<CartCacheKey, SdlTexture>,
     discs: LruCache<DiscCacheKey, (SdlTexture, SdlTexture)>,
     backdrops: LruCache<BackdropKey, SdlTexture>,
     console_backs: LruCache<ConsoleBackKey, SdlTexture>,
     console_fronts: LruCache<ConsoleFrontKey, SdlTexture>,
+    wifi_icon: Option<(WifiIconKey, SdlTexture)>,
     clock: u64,
     generation: u64,
     job_tx: Option<Sender<RenderJob>>,
@@ -410,6 +420,7 @@ impl ArtCache {
             backdrops: LruCache::new(MAX_BACKDROP_SLOTS),
             console_backs: LruCache::new(MAX_CONSOLE_BACK_SLOTS),
             console_fronts: LruCache::new(MAX_CONSOLE_FRONT_SLOTS),
+            wifi_icon: None,
             clock: 0,
             generation: 1,
             job_tx: Some(job_tx),
@@ -425,6 +436,31 @@ impl ArtCache {
 
     pub fn begin_frame(&mut self) {}
 
+    pub fn get_or_render_wifi_icon(
+        &mut self,
+        renderer: &SdlRenderer,
+        width: i32,
+        height: i32,
+        status: WifiStatus,
+        color: Color,
+    ) -> Option<&SdlTexture> {
+        let key = WifiIconKey {
+            width,
+            height,
+            status,
+            rgba: (color.r, color.g, color.b, color.a),
+        };
+        let needs_render = !matches!(&self.wifi_icon, Some((k, _)) if *k == key);
+        if needs_render {
+            let canvas = render_wifi_icon_canvas(width, height, status, color);
+            let tex = renderer
+                .create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
+                .ok()?;
+            self.wifi_icon = Some((key, tex));
+        }
+        self.wifi_icon.as_ref().map(|(_, tex)| tex)
+    }
+
     pub fn clear(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.slots.clear();
@@ -432,6 +468,7 @@ impl ArtCache {
         self.backdrops.clear();
         self.console_backs.clear();
         self.console_fronts.clear();
+        self.wifi_icon = None;
         self.ready.clear();
         self.in_flight_carts.clear();
         self.in_flight_discs.clear();

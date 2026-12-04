@@ -1,7 +1,7 @@
 use std::fs;
 
 use crate::art_cache::ArtCache;
-use crate::cart_renderer::{disc_well_layout, MediaRenderVariant};
+use crate::cart_renderer::{disc_well_layout, MediaRenderVariant, PixelCanvas};
 use crate::console_shapes::seated_cart_bottom_y;
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
@@ -41,21 +41,30 @@ impl UiMetrics {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum WifiStatus {
+    Connected(u8),
+    Disconnected,
+}
+
 #[derive(Clone, Debug)]
 pub struct SystemStatus {
     pub time_str: String,
     pub battery_pct: Option<u8>,
     pub charging: bool,
+    pub wifi: WifiStatus,
 }
 
 impl SystemStatus {
     pub fn read_live() -> Self {
         let time_str = current_local_hhmm();
         let (battery_pct, charging) = read_battery_sysfs();
+        let wifi = read_wifi_status();
         Self {
             time_str,
             battery_pct,
             charging,
+            wifi,
         }
     }
 
@@ -464,12 +473,32 @@ pub fn draw_console_front(
 pub fn draw_header(
     renderer: &SdlRenderer,
     text: &mut TextEngine,
+    cache: &mut ArtCache,
     m: &UiMetrics,
     status: &SystemStatus,
     theme: &Theme,
 ) {
     let g = m.layout(theme);
-    let top_y = ((g.header_h - text.line_height(g.status_size)) / 2).max(10);
+    let line_h = text.line_height(g.status_size);
+    let top_y = ((g.header_h - line_h) / 2).max(10);
+
+    let icon_h = (g.status_size * 0.80).round().clamp(11.0, 20.0) as i32;
+    let icon_w = ((icon_h as f32) * 1.32).round() as i32;
+    let icon_y = top_y + (line_h - icon_h) / 2;
+    if let Some(tex) =
+        cache.get_or_render_wifi_icon(renderer, icon_w, icon_h, status.wifi, theme.text_muted)
+    {
+        renderer.copy(
+            tex,
+            None,
+            Some(SdlRect {
+                x: g.pad_x,
+                y: icon_y,
+                w: icon_w,
+                h: icon_h,
+            }),
+        );
+    }
 
     let status_text = status.format_label();
     let sw = text.measure_width(&status_text, g.status_size);
@@ -2010,4 +2039,226 @@ fn read_battery_sysfs() -> (Option<u8>, bool) {
         }
     }
     (None, false)
+}
+
+fn read_wifi_status() -> WifiStatus {
+    let Ok(entries) = fs::read_dir("/sys/class/net") else {
+        return WifiStatus::Disconnected;
+    };
+    let wireless_proc = fs::read_to_string("/proc/net/wireless").ok();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let iface = name.to_string_lossy();
+        let dir = entry.path();
+        let is_wireless = iface.starts_with("wl") || dir.join("wireless").is_dir();
+        if !is_wireless {
+            continue;
+        }
+        let operstate = fs::read_to_string(dir.join("operstate")).unwrap_or_default();
+        let state = operstate.trim();
+        let carrier_up = fs::read_to_string(dir.join("carrier"))
+            .map(|c| c.trim() == "1")
+            .unwrap_or(false);
+        if state == "up" || (state == "unknown" && carrier_up) {
+            let bars = wireless_proc
+                .as_deref()
+                .and_then(|raw| parse_proc_net_wireless_bars(raw, &iface))
+                .unwrap_or(3);
+            return WifiStatus::Connected(bars);
+        }
+    }
+    WifiStatus::Disconnected
+}
+
+pub fn parse_proc_net_wireless_bars(content: &str, iface: &str) -> Option<u8> {
+    for line in content.lines().skip(2) {
+        let Some((dev, rest)) = line.split_once(':') else {
+            continue;
+        };
+        if dev.trim() != iface {
+            continue;
+        }
+        let mut fields = rest.split_whitespace();
+        let _status = fields.next()?;
+        let quality: f32 = fields.next()?.trim_end_matches('.').parse().ok()?;
+        let level: f32 = fields.next()?.trim_end_matches('.').parse().ok()?;
+        if level < 0.0 {
+            let bars = if level >= -62.0 {
+                3
+            } else if level >= -76.0 {
+                2
+            } else {
+                1
+            };
+            return Some(bars);
+        }
+        if quality > 0.0 {
+            let bars = if quality >= 45.0 {
+                3
+            } else if quality >= 22.0 {
+                2
+            } else {
+                1
+            };
+            return Some(bars);
+        }
+    }
+    None
+}
+
+fn sdf_wifi_wedge(dx: f32, dy: f32, radius: f32) -> f32 {
+    let s = std::f32::consts::FRAC_1_SQRT_2;
+    let ax = dx.abs();
+    let d_arc = dx.hypot(dy) - radius;
+    let proj = (ax * s - dy * s).clamp(0.0, radius);
+    let d_ray = (ax - proj * s).hypot(dy + proj * s);
+    if ax + dy <= 0.0 {
+        if d_arc <= 0.0 {
+            d_arc.max(-d_ray)
+        } else {
+            d_arc
+        }
+    } else {
+        d_ray
+    }
+}
+
+fn sdf_wifi_arc(dx: f32, dy: f32, radius: f32) -> f32 {
+    if dy <= 0.0 && dx.abs() <= -dy {
+        (dx.hypot(dy) - radius).abs()
+    } else {
+        let end_x = radius * std::f32::consts::FRAC_1_SQRT_2;
+        let end_y = -end_x;
+        let d_left = (dx + end_x).hypot(dy - end_y);
+        let d_right = (dx - end_x).hypot(dy - end_y);
+        d_left.min(d_right)
+    }
+}
+
+fn sdf_segment(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let abx = bx - ax;
+    let aby = by - ay;
+    let len_sq = abx * abx + aby * aby;
+    if len_sq <= 1e-6 {
+        return (px - ax).hypot(py - ay);
+    }
+    let t = (((px - ax) * abx + (py - ay) * aby) / len_sq).clamp(0.0, 1.0);
+    (px - (ax + abx * t)).hypot(py - (ay + aby * t))
+}
+
+pub fn render_wifi_icon_canvas(
+    width: i32,
+    height: i32,
+    status: WifiStatus,
+    color: Color,
+) -> PixelCanvas {
+    let w = width.max(12);
+    let h = height.max(10);
+    let mut canvas = PixelCanvas::new(w, h);
+    let wf = w as f32;
+    let hf = h as f32;
+    let cx = wf * 0.5;
+    let cy = hf * 0.90;
+
+    let base_r = (hf * 0.26).max(2.6);
+    let half_t = (hf * 0.09).max(0.9);
+    let arc_radii = [hf * 0.48, hf * 0.79];
+
+    let active_bars = match status {
+        WifiStatus::Connected(bars) => bars.clamp(1, 3),
+        WifiStatus::Disconnected => 0,
+    };
+    let dim_alpha = ((color.a as f32) * 0.28).round().clamp(18.0, 255.0) as u8;
+    let offline_wave_alpha = ((color.a as f32) * 0.50).round().clamp(40.0, 255.0) as u8;
+    let slash_alpha = color.a;
+
+    let slash_ax = wf * 0.16;
+    let slash_ay = hf * 0.12;
+    let slash_bx = wf * 0.84;
+    let slash_by = hf * 0.88;
+    let is_disconnected = matches!(status, WifiStatus::Disconnected);
+
+    for py in 0..h {
+        let y = py as f32 + 0.5;
+        let dy = y - cy;
+        for px in 0..w {
+            let x = px as f32 + 0.5;
+            let dx = x - cx;
+
+            let slash_dist = if is_disconnected {
+                sdf_segment(x, y, slash_ax, slash_ay, slash_bx, slash_by)
+            } else {
+                f32::INFINITY
+            };
+            let slash_cutout = if is_disconnected {
+                ((slash_dist - (half_t + 0.85)) / 1.0).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+
+            let wave_dim = if is_disconnected {
+                offline_wave_alpha
+            } else {
+                dim_alpha
+            };
+
+            let wedge_dist = sdf_wifi_wedge(dx, dy, base_r) - 0.35;
+            let wedge_cov = ((0.65 - wedge_dist).clamp(0.0, 1.3) / 1.3) * slash_cutout;
+            if wedge_cov > 0.0 {
+                let base_a = if active_bars >= 1 { color.a } else { wave_dim };
+                let a = (base_a as f32 * wedge_cov).round().clamp(0.0, 255.0) as u8;
+                canvas.blend_px(px, py, color.with_alpha(a));
+            }
+
+            for (idx, &radius) in arc_radii.iter().enumerate() {
+                let dist = sdf_wifi_arc(dx, dy, radius);
+                let cov = ((half_t + 0.65 - dist).clamp(0.0, 1.3) / 1.3) * slash_cutout;
+                if cov > 0.0 {
+                    let is_lit = active_bars >= (idx as u8 + 2);
+                    let base_a = if is_lit { color.a } else { wave_dim };
+                    let a = (base_a as f32 * cov).round().clamp(0.0, 255.0) as u8;
+                    canvas.blend_px(px, py, color.with_alpha(a));
+                }
+            }
+
+            if is_disconnected {
+                let slash_cov = (half_t + 0.65 - slash_dist).clamp(0.0, 1.3) / 1.3;
+                if slash_cov > 0.0 {
+                    let a = (slash_alpha as f32 * slash_cov).round().clamp(0.0, 255.0) as u8;
+                    canvas.blend_px(px, py, color.with_alpha(a));
+                }
+            }
+        }
+    }
+
+    canvas
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_proc_net_wireless_signal_bars() {
+        let sample = "\
+Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
+ face | tus | link level noise |  nwid  crypt   frag  retry   misc | beacon | 22
+ wlan0: 0000   58.  -52.  -256        0      0      0      0      0        0
+ wlan1: 0000   28.  -74.  -256        0      0      0      0      0        0
+ wlan2: 0000   10.  -84.  -256        0      0      0      0      0        0
+";
+        assert_eq!(parse_proc_net_wireless_bars(sample, "wlan0"), Some(3));
+        assert_eq!(parse_proc_net_wireless_bars(sample, "wlan1"), Some(2));
+        assert_eq!(parse_proc_net_wireless_bars(sample, "wlan2"), Some(1));
+        assert_eq!(parse_proc_net_wireless_bars(sample, "eth0"), None);
+    }
+
+    #[test]
+    fn renders_distinct_connected_and_disconnected_wifi_icons() {
+        let fg = Color::rgb(220, 224, 232);
+        let conn = render_wifi_icon_canvas(24, 20, WifiStatus::Connected(3), fg);
+        let disc = render_wifi_icon_canvas(24, 20, WifiStatus::Disconnected, fg);
+        assert!(conn.data.iter().skip(3).step_by(4).any(|&a| a > 200));
+        assert_ne!(conn.data, disc.data);
+    }
 }

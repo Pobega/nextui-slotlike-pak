@@ -993,7 +993,7 @@ fn render_frame(
 
     draw_backdrop(renderer, art_cache, m, theme, &app.backdrop);
 
-    draw_header(renderer, text, m, &app.status, theme);
+    draw_header(renderer, text, art_cache, m, &app.status, theme);
 
     if matches!(app.overlay, OverlayMode::None) {
         let rise = console_rise_progress(app.insert_phase);
