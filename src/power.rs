@@ -312,19 +312,21 @@ pub fn enter_sleep_and_wait_for_wake(
     wait_until_wake(paths, monitor);
 
     signal_monitors("-CONT");
+    sfx.resume();
+    monitor.drain_evdev();
+    monitor.state.reset_after_wake(read_hallkey_open());
+    while sdl::poll_event().is_some() {}
+
     write_sysfs_best_effort(FB0_BLANK_PATH, "0");
     write_sysfs_best_effort(WORK_LED_PATH, "1");
     restore_disp_brightness(&paths.platform, saved_brightness);
 
     let sync_bin = paths.system.join("bin").join("syncsettings.elf");
     if is_executable(&sync_bin) {
-        let _ = Command::new(&sync_bin).status();
+        thread::spawn(move || {
+            let _ = Command::new(&sync_bin).status();
+        });
     }
-
-    sfx.resume();
-    monitor.drain_evdev();
-    monitor.state.reset_after_wake(read_hallkey_open());
-    while sdl::poll_event().is_some() {}
 }
 
 fn wait_until_wake(paths: &NextUiPaths, monitor: &PowerMonitor) {

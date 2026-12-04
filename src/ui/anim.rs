@@ -135,6 +135,98 @@ impl BackdropBlend {
     }
 }
 
+pub const BOOT_FADE_IN_SECS: f32 = 0.35;
+pub const WAKE_FADE_IN_SECS: f32 = 0.22;
+pub const POWEROFF_FADE_OUT_SECS: f32 = 0.55;
+pub const POWEROFF_BLACK_HOLD_SECS: f32 = 0.12;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ScreenFade {
+    None,
+    FadeIn {
+        elapsed: f32,
+        total: f32,
+    },
+    PowerOff {
+        elapsed: f32,
+        fade_duration: f32,
+        hold_duration: f32,
+    },
+}
+
+impl ScreenFade {
+    pub fn boot_fade_in() -> Self {
+        Self::FadeIn {
+            elapsed: 0.0,
+            total: BOOT_FADE_IN_SECS,
+        }
+    }
+
+    pub fn wake_fade_in() -> Self {
+        Self::FadeIn {
+            elapsed: 0.0,
+            total: WAKE_FADE_IN_SECS,
+        }
+    }
+
+    pub fn power_off() -> Self {
+        Self::PowerOff {
+            elapsed: 0.0,
+            fade_duration: POWEROFF_FADE_OUT_SECS,
+            hold_duration: POWEROFF_BLACK_HOLD_SECS,
+        }
+    }
+
+    pub fn is_powering_off(self) -> bool {
+        matches!(self, Self::PowerOff { .. })
+    }
+
+    pub fn step(&mut self, dt: f32) -> bool {
+        match self {
+            Self::None => false,
+            Self::FadeIn { elapsed, total } => {
+                *elapsed += dt;
+                if *elapsed >= *total {
+                    *self = Self::None;
+                }
+                false
+            }
+            Self::PowerOff {
+                elapsed,
+                fade_duration,
+                hold_duration,
+            } => {
+                *elapsed += dt;
+                *elapsed >= *fade_duration + *hold_duration
+            }
+        }
+    }
+
+    pub fn overlay_alpha(self) -> u8 {
+        match self {
+            Self::None => 0,
+            Self::FadeIn { elapsed, total } => {
+                if total <= 0.0 {
+                    return 0;
+                }
+                let progress = ease_out_cubic(elapsed / total);
+                ((1.0 - progress) * 255.0).round().clamp(0.0, 255.0) as u8
+            }
+            Self::PowerOff {
+                elapsed,
+                fade_duration,
+                ..
+            } => {
+                if fade_duration <= 0.0 {
+                    return 255;
+                }
+                let progress = ease_in_out_cubic(elapsed / fade_duration);
+                (progress * 255.0).round().clamp(0.0, 255.0) as u8
+            }
+        }
+    }
+}
+
 pub fn ease_out_cubic(t: f32) -> f32 {
     let u = 1.0 - t.clamp(0.0, 1.0);
     1.0 - u * u * u
@@ -151,5 +243,34 @@ pub fn ease_in_out_cubic(t: f32) -> f32 {
         4.0 * u * u * u
     } else {
         1.0 - (-2.0 * u + 2.0).powi(3) * 0.5
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn boot_fade_in_clears_from_black() {
+        let mut fade = ScreenFade::boot_fade_in();
+        assert_eq!(fade.overlay_alpha(), 255);
+        assert!(!fade.step(BOOT_FADE_IN_SECS * 0.5));
+        let mid = fade.overlay_alpha();
+        assert!(mid > 0 && mid < 255);
+        assert!(!fade.step(BOOT_FADE_IN_SECS));
+        assert_eq!(fade, ScreenFade::None);
+        assert_eq!(fade.overlay_alpha(), 0);
+    }
+
+    #[test]
+    fn power_off_fades_to_black_then_holds_before_finishing() {
+        let mut fade = ScreenFade::power_off();
+        assert!(fade.is_powering_off());
+        assert_eq!(fade.overlay_alpha(), 0);
+        assert!(!fade.step(POWEROFF_FADE_OUT_SECS));
+        assert_eq!(fade.overlay_alpha(), 255);
+        assert!(!fade.step(POWEROFF_BLACK_HOLD_SECS * 0.5));
+        assert_eq!(fade.overlay_alpha(), 255);
+        assert!(fade.step(POWEROFF_BLACK_HOLD_SECS));
     }
 }

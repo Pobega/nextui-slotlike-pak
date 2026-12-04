@@ -19,11 +19,12 @@ use crate::osd::HardwareOsd;
 use crate::power::{enter_sleep_and_wait_for_wake, PowerEvent, PowerMonitor};
 use crate::preview;
 use crate::sdl::{
-    self, SdlContext, SdlRenderer, SdlWindow, SDL_INIT_AUDIO, SDL_INIT_JOYSTICK, SDL_INIT_VIDEO,
+    self, Color, SdlContext, SdlRect, SdlRenderer, SdlWindow, SDL_INIT_AUDIO, SDL_INIT_JOYSTICK,
+    SDL_INIT_VIDEO,
 };
 use crate::text::TextEngine;
 use crate::theme::{Theme, ThemeRegistry};
-use crate::ui::anim::{BackdropBlend, InsertPhase, LaunchAnimKind, Spring, ToastState};
+use crate::ui::anim::{BackdropBlend, InsertPhase, LaunchAnimKind, ScreenFade, Spring, ToastState};
 use crate::ui::draw::{
     console_rise_progress, draw_backdrop, draw_carousel, draw_console_back, draw_console_front,
     draw_empty_state, draw_focus_caption, draw_hardware_osd, draw_header, draw_menu_overlay,
@@ -108,6 +109,7 @@ struct AppState {
     scroll: Spring,
     backdrop: BackdropBlend,
     insert_phase: InsertPhase,
+    screen_fade: ScreenFade,
     overlay: OverlayMode,
     boot_enabled: bool,
     toast: ToastState,
@@ -191,6 +193,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         scroll: Spring::new(game_idx as f32, 210.0, 24.0),
         backdrop: BackdropBlend::new(initial_style.backdrop_color),
         insert_phase,
+        screen_fade: ScreenFade::boot_fade_in(),
         overlay: OverlayMode::None,
         boot_enabled,
         toast: ToastState::new(),
@@ -208,27 +211,27 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         let dt = ((now.saturating_sub(prev_ticks)) as f32 / 1000.0).clamp(0.001, 0.05);
         prev_ticks = now;
 
-        if let Some(power_ev) = power_monitor.poll(now) {
-            match power_ev {
-                PowerEvent::Sleep => {
-                    enter_sleep_and_wait_for_wake(
-                        &app.paths,
-                        &mut power_monitor,
-                        &mut sfx,
-                        &renderer,
-                    );
-                    input.drain();
-                    app.osd.resync_silent();
-                    app.status = SystemStatus::read_live();
-                    app.last_status_poll_ms = sdl::ticks();
-                    prev_ticks = app.last_status_poll_ms;
-                    continue;
-                }
-                PowerEvent::PowerOff => {
-                    sfx.play(SoundEffect::Back);
-                    let _ = fs::write(Path::new("/tmp/poweroff"), b"1\n");
-                    app.should_exit = true;
-                    break;
+        if !app.screen_fade.is_powering_off() {
+            if let Some(power_ev) = power_monitor.poll(now) {
+                match power_ev {
+                    PowerEvent::Sleep => {
+                        enter_sleep_and_wait_for_wake(
+                            &app.paths,
+                            &mut power_monitor,
+                            &mut sfx,
+                            &renderer,
+                        );
+                        input.drain();
+                        app.osd.resync_silent();
+                        app.status = SystemStatus::read_live();
+                        app.screen_fade = ScreenFade::wake_fade_in();
+                        app.last_status_poll_ms = sdl::ticks();
+                        prev_ticks = app.last_status_poll_ms;
+                        continue;
+                    }
+                    PowerEvent::PowerOff => {
+                        begin_power_off(&mut app, &sfx);
+                    }
                 }
             }
         }
@@ -273,6 +276,10 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
 }
 
 fn handle_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank) {
+    if app.screen_fade.is_powering_off() {
+        return;
+    }
+
     if frame.just(Action::Quit) {
         app.should_exit = true;
         return;
@@ -581,9 +588,7 @@ fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBa
             app.should_exit = true;
         }
         MenuAction::PowerOff => {
-            sfx.play(SoundEffect::Back);
-            let _ = fs::write(Path::new("/tmp/poweroff"), b"1\n");
-            app.should_exit = true;
+            begin_power_off(app, sfx);
         }
     }
 }
@@ -837,6 +842,13 @@ fn step_animations(app: &mut AppState, dt: f32, sfx: &SoundBank) {
     }
     app.backdrop.step(dt);
     app.toast.step(dt);
+    if app.screen_fade.step(dt) {
+        if !app.opts.preview {
+            let _ = fs::write(Path::new("/tmp/poweroff"), b"1\n");
+        }
+        app.should_exit = true;
+        return;
+    }
 
     match app.insert_phase {
         InsertPhase::Idle => {}
@@ -1110,6 +1122,27 @@ fn render_frame(
     if let Some(view) = app.osd.active_view() {
         draw_hardware_osd(renderer, text, m, &view, style.accent_color, theme);
     }
+
+    let fade_alpha = app.screen_fade.overlay_alpha();
+    if fade_alpha > 0 {
+        renderer.fill_rect(
+            SdlRect {
+                x: 0,
+                y: 0,
+                w: m.width,
+                h: m.height,
+            },
+            Color::rgba(0, 0, 0, fade_alpha),
+        );
+    }
+}
+
+fn begin_power_off(app: &mut AppState, sfx: &SoundBank) {
+    if app.screen_fade.is_powering_off() {
+        return;
+    }
+    sfx.play(SoundEffect::Back);
+    app.screen_fade = ScreenFade::power_off();
 }
 
 impl AppState {
