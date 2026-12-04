@@ -1217,7 +1217,7 @@ pub fn trim_transparent_rgba(rgba: Vec<u8>, w: u32, h: u32) -> (Vec<u8>, u32, u3
 }
 
 const JEWEL_BAKED_SPINE_MIN_AR: f32 = 1.08;
-const JEWEL_BAKED_SPINE_MAX_TRIM_RATIO: f32 = 0.14;
+const JEWEL_BAKED_SPINE_MAX_TRIM_RATIO: f32 = 0.112;
 
 pub fn load_artwork_rgba(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
     let (rgba, w, h) = load_image_rgba(path)?;

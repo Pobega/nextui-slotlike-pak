@@ -585,7 +585,7 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
         | MediaShape::DreamcastCase
         | MediaShape::SegaCdCase => {
             let spine_w = (bw as f32 * 0.095).round() as i32;
-            LabelBounds::uniform(bx + spine_w + 6, by + 5, bw - spine_w - 14, bh - 10, 1.5)
+            LabelBounds::uniform(bx + spine_w + 4, by + 5, bw - spine_w - 8, bh - 10, 1.5)
         }
         MediaShape::FamicomDisk => LabelBounds::uniform(
             bx + (bw as f32 * 0.055).round() as i32,
