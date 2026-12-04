@@ -277,10 +277,7 @@ impl InputManager {
             value: 0,
         }; 32];
         let event_size = std::mem::size_of::<LinuxInputEvent>();
-        for idx in 0..EVDEV_SCAN_MAX {
-            let Some(fd) = self.evdev_fds[idx] else {
-                continue;
-            };
+        for fd in self.evdev_fds.iter().copied().flatten() {
             while unsafe {
                 libc::read(
                     fd,
@@ -314,18 +311,18 @@ impl InputManager {
         }
         self.last_evdev_scan_ms = now_ms.max(1);
 
-        for idx in 0..EVDEV_SCAN_MAX {
+        for (idx, slot) in self.evdev_fds.iter_mut().enumerate() {
             let path = format!("/dev/input/event{idx}");
             let exists = fs::metadata(&path).is_ok();
-            match (self.evdev_fds[idx], exists) {
+            match (*slot, exists) {
                 (None, true) => {
-                    self.evdev_fds[idx] = open_evdev_nonblock(&path);
+                    *slot = open_evdev_nonblock(&path);
                 }
                 (Some(fd), false) => {
                     unsafe {
                         libc::close(fd);
                     }
-                    self.evdev_fds[idx] = None;
+                    *slot = None;
                 }
                 _ => {}
             }
