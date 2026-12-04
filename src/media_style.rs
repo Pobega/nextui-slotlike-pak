@@ -21,6 +21,7 @@ pub enum MediaShape {
     JewelCase,
     SaturnLongbox,
     DreamcastCase,
+    SegaCdCase,
     FamicomDisk,
     UmdCase,
     ArcadeMvs,
@@ -59,6 +60,7 @@ impl MediaShape {
             MediaShape::JewelCase
                 | MediaShape::SaturnLongbox
                 | MediaShape::DreamcastCase
+                | MediaShape::SegaCdCase
                 | MediaShape::FamicomDisk
         )
     }
@@ -66,7 +68,10 @@ impl MediaShape {
     pub fn spins_on_insert(self) -> bool {
         matches!(
             self,
-            MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase
+            MediaShape::JewelCase
+                | MediaShape::SaturnLongbox
+                | MediaShape::DreamcastCase
+                | MediaShape::SegaCdCase
         )
     }
 
@@ -106,9 +111,11 @@ impl MediaShape {
             | Self::ArcadeMvs
             | Self::GenericCart => ConsoleDeckKind::HomeTopLoader,
             Self::Nes | Self::MasterSystem => ConsoleDeckKind::HomeFrontLoader,
-            Self::JewelCase | Self::SaturnLongbox | Self::DreamcastCase | Self::FamicomDisk => {
-                ConsoleDeckKind::OpticalDrive
-            }
+            Self::JewelCase
+            | Self::SaturnLongbox
+            | Self::DreamcastCase
+            | Self::SegaCdCase
+            | Self::FamicomDisk => ConsoleDeckKind::OpticalDrive,
         }
     }
 
@@ -123,6 +130,7 @@ impl MediaShape {
             Self::GameGear => 0.80,
             Self::JewelCase
             | Self::DreamcastCase
+            | Self::SegaCdCase
             | Self::FamicomDisk
             | Self::UmdCase
             | Self::Pico8 => 0.78,
@@ -178,9 +186,10 @@ pub fn shape_from_tag(tag: &str) -> MediaShape {
         "VB" | "VBOY" | "VIRTUALBOY" => MediaShape::VirtualBoy,
         "NDS" | "3DS" | "DRASTIC" | "MELONDS" => MediaShape::DsCard,
         "DC" | "FLYCAST" => MediaShape::DreamcastCase,
+        "SEGACD" | "MEGACD" | "MCD" | "SCD" => MediaShape::SegaCdCase,
         "SAT" | "SATURN" => MediaShape::SaturnLongbox,
-        "PS" | "PS1" | "PSX" | "PCSX" | "DUCKSTATION" | "SEGACD" | "PCECD" | "NEOCD" | "3DO"
-        | "GC" | "PCFX" => MediaShape::JewelCase,
+        "PS" | "PS1" | "PSX" | "PCSX" | "DUCKSTATION" | "PCECD" | "NEOCD" | "3DO" | "GC"
+        | "PCFX" => MediaShape::JewelCase,
         "PSP" | "PPSSPP" => MediaShape::UmdCase,
         "FBA" | "FBNEO" | "FBN" | "MAME" | "NEOGEO" | "MVS" | "ARCADE" | "CPS1" | "CPS2"
         | "CPS3" => MediaShape::ArcadeMvs,
@@ -202,6 +211,8 @@ fn shape_from_tag_fallback(upper: &str) -> MediaShape {
         MediaShape::N64
     } else if upper.contains("VIRTUAL") || upper.contains("VBOY") {
         MediaShape::VirtualBoy
+    } else if upper.contains("SEGACD") || upper.contains("MEGACD") {
+        MediaShape::SegaCdCase
     } else if upper.contains("SATURN") {
         MediaShape::SaturnLongbox
     } else if upper.contains("PSX") || upper.contains("PS1") || upper.contains("PCSX") {
@@ -391,6 +402,15 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
             backdrop_color: Color::rgb(30, 24, 21),
             slot_bezel_color: Color::rgb(26, 28, 34),
             band_text_color: Color::rgb(245, 248, 252),
+        },
+        MediaShape::SegaCdCase => MediaStyle {
+            shape,
+            aspect_ratio: 1.12,
+            shell_color: Color::rgb(26, 34, 52),
+            accent_color: Color::rgb(42, 108, 212),
+            backdrop_color: Color::rgb(16, 22, 36),
+            slot_bezel_color: Color::rgb(24, 28, 38),
+            band_text_color: Color::rgb(244, 248, 255),
         },
         MediaShape::FamicomDisk => MediaStyle {
             shape,

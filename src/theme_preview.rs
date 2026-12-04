@@ -90,6 +90,7 @@ const CONSOLE_SAMPLES: &[(&str, &str)] = &[
     ("NDS", "Mario Kart DS"),
     ("PS", "Metal Gear Solid"),
     ("DC", "Jet Set Radio"),
+    ("SEGACD", "Sonic CD"),
     ("PSP", "Lumines"),
     ("MVS", "Metal Slug 3"),
     ("PICO", "Celeste Classic"),

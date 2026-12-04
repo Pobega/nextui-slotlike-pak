@@ -431,7 +431,10 @@ pub fn shell_sdf(shape: MediaShape, rx: f32, ry: f32, w: f32, h: f32) -> f32 {
         MediaShape::DsCard => {
             rounded_rect_4_sdf(rx, ry, 0.0, 0.0, w, h, 5.5, 5.5, 5.5, (w * 0.125).round())
         }
-        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => {
+        MediaShape::JewelCase
+        | MediaShape::SaturnLongbox
+        | MediaShape::DreamcastCase
+        | MediaShape::SegaCdCase => {
             let d_case = rounded_rect_sdf(rx, ry, 2.0, 0.0, w - 2.0, h, 3.5);
             let d_nub_top = rounded_rect_sdf(rx, ry, 0.0, h * 0.04, 5.0, h * 0.075, 1.5);
             let d_nub_bot = rounded_rect_sdf(rx, ry, 0.0, h * 0.885, 5.0, h * 0.075, 1.5);
@@ -589,7 +592,10 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             7.0,
         )
         .with_bl_chamfer((bw as f32 * 0.085).round()),
-        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => {
+        MediaShape::JewelCase
+        | MediaShape::SaturnLongbox
+        | MediaShape::DreamcastCase
+        | MediaShape::SegaCdCase => {
             let spine_w = (bw as f32 * 0.095).round() as i32;
             LabelBounds::uniform(bx + spine_w + 6, by + 5, bw - spine_w - 14, bh - 10, 1.5)
         }
@@ -757,6 +763,7 @@ pub fn render_shaded_shell(
         MediaShape::JewelCase
         | MediaShape::SaturnLongbox
         | MediaShape::DreamcastCase
+        | MediaShape::SegaCdCase
         | MediaShape::FamicomDisk => Color::rgb(212, 218, 226),
         _ => style.shell_color,
     };
@@ -802,6 +809,7 @@ pub fn draw_ink_mono_interior(
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
             | MediaShape::DreamcastCase
+            | MediaShape::SegaCdCase
             | MediaShape::UmdCase
     ) {
         let cx = rect.x as f32 + rect.w as f32 * 0.5;
@@ -860,6 +868,7 @@ pub fn draw_ink_mono_interior(
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
             | MediaShape::DreamcastCase
+            | MediaShape::SegaCdCase
             | MediaShape::FamicomDisk
             | MediaShape::UmdCase
             | MediaShape::HuCard
@@ -1080,6 +1089,7 @@ fn draw_surface_details(
             draw_details_jewel(canvas, bx, by, bw, bh, pal)
         }
         MediaShape::DreamcastCase => draw_details_dreamcast(canvas, bx, by, bw, bh, pal),
+        MediaShape::SegaCdCase => draw_details_segacd_case(canvas, bx, by, bw, bh, pal),
         MediaShape::FamicomDisk => draw_details_fds_case(canvas, bx, by, bw, bh, pal),
         MediaShape::UmdCase => draw_details_umd(canvas, bx, by, bw, bh, pal),
         MediaShape::ArcadeMvs => draw_details_mvs(canvas, bx, by, bw, bh, pal),
@@ -2583,6 +2593,93 @@ fn draw_details_jewel(
     draw_jewel_acrylic_chrome(canvas, bx, by, bw, bh, spine_w, pal);
 }
 
+const SEGACD_STRIPE_DARK: Color = Color::rgb(24, 58, 138);
+const SEGACD_STRIPE_LIGHT: Color = Color::rgb(62, 122, 212);
+const SEGACD_BAND_PERIOD: f32 = 88.0;
+const SEGACD_LIGHT_BAND_RATIO: f32 = 0.42;
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw_segacd_barber_spine(
+    canvas: &mut PixelCanvas,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    is_ink: bool,
+    paper: Color,
+    ink: Color,
+) {
+    if w <= 2 || h <= 2 {
+        return;
+    }
+    let x0 = x.max(0);
+    let y0 = y.max(0);
+    let x1 = (x + w).min(canvas.width);
+    let y1 = (y + h).min(canvas.height);
+
+    for py in y0..y1 {
+        for px in x0..x1 {
+            // Broad, slow-sweeping diagonal blue ribbon (~2.5 bands over the spine height)
+            let diag = (px - x) as f32 * 1.45 + (py - y) as f32;
+            let phase = (diag / SEGACD_BAND_PERIOD).rem_euclid(1.0);
+            let col = if is_ink {
+                if phase < 0.08 {
+                    ink.with_alpha(175)
+                } else {
+                    paper
+                }
+            } else {
+                // Smoothly blend transitions so the wide blue bands read like printed foil/ink
+                let band_t = if phase < 0.05 {
+                    phase / 0.05
+                } else if phase < SEGACD_LIGHT_BAND_RATIO {
+                    1.0
+                } else if phase < SEGACD_LIGHT_BAND_RATIO + 0.05 {
+                    1.0 - (phase - SEGACD_LIGHT_BAND_RATIO) / 0.05
+                } else {
+                    0.0
+                };
+                SEGACD_STRIPE_DARK.lerp(SEGACD_STRIPE_LIGHT, band_t)
+            };
+            canvas.blend_px(px, py, col);
+        }
+    }
+
+    if is_ink {
+        canvas.fill_stroke_rounded_rect(x, y, w, h, 1.5, 1.1, Color::rgba(0, 0, 0, 0), ink);
+    } else {
+        let sheen_w = (w / 4).max(2);
+        canvas.fill_rect_blend(x + 2, y + 1, sheen_w, h - 2, Color::rgba(255, 255, 255, 44));
+        canvas.fill_rect_blend(x, y, 1, h, Color::rgb(148, 184, 236));
+        canvas.fill_rect_blend(x + w - 1, y, 1, h, Color::rgb(20, 48, 108));
+        canvas.fill_rect_blend(x, y, w, 1, Color::rgb(132, 172, 228));
+        canvas.fill_rect_blend(x, y + h - 1, w, 1, Color::rgb(18, 42, 96));
+    }
+}
+
+fn draw_details_segacd_case(
+    canvas: &mut PixelCanvas,
+    bx: i32,
+    by: i32,
+    bw: i32,
+    bh: i32,
+    pal: &SurfacePalette,
+) {
+    let spine_w = (bw as f32 * 0.095).round() as i32;
+    let inner_w = (spine_w - 2).max(10);
+    draw_segacd_barber_spine(
+        canvas,
+        bx + 3,
+        by + 3,
+        inner_w,
+        bh - 6,
+        pal.is_ink,
+        pal.paper,
+        pal.ink,
+    );
+    draw_jewel_acrylic_chrome(canvas, bx, by, bw, bh, spine_w, pal);
+}
+
 fn draw_details_dreamcast(
     canvas: &mut PixelCanvas,
     bx: i32,
@@ -2790,7 +2887,10 @@ pub fn draw_post_label_overlay(
 
     if !matches!(
         shape,
-        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase
+        MediaShape::JewelCase
+            | MediaShape::SaturnLongbox
+            | MediaShape::DreamcastCase
+            | MediaShape::SegaCdCase
     ) {
         return;
     }

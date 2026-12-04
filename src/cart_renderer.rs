@@ -722,6 +722,7 @@ fn render_standard_cartridge(
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
             | MediaShape::DreamcastCase
+            | MediaShape::SegaCdCase
             | MediaShape::UmdCase
             | MediaShape::MasterSystem
             | MediaShape::Genesis
@@ -745,6 +746,7 @@ fn render_standard_cartridge(
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
             | MediaShape::DreamcastCase
+            | MediaShape::SegaCdCase
             | MediaShape::FamicomDisk
             | MediaShape::UmdCase
     ) {
@@ -1372,7 +1374,10 @@ fn compute_well_geometry(shape: MediaShape, width: i32, height: i32) -> (f32, f3
     let bh = height - pad * 2;
     if matches!(
         shape,
-        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase
+        MediaShape::JewelCase
+            | MediaShape::SaturnLongbox
+            | MediaShape::DreamcastCase
+            | MediaShape::SegaCdCase
     ) {
         let spine_w = (bw as f32 * 0.095).round().max(12.0) as i32;
         let tray_x = pad + spine_w + 3;
@@ -1457,6 +1462,7 @@ fn render_ink_disc_tray(
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
             | MediaShape::DreamcastCase
+            | MediaShape::SegaCdCase
             | MediaShape::FamicomDisk
     ) {
         let _ = render_ink_shell(&mut canvas, style.shape, bx, by, bw, bh, paper, ink);
@@ -1576,24 +1582,40 @@ pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
 
     if matches!(
         style.shape,
-        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase
+        MediaShape::JewelCase
+            | MediaShape::SaturnLongbox
+            | MediaShape::DreamcastCase
+            | MediaShape::SegaCdCase
     ) {
         canvas.fill_beveled_rounded_rect(bx, by, bw, bh, 5.0, Color::rgb(190, 198, 212));
         let spine_w = (bw as f32 * 0.095).round().max(12.0) as i32;
-        canvas.fill_rounded_rect(bx + 2, by + 2, spine_w, bh - 4, 3.0, Color::rgb(30, 32, 36));
-        if matches!(
-            style.shape,
-            MediaShape::JewelCase | MediaShape::SaturnLongbox
-        ) {
-            for i in 0..((bh - 16) / 6) {
-                canvas.fill_rounded_rect(
-                    bx + 5,
-                    by + 8 + i * 6,
-                    spine_w - 6,
-                    2,
-                    0.5,
-                    Color::rgb(82, 90, 104),
-                );
+        if style.shape == MediaShape::SegaCdCase {
+            cart_shapes::draw_segacd_barber_spine(
+                &mut canvas,
+                bx + 2,
+                by + 2,
+                spine_w,
+                bh - 4,
+                false,
+                EDITORIAL_PAPER,
+                EDITORIAL_INK,
+            );
+        } else {
+            canvas.fill_rounded_rect(bx + 2, by + 2, spine_w, bh - 4, 3.0, Color::rgb(30, 32, 36));
+            if matches!(
+                style.shape,
+                MediaShape::JewelCase | MediaShape::SaturnLongbox
+            ) {
+                for i in 0..((bh - 16) / 6) {
+                    canvas.fill_rounded_rect(
+                        bx + 5,
+                        by + 8 + i * 6,
+                        spine_w - 6,
+                        2,
+                        0.5,
+                        Color::rgb(82, 90, 104),
+                    );
+                }
             }
         }
         canvas.fill_rounded_rect(
@@ -2334,6 +2356,7 @@ pub fn render_sample_pack(out_dir: &Path) -> Result<(), String> {
         ("NDS", "Mario Kart DS"),
         ("PS", "Metal Gear Solid"),
         ("DC", "Jet Set Radio"),
+        ("SEGACD", "Sonic CD"),
         ("PSP", "Lumines"),
         ("MVS", "Metal Slug 3"),
         ("PICO", "Celeste Classic"),

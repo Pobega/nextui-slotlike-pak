@@ -748,6 +748,11 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
     assert_eq!(shape_from_tag("VBOY"), MediaShape::VirtualBoy);
     assert_eq!(shape_from_tag("VIRTUALBOY"), MediaShape::VirtualBoy);
     assert_eq!(shape_from_tag("PCSX"), MediaShape::JewelCase);
+    assert_eq!(shape_from_tag("SEGACD"), MediaShape::SegaCdCase);
+    assert_eq!(shape_from_tag("MEGACD"), MediaShape::SegaCdCase);
+    assert_eq!(shape_from_tag("MCD"), MediaShape::SegaCdCase);
+    assert_eq!(shape_from_tag("SCD"), MediaShape::SegaCdCase);
+    assert_eq!(shape_from_tag("MY_SEGACD"), MediaShape::SegaCdCase);
     assert_eq!(shape_from_tag("SAT"), MediaShape::SaturnLongbox);
     assert_eq!(shape_from_tag("SATURN"), MediaShape::SaturnLongbox);
     assert_eq!(shape_from_tag("PPSSPP"), MediaShape::UmdCase);
@@ -791,6 +796,8 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
     assert!(MediaShape::FamicomDisk.is_disc_based());
     assert!(!MediaShape::FamicomDisk.spins_on_insert());
     assert!(MediaShape::JewelCase.spins_on_insert());
+    assert!(MediaShape::SegaCdCase.is_disc_based());
+    assert!(MediaShape::SegaCdCase.spins_on_insert());
 }
 
 #[test]
@@ -826,6 +833,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         "NDS",
         "PS",
         "SAT",
+        "SEGACD",
         "DC",
         "PSP",
         "MVS",
@@ -882,7 +890,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         }
     }
 
-    assert_eq!(seen_shapes.len(), 24);
+    assert_eq!(seen_shapes.len(), 25);
 }
 
 #[test]
@@ -1390,6 +1398,7 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
         "VB",
         "NDS",
         "PS",
+        "SEGACD",
         "DC",
         "PSP",
         "MVS",
@@ -1420,9 +1429,9 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
         ink_fronts.insert(front_ink.data);
     }
 
-    assert_eq!(seen_shapes.len(), 23);
-    assert_eq!(shaded_fronts.len(), 23);
-    assert_eq!(ink_fronts.len(), 23);
+    assert_eq!(seen_shapes.len(), 24);
+    assert_eq!(shaded_fronts.len(), 24);
+    assert_eq!(ink_fronts.len(), 24);
 }
 
 #[test]

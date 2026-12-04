@@ -45,6 +45,9 @@ const PS1_GREY: Color = Color::rgb(191, 190, 194);
 const SATURN_CHARCOAL: Color = Color::rgb(40, 42, 48);
 const DC_ALABASTER: Color = Color::rgb(229, 228, 222);
 const DC_ORANGE_LED: Color = Color::rgb(240, 100, 24);
+const SEGACD_BLACK: Color = Color::rgb(28, 30, 36);
+const SEGACD_BLUE_TRIM: Color = Color::rgb(42, 108, 212);
+const SEGACD_SILVER_TRIM: Color = Color::rgb(174, 182, 196);
 const PSP_BLACK: Color = Color::rgb(27, 29, 34);
 const PSP_TRIGGER_SMOKE: Color = Color::rgb(58, 62, 72);
 const PSP_SILVER_TRIM: Color = Color::rgb(194, 198, 206);
@@ -180,6 +183,7 @@ fn authentic_shell_color(shape: MediaShape, theme: &Theme) -> Color {
         MediaShape::JewelCase => PS1_GREY,
         MediaShape::SaturnLongbox => SATURN_CHARCOAL,
         MediaShape::DreamcastCase => DC_ALABASTER,
+        MediaShape::SegaCdCase => SEGACD_BLACK,
         MediaShape::FamicomDisk => FDS_CRIMSON,
         MediaShape::UmdCase => PSP_BLACK,
         MediaShape::HuCard => TG16_CHARCOAL,
@@ -202,7 +206,10 @@ pub fn deck_bounds(screen_w: i32, shape: MediaShape) -> (i32, i32) {
         MediaShape::GenericCart => 0.58,
         MediaShape::GameBoyAdvance | MediaShape::WonderSwan | MediaShape::AtariCart => 0.60,
         MediaShape::Nes | MediaShape::VirtualBoy | MediaShape::FamicomDisk => 0.62,
-        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => 0.64,
+        MediaShape::JewelCase
+        | MediaShape::SaturnLongbox
+        | MediaShape::DreamcastCase
+        | MediaShape::SegaCdCase => 0.64,
         MediaShape::Snes
         | MediaShape::N64
         | MediaShape::Genesis
@@ -227,7 +234,10 @@ pub fn slot_mouth_bounds(deck_x: i32, deck_w: i32, shape: MediaShape) -> (i32, i
         | MediaShape::GameGear
         | MediaShape::Pico8 => 0.60,
         MediaShape::GenericCart => 0.62,
-        MediaShape::JewelCase | MediaShape::SaturnLongbox | MediaShape::DreamcastCase => 0.64,
+        MediaShape::JewelCase
+        | MediaShape::SaturnLongbox
+        | MediaShape::DreamcastCase
+        | MediaShape::SegaCdCase => 0.64,
         MediaShape::NeoGeoPocket => 0.66,
         MediaShape::ArcadeMvs | MediaShape::Sega32X => 0.68,
         MediaShape::GameBoyAdvance | MediaShape::Genesis | MediaShape::MasterSystem => 0.70,
@@ -295,6 +305,7 @@ pub fn render_console_back_for_shape(
         MediaShape::DreamcastCase => {
             draw_dreamcast_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal)
         }
+        MediaShape::SegaCdCase => draw_segacd_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::FamicomDisk => draw_fds_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::UmdCase => draw_psp_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
         MediaShape::HuCard => draw_tg16_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
@@ -452,6 +463,17 @@ pub fn render_console_front_for_shape(
             &pal,
         ),
         MediaShape::DreamcastCase => draw_dreamcast_front(
+            &mut canvas,
+            cx,
+            front_y,
+            cw,
+            front_h,
+            mx,
+            mw,
+            led_active,
+            &pal,
+        ),
+        MediaShape::SegaCdCase => draw_segacd_front(
             &mut canvas,
             cx,
             front_y,
@@ -2419,6 +2441,100 @@ fn draw_dreamcast_front(
         DC_ORANGE_LED,
         led_active,
         pal,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_segacd_back(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    cw: i32,
+    ch: i32,
+    slot_y: i32,
+    mx: i32,
+    mw: i32,
+    pal: &ConsolePalette,
+) {
+    draw_deck_back_box(canvas, cx, 5, cw, ch, 8.0, pal);
+
+    let lid_r = (mw as f32 * 0.44).min(86.0);
+    let lid_stroke = if pal.is_ink {
+        pal.outline
+    } else {
+        shift_color(SEGACD_BLACK, 24)
+    };
+    canvas.stroke_circle(
+        cx as f32 + cw as f32 * 0.5,
+        slot_y as f32 + 12.0,
+        lid_r,
+        1.5,
+        lid_stroke,
+    );
+
+    let side_w = ((mx - cx) - 18).max(14);
+    draw_vent_louvers(canvas, cx + 10, 11, side_w, 3, 5, pal);
+    draw_vent_louvers(canvas, mx + mw + 8, 11, side_w, 3, 5, pal);
+    draw_slot_cavity(canvas, mx, slot_y, mw, 5, 2.5, pal);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_segacd_front(
+    canvas: &mut PixelCanvas,
+    cx: i32,
+    front_y: i32,
+    cw: i32,
+    front_h: i32,
+    mx: i32,
+    mw: i32,
+    led_active: bool,
+    pal: &ConsolePalette,
+) {
+    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 6.0, mx, mw, pal);
+
+    draw_led_dot(
+        canvas,
+        (cx + 24) as f32,
+        (front_y + 18) as f32,
+        3.2,
+        LED_GREEN,
+        led_active,
+        pal,
+    );
+    draw_led_dot(
+        canvas,
+        (cx + 38) as f32,
+        (front_y + 18) as f32,
+        3.2,
+        LED_RED,
+        led_active,
+        pal,
+    );
+
+    let trim_w = (cw * 46 / 100).max(96);
+    let trim_x = cx + (cw - trim_w) / 2;
+    let trim_y = front_y + 14;
+    let blue_col = if pal.is_ink {
+        pal.outline
+    } else {
+        SEGACD_BLUE_TRIM
+    };
+    let silver_col = if pal.is_ink {
+        pal.outline.with_alpha(150)
+    } else {
+        SEGACD_SILVER_TRIM
+    };
+    canvas.fill_rounded_rect(trim_x, trim_y, trim_w, 4, 1.5, blue_col);
+    canvas.fill_rounded_rect(trim_x + 10, trim_y + 6, trim_w - 20, 2, 1.0, silver_col);
+
+    canvas.fill_stroke_rounded_rect(
+        cx + cw - 42,
+        front_y + 12,
+        20,
+        12,
+        3.0,
+        1.1,
+        pal.tint(shift_color(SEGACD_BLACK, 18)),
+        pal.outline,
     );
 }
 
