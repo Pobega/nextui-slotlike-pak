@@ -379,6 +379,90 @@ fn resolve_resume_slot_reads_minui_slot_and_falls_back_to_zero() {
 }
 
 #[test]
+fn auto_resume_consumes_slot9_and_handles_missing_and_stale_files() {
+    use nextui_slotlike::library::{try_consume_auto_resume, AUTO_RESUME_SLOT};
+
+    let sd = TempSd::new("auto_resume");
+    let paths = sd.paths();
+    let next_path = sd.root.join("next");
+    let resume_slot_path = sd.root.join("resume_slot.txt");
+    let ar_path = paths.auto_resume_path();
+
+    assert!(!try_consume_auto_resume(
+        &paths,
+        &next_path,
+        &resume_slot_path,
+        true
+    ));
+
+    let direct_rom = paths.roms.join("Game Boy Advance (GBA)/Minish Cap.gba");
+    fs::create_dir_all(direct_rom.parent().unwrap()).unwrap();
+    fs::write(&direct_rom, b"rom").unwrap();
+    fs::create_dir_all(ar_path.parent().unwrap()).unwrap();
+    fs::write(&ar_path, "/Roms/Game Boy Advance (GBA)/Minish Cap.gba\n").unwrap();
+
+    assert!(try_consume_auto_resume(
+        &paths,
+        &next_path,
+        &resume_slot_path,
+        true
+    ));
+    assert!(!ar_path.exists());
+    assert_eq!(
+        fs::read_to_string(&resume_slot_path).unwrap(),
+        format!("{AUTO_RESUME_SLOT}\n")
+    );
+    let expected_emu = paths
+        .sdcard
+        .join("Emus")
+        .join(&paths.platform)
+        .join("GBA.pak/launch.sh");
+    assert_eq!(
+        fs::read_to_string(&next_path).unwrap(),
+        format!("'{}' '{}'\n", expected_emu.display(), direct_rom.display())
+    );
+
+    let disc_rom = paths.roms.join("PlayStation (PS)/FF7/FF7 (Disc 2).chd");
+    fs::create_dir_all(disc_rom.parent().unwrap()).unwrap();
+    fs::write(&disc_rom, b"chd").unwrap();
+    fs::write(&ar_path, "Roms/PlayStation (PS)/FF7/FF7 (Disc 2).chd\n").unwrap();
+
+    assert!(try_consume_auto_resume(
+        &paths,
+        &next_path,
+        &resume_slot_path,
+        true
+    ));
+    assert!(!ar_path.exists());
+    assert_eq!(
+        fs::read_to_string(&resume_slot_path).unwrap(),
+        format!("{AUTO_RESUME_SLOT}\n")
+    );
+    let expected_ps_emu = paths
+        .sdcard
+        .join("Emus")
+        .join(&paths.platform)
+        .join("PS.pak/launch.sh");
+    assert_eq!(
+        fs::read_to_string(&next_path).unwrap(),
+        format!("'{}' '{}'\n", expected_ps_emu.display(), disc_rom.display())
+    );
+
+    fs::remove_file(&next_path).unwrap();
+    fs::remove_file(&resume_slot_path).unwrap();
+    fs::write(&ar_path, "/Roms/Game Boy Advance (GBA)/Missing.gba\n").unwrap();
+    assert!(!try_consume_auto_resume(
+        &paths,
+        &next_path,
+        &resume_slot_path,
+        true
+    ));
+    assert!(!ar_path.exists());
+    assert!(!next_path.exists());
+    assert!(!resume_slot_path.exists());
+}
+
+#[test]
 fn detect_resolution_covers_h700_and_tg5040_devices() {
     use nextui_slotlike::config::detect_resolution;
 

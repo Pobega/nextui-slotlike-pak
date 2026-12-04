@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use crate::config::NextUiPaths;
 
 pub const MAX_RECENTS: usize = 24;
-const DEFAULT_NEXT_PATH: &str = "/tmp/next";
+pub const DEFAULT_NEXT_PATH: &str = "/tmp/next";
+pub const DEFAULT_RESUME_SLOT_PATH: &str = "/tmp/resume_slot.txt";
+pub const AUTO_RESUME_SLOT: i32 = 9;
 
 const IGNORED_ASSET_EXTENSIONS: &[&str] = &[
     "txt", "png", "jpg", "jpeg", "bmp", "webp", "xml", "db", "bak", "md", "log", "cfg", "ini",
@@ -658,6 +660,44 @@ pub fn write_launch_cmd_to(
     fs::write(next_path, cmd)?;
     bump_recent(&paths.recent_path(), &game.rel_path, game.alias.as_deref())?;
     Ok(())
+}
+
+pub fn try_consume_auto_resume(
+    paths: &NextUiPaths,
+    next_path: &Path,
+    resume_slot_path: &Path,
+    mock_emus: bool,
+) -> bool {
+    let ar_path = paths.auto_resume_path();
+    if !ar_path.is_file() {
+        return false;
+    }
+    let raw = fs::read_to_string(&ar_path).ok();
+    let _ = fs::remove_file(&ar_path);
+    let Some(raw) = raw else {
+        return false;
+    };
+    let rel = raw.trim();
+    if rel.is_empty() {
+        return false;
+    }
+
+    let full_rom = paths.sdcard.join(rel.trim_start_matches('/'));
+    if !full_rom.exists() {
+        return false;
+    }
+    let Some((_, _, tag, _)) = find_system_parent(&full_rom) else {
+        return false;
+    };
+    let Some(emu_path) = resolve_emulator_path(paths, &tag, mock_emus) else {
+        return false;
+    };
+
+    let emu = single_quote_escape(&emu_path.to_string_lossy());
+    let rom = single_quote_escape(&full_rom.to_string_lossy());
+    let cmd = format!("'{emu}' '{rom}'\n");
+    fs::write(resume_slot_path, format!("{AUTO_RESUME_SLOT}\n")).is_ok()
+        && fs::write(next_path, cmd).is_ok()
 }
 
 fn single_quote_escape(raw: &str) -> String {

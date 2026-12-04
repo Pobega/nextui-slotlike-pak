@@ -73,6 +73,10 @@ impl NextUiPaths {
         self.shared_userdata.join(".minui").join("recent.txt")
     }
 
+    pub fn auto_resume_path(&self) -> PathBuf {
+        self.shared_userdata.join(".minui").join("auto_resume.txt")
+    }
+
     pub fn collection_path(&self, collection_name: &str) -> PathBuf {
         let trimmed = collection_name.trim();
         let name = if trimmed.is_empty() {

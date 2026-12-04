@@ -12,8 +12,8 @@ use crate::config::{detect_resolution, resolve_resume_slot, CliOptions, NextUiPa
 use crate::input::{Action, InputFrame, InputManager};
 use crate::library::{
     add_to_collection, list_rom_systems, load_collection, remove_from_collection,
-    resolve_launch_rom_path, scan_system_games, write_next_launch_cmd, GameEntry, ShelfCollection,
-    SystemFolder,
+    resolve_launch_rom_path, scan_system_games, try_consume_auto_resume, write_next_launch_cmd,
+    GameEntry, ShelfCollection, SystemFolder, DEFAULT_NEXT_PATH, DEFAULT_RESUME_SLOT_PATH,
 };
 use crate::media_style::MediaStyle;
 use crate::osd::HardwareOsd;
@@ -127,6 +127,18 @@ struct AppState {
 }
 
 pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
+    if !opts.preview
+        && !opts.returned
+        && try_consume_auto_resume(
+            &paths,
+            Path::new(DEFAULT_NEXT_PATH),
+            Path::new(DEFAULT_RESUME_SLOT_PATH),
+            opts.mock_emus,
+        )
+    {
+        return Ok(());
+    }
+
     let sdl = SdlContext::init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK)?;
     let _audio_ready = sdl.try_init_subsystem(SDL_INIT_AUDIO);
     let (win_w, win_h) = if opts.preview {
@@ -289,13 +301,13 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
 
     if !app.opts.preview {
         if let Some(game) = app.pending_launch.take() {
-            const RESUME_SLOT_PATH: &str = "/tmp/resume_slot.txt";
+            let resume_slot_path = Path::new(DEFAULT_RESUME_SLOT_PATH);
             if app.cfg.auto_resume {
                 let launch_rom = resolve_launch_rom_path(&game.rom_path);
                 let slot = resolve_resume_slot(&app.paths, &game.system_tag, &launch_rom);
-                let _ = fs::write(Path::new(RESUME_SLOT_PATH), format!("{slot}\n"));
+                let _ = fs::write(resume_slot_path, format!("{slot}\n"));
             } else {
-                let _ = fs::remove_file(Path::new(RESUME_SLOT_PATH));
+                let _ = fs::remove_file(resume_slot_path);
             }
             write_next_launch_cmd(&app.paths, &game)
                 .map_err(|e| format!("failed to write /tmp/next: {e}"))?;
