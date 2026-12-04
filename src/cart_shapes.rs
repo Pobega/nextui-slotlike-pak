@@ -591,10 +591,10 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             )
         }
         MediaShape::DsCard => LabelBounds::uniform(
-            bx + (bw as f32 * 0.092).round() as i32,
-            by + (bh as f32 * 0.068).round() as i32,
-            (bw as f32 * 0.816).round() as i32,
-            (bh as f32 * 0.822).round() as i32,
+            bx + (bw as f32 * 0.102).round() as i32,
+            by + (bh as f32 * 0.062).round() as i32,
+            (bw as f32 * 0.796).round() as i32,
+            (bh as f32 * 0.832).round() as i32,
             7.0,
         )
         .with_bl_chamfer((bw as f32 * 0.085).round()),

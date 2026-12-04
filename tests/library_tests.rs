@@ -1530,6 +1530,7 @@ fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
         ("FDS", 0.94, 1.04),
         ("32X", 1.66, 1.76),
         ("MSX", 1.44, 1.56),
+        ("NDS", 0.88, 0.92),
     ] {
         let style = MediaStyle::for_system(tag, "");
         let bw = (220.0_f32 * style.aspect_ratio).round() as i32 - 8;
