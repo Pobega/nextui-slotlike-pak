@@ -140,6 +140,14 @@ impl MediaShape {
             Self::DsCard => 0.62,
         }
     }
+
+    pub fn base_style(self) -> MediaStyle {
+        base_style_for_shape(self)
+    }
+
+    pub fn aspect_ratio(self) -> f32 {
+        base_style_for_shape(self).aspect_ratio
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

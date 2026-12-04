@@ -1364,6 +1364,10 @@ const DISC_R_CLAMP: f32 = 27.0;
 const DISC_R_HOLE: f32 = 12.5;
 const TRAY_INTERIOR_COLOR: Color = Color::rgb(28, 31, 38);
 
+pub const DISC_OUTER_WIDTH_RATIO: f32 = (DISC_R_OUTER * 2.0) / DISC_TEXTURE_SIZE as f32;
+pub const FDS_FLOPPY_WIDTH_RATIO: f32 = 0.80;
+pub const UMD_SHELL_WIDTH_RATIO: f32 = 0.90;
+
 #[derive(Clone, Copy, Debug)]
 pub struct DiscWellLayout {
     pub cx_norm: f32,
@@ -1991,7 +1995,7 @@ fn draw_fds_disk_card(canvas: &mut PixelCanvas, is_ink: bool, paper: Color, ink:
     const FDS_LABEL_BODY: Color = Color::rgb(220, 224, 230);
 
     let size = canvas.width.min(canvas.height);
-    let cw = (size as f32 * 0.80).round() as i32;
+    let cw = (size as f32 * FDS_FLOPPY_WIDTH_RATIO).round() as i32;
     let ch = (size as f32 * 0.92).round() as i32;
     let cx0 = (canvas.width - cw) / 2;
     let cy0 = (canvas.height - ch) / 2;
@@ -2220,7 +2224,7 @@ fn draw_umd_shell_media(
     const UMD_SILVER_DISC: Color = Color::rgb(214, 220, 230);
 
     let size = canvas.width.min(canvas.height);
-    let uw = (size as f32 * 0.90).round() as i32;
+    let uw = (size as f32 * UMD_SHELL_WIDTH_RATIO).round() as i32;
     let uh = (size as f32 * 0.93).round() as i32;
     let ux0 = (canvas.width - uw) / 2;
     let uy0 = (canvas.height - uh) / 2;

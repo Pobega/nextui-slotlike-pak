@@ -1,4 +1,7 @@
-use crate::cart_renderer::{load_image_rgba, shift_color, PixelCanvas};
+use crate::cart_renderer::{
+    disc_well_layout, load_image_rgba, shift_color, PixelCanvas, DISC_OUTER_WIDTH_RATIO,
+    FDS_FLOPPY_WIDTH_RATIO, UMD_SHELL_WIDTH_RATIO,
+};
 use crate::media_style::MediaShape;
 use crate::sdl::Color;
 use crate::theme::{LayoutGeometry, LayoutMode, Theme};
@@ -7,6 +10,15 @@ const GB_DECK_TOP_Y: i32 = 4;
 const VB_DECK_TOP_Y: i32 = 5;
 const GBA_DECK_TOP_Y: i32 = 7;
 const CART_TOP_PAD_RATIO: f32 = 4.0 / 220.0;
+const DISC_LAUNCH_POP_SCALE: f32 = 1.08;
+const CART_SLOT_SCALE: f32 = 1.04;
+const CART_SLOT_CLEARANCE_PX: f32 = 10.0;
+const OPTICAL_SLOT_SCALE: f32 = 1.08;
+const OPTICAL_SLOT_CLEARANCE_PX: f32 = 12.0;
+const DECK_SCREEN_MARGIN_PX: i32 = 16;
+const MIN_DECK_SHOULDER_PAIR_PX: i32 = 24;
+const HANDHELD_FLUSH_SEATED_DEPTH: f32 = 0.85;
+const NES_FRONT_LOADER_SEATED_DEPTH: f32 = 0.62;
 
 const SNES_SHELL_GREY: Color = Color::rgb(206, 205, 210);
 const SNES_CENTER_FACEPLATE: Color = Color::rgb(180, 178, 186);
@@ -200,58 +212,65 @@ fn authentic_shell_color(shape: MediaShape, theme: &Theme) -> Color {
     }
 }
 
-pub fn deck_bounds(screen_w: i32, shape: MediaShape) -> (i32, i32) {
-    let frac = match shape {
-        MediaShape::GameBoy | MediaShape::GameBoyColor => 0.44,
-        MediaShape::DsCard | MediaShape::Pico8 => 0.48,
-        MediaShape::NeoGeoPocket => 0.52,
-        MediaShape::GameGear | MediaShape::HuCard => 0.54,
-        MediaShape::UmdCase => 0.56,
-        MediaShape::GenericCart => 0.58,
-        MediaShape::GameBoyAdvance | MediaShape::WonderSwan | MediaShape::AtariCart => 0.60,
-        MediaShape::Nes | MediaShape::VirtualBoy | MediaShape::FamicomDisk => 0.62,
+fn slot_fill_ratio(shape: MediaShape) -> f32 {
+    match shape {
+        MediaShape::Snes | MediaShape::N64 | MediaShape::Genesis => 0.72,
+        MediaShape::Sega32X | MediaShape::MasterSystem | MediaShape::MsxCart => 0.70,
+        MediaShape::ArcadeMvs => 0.68,
+        MediaShape::WonderSwan => 0.74,
+        MediaShape::GameBoyAdvance => 0.72,
+        MediaShape::NeoGeoPocket => 0.66,
+        MediaShape::GameBoy | MediaShape::GameBoyColor | MediaShape::GameGear => 0.62,
+        MediaShape::GenericCart => 0.62,
+        MediaShape::Pico8 => 0.60,
+        MediaShape::Nes => 0.56,
+        MediaShape::VirtualBoy => 0.54,
         MediaShape::JewelCase
         | MediaShape::SaturnLongbox
         | MediaShape::DreamcastCase
-        | MediaShape::SegaCdCase => 0.64,
-        MediaShape::Snes
-        | MediaShape::N64
-        | MediaShape::Genesis
-        | MediaShape::Sega32X
-        | MediaShape::MsxCart
-        | MediaShape::MasterSystem
-        | MediaShape::ArcadeMvs => 0.72,
-    };
-    let cw = (screen_w as f32 * frac).round() as i32;
-    ((screen_w - cw) / 2, cw)
+        | MediaShape::SegaCdCase => 0.54,
+        MediaShape::AtariCart | MediaShape::FamicomDisk => 0.52,
+        MediaShape::DsCard => 0.50,
+        MediaShape::UmdCase => 0.46,
+        MediaShape::HuCard => 0.44,
+    }
 }
 
-pub fn slot_mouth_bounds(deck_x: i32, deck_w: i32, shape: MediaShape) -> (i32, i32) {
-    let frac = match shape {
-        MediaShape::HuCard => 0.44,
-        MediaShape::DsCard | MediaShape::AtariCart => 0.48,
-        MediaShape::VirtualBoy => 0.50,
-        MediaShape::Nes => 0.54,
-        MediaShape::FamicomDisk => 0.56,
-        MediaShape::UmdCase => 0.58,
-        MediaShape::GameBoy
-        | MediaShape::GameBoyColor
-        | MediaShape::GameGear
-        | MediaShape::Pico8 => 0.60,
-        MediaShape::GenericCart => 0.62,
-        MediaShape::JewelCase
-        | MediaShape::SaturnLongbox
-        | MediaShape::DreamcastCase
-        | MediaShape::SegaCdCase => 0.64,
-        MediaShape::NeoGeoPocket => 0.66,
-        MediaShape::ArcadeMvs | MediaShape::Sega32X | MediaShape::MsxCart => 0.68,
-        MediaShape::GameBoyAdvance | MediaShape::Genesis | MediaShape::MasterSystem => 0.70,
-        MediaShape::N64 => 0.71,
-        MediaShape::Snes => 0.72,
-        MediaShape::WonderSwan => 0.76,
+pub fn inserted_media_width(g: &LayoutGeometry, theme: &Theme, shape: MediaShape) -> f32 {
+    let draw_h = (g.hero_h as f32) * theme.cart_scale_boost * shape.relative_scale();
+    if shape.is_disc_based() {
+        let style = shape.base_style();
+        let layout = disc_well_layout(&style);
+        let sprite_size = draw_h * layout.disc_size_norm * DISC_LAUNCH_POP_SCALE;
+        let width_ratio = match shape {
+            MediaShape::FamicomDisk => FDS_FLOPPY_WIDTH_RATIO,
+            MediaShape::UmdCase => UMD_SHELL_WIDTH_RATIO,
+            _ => DISC_OUTER_WIDTH_RATIO,
+        };
+        sprite_size * width_ratio
+    } else {
+        draw_h * shape.aspect_ratio()
+    }
+}
+
+pub fn deck_and_slot_bounds(
+    g: &LayoutGeometry,
+    theme: &Theme,
+    shape: MediaShape,
+) -> (i32, i32, i32, i32) {
+    let media_w = inserted_media_width(g, theme, shape);
+    let raw_slot_w = if shape.is_disc_based() {
+        (media_w * OPTICAL_SLOT_SCALE + OPTICAL_SLOT_CLEARANCE_PX).round() as i32
+    } else {
+        (media_w * CART_SLOT_SCALE + CART_SLOT_CLEARANCE_PX).round() as i32
     };
-    let mw = (deck_w as f32 * frac).round() as i32;
-    (deck_x + (deck_w - mw) / 2, mw)
+    let max_deck_w = (g.width - DECK_SCREEN_MARGIN_PX).max(120);
+    let slot_w = raw_slot_w.min(max_deck_w - MIN_DECK_SHOULDER_PAIR_PX);
+    let desired_deck_w = (slot_w as f32 / slot_fill_ratio(shape)).round() as i32;
+    let deck_w = desired_deck_w.clamp(slot_w + MIN_DECK_SHOULDER_PAIR_PX, max_deck_w);
+    let deck_x = (g.width - deck_w) / 2;
+    let slot_x = deck_x + (deck_w - slot_w) / 2;
+    (deck_x, deck_w, slot_x, slot_w)
 }
 
 pub fn seated_cart_bottom_y(g: &LayoutGeometry, shape: MediaShape, draw_h: f32) -> f32 {
@@ -265,6 +284,13 @@ pub fn seated_cart_bottom_y(g: &LayoutGeometry, shape: MediaShape, draw_h: f32) 
         MediaShape::VirtualBoy => {
             (g.console_y + VB_DECK_TOP_Y) as f32 + draw_h * (1.0 - CART_TOP_PAD_RATIO)
         }
+        MediaShape::GameGear
+        | MediaShape::HuCard
+        | MediaShape::NeoGeoPocket
+        | MediaShape::WonderSwan
+        | MediaShape::DsCard
+        | MediaShape::Pico8 => g.console_slot_y as f32 + HANDHELD_FLUSH_SEATED_DEPTH * draw_h,
+        MediaShape::Nes => g.console_slot_y as f32 + NES_FRONT_LOADER_SEATED_DEPTH * draw_h,
         _ => g.console_slot_y as f32 + shape.cart_insert_depth_ratio() * draw_h,
     }
 }
@@ -287,8 +313,7 @@ pub fn render_console_back_for_shape(
 
     let pal = ConsolePalette::for_shape(theme, shape);
     let slot_y = g.console_slot_y - g.console_y;
-    let (cx, cw) = deck_bounds(g.width, shape);
-    let (mx, mw) = slot_mouth_bounds(cx, cw, shape);
+    let (cx, cw, mx, mw) = deck_and_slot_bounds(&g, theme, shape);
     let ch = g.console_h;
 
     match shape {
@@ -345,8 +370,7 @@ pub fn render_console_front_for_shape(
 
     let pal = ConsolePalette::for_shape(theme, shape);
     let slot_y = g.console_slot_y - g.console_y;
-    let (cx, cw) = deck_bounds(g.width, shape);
-    let (mx, mw) = slot_mouth_bounds(cx, cw, shape);
+    let (cx, cw, mx, mw) = deck_and_slot_bounds(&g, theme, shape);
     let front_y = slot_y + 2;
     let front_h = g.console_h - front_y + 12;
 
@@ -1008,8 +1032,9 @@ fn draw_snes_back(
 ) {
     draw_deck_back_box(canvas, cx, 4, cw, ch, 8.0, pal);
 
-    let bay_x = mx - 18;
-    let bay_w = mw + 36;
+    let bay_pad = ((mx - cx) - 18).clamp(6, 18);
+    let bay_x = mx - bay_pad;
+    let bay_w = mw + bay_pad * 2;
     canvas.fill_stroke_rounded_rect(
         bay_x,
         7,
@@ -1061,8 +1086,9 @@ fn draw_snes_front(
 ) {
     draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 6.0, mx, mw, pal);
 
-    let bay_x = mx - 18;
-    let bay_w = mw + 36;
+    let bay_pad = ((mx - cx) - 18).clamp(6, 18);
+    let bay_x = mx - bay_pad;
+    let bay_w = mw + bay_pad * 2;
     canvas.fill_stroke_rounded_rect(
         bay_x,
         front_y + 2,
@@ -1118,7 +1144,7 @@ fn draw_snes_front(
         pal,
     );
 
-    let eject_w = (mw * 42 / 100).max(54);
+    let eject_w = (mw * 38 / 100).min((bay_w - 68).max(40)).max(44);
     let eject_x = cx + (cw - eject_w) / 2;
     canvas.fill_stroke_rounded_rect(
         eject_x,
@@ -1198,10 +1224,11 @@ fn draw_n64_back(
 
     draw_deck_back_box(canvas, cx, 7, cw, ch, 14.0, pal);
 
+    let recess_pad = ((mx - cx) - 4).clamp(4, 12);
     canvas.fill_stroke_rounded_rect(
-        mx - 12,
+        mx - recess_pad,
         slot_y - 12,
-        mw + 24,
+        mw + recess_pad * 2,
         21,
         5.0,
         1.2,
@@ -3081,4 +3108,113 @@ fn draw_generic_front(
         led_active,
         pal,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::AppearanceMode;
+    use crate::theme::ThemeRegistry;
+
+    const ALL_SHAPES: [MediaShape; 26] = [
+        MediaShape::GameBoy,
+        MediaShape::GameBoyColor,
+        MediaShape::GameBoyAdvance,
+        MediaShape::Nes,
+        MediaShape::Snes,
+        MediaShape::N64,
+        MediaShape::Genesis,
+        MediaShape::Sega32X,
+        MediaShape::MasterSystem,
+        MediaShape::GameGear,
+        MediaShape::HuCard,
+        MediaShape::NeoGeoPocket,
+        MediaShape::WonderSwan,
+        MediaShape::AtariCart,
+        MediaShape::MsxCart,
+        MediaShape::VirtualBoy,
+        MediaShape::DsCard,
+        MediaShape::JewelCase,
+        MediaShape::SaturnLongbox,
+        MediaShape::DreamcastCase,
+        MediaShape::SegaCdCase,
+        MediaShape::FamicomDisk,
+        MediaShape::UmdCase,
+        MediaShape::ArcadeMvs,
+        MediaShape::Pico8,
+        MediaShape::GenericCart,
+    ];
+
+    fn assert_exhaustive(shape: MediaShape) {
+        match shape {
+            MediaShape::GameBoy
+            | MediaShape::GameBoyColor
+            | MediaShape::GameBoyAdvance
+            | MediaShape::Nes
+            | MediaShape::Snes
+            | MediaShape::N64
+            | MediaShape::Genesis
+            | MediaShape::Sega32X
+            | MediaShape::MasterSystem
+            | MediaShape::GameGear
+            | MediaShape::HuCard
+            | MediaShape::NeoGeoPocket
+            | MediaShape::WonderSwan
+            | MediaShape::AtariCart
+            | MediaShape::MsxCart
+            | MediaShape::VirtualBoy
+            | MediaShape::DsCard
+            | MediaShape::JewelCase
+            | MediaShape::SaturnLongbox
+            | MediaShape::DreamcastCase
+            | MediaShape::SegaCdCase
+            | MediaShape::FamicomDisk
+            | MediaShape::UmdCase
+            | MediaShape::ArcadeMvs
+            | MediaShape::Pico8
+            | MediaShape::GenericCart => {}
+        }
+    }
+
+    #[test]
+    fn deck_and_slot_bounds_fit_all_shapes_across_resolutions() {
+        let registry = ThemeRegistry::builtin_only();
+        let theme = registry
+            .get(registry.find_index("single-zen"))
+            .resolved_for_appearance(AppearanceMode::Light);
+
+        for (width, height) in [(640, 480), (720, 720), (1024, 768), (1280, 720)] {
+            let g = LayoutGeometry::new(width, height, theme.layout);
+            for shape in ALL_SHAPES {
+                assert_exhaustive(shape);
+                let media_w = inserted_media_width(&g, &theme, shape);
+                let (deck_x, deck_w, slot_x, slot_w) = deck_and_slot_bounds(&g, &theme, shape);
+                let max_slot_w = (media_w * 1.25 + 20.0).round() as i32;
+
+                assert!(
+                    slot_w > media_w.round() as i32,
+                    "{shape:?} at {width}x{height}: slot_w={slot_w} must exceed media_w={media_w:.1}"
+                );
+                assert!(
+                    slot_w <= max_slot_w,
+                    "{shape:?} at {width}x{height}: slot_w={slot_w} exceeds max={max_slot_w} (media_w={media_w:.1})"
+                );
+                assert!(
+                    deck_w >= slot_w + 20,
+                    "{shape:?} at {width}x{height}: deck_w={deck_w} too tight for slot_w={slot_w}"
+                );
+                assert!(
+                    deck_x >= 4 && deck_x + deck_w <= width - 4,
+                    "{shape:?} at {width}x{height}: deck [{deck_x}..{}] out of screen bounds",
+                    deck_x + deck_w
+                );
+                assert!(
+                    slot_x >= deck_x + 10 && slot_x + slot_w <= deck_x + deck_w - 10,
+                    "{shape:?} at {width}x{height}: slot [{slot_x}..{}] out of deck [{deck_x}..{}]",
+                    slot_x + slot_w,
+                    deck_x + deck_w
+                );
+            }
+        }
+    }
 }
