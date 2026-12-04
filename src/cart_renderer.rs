@@ -708,7 +708,10 @@ fn render_standard_cartridge(
         }
     }
 
-    let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
+    let loaded_art = game
+        .boxart_path
+        .as_deref()
+        .and_then(|p| load_cover_artwork_rgba(p, style.shape));
     let has_boxart = loaded_art.is_some();
 
     if let Some((art_rgba, aw, ah)) = loaded_art {
@@ -795,7 +798,10 @@ fn render_custom_shell_cart(
         default_label_bounds(style.shape, 4, 4, width - 8, height - 8)
     };
 
-    let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
+    let loaded_art = game
+        .boxart_path
+        .as_deref()
+        .and_then(|p| load_cover_artwork_rgba(p, style.shape));
     if let Some((art_rgba, aw, ah)) = loaded_art {
         canvas.blit_cover_fit_label(&art_rgba, aw, ah, &label_rect);
     } else {
@@ -841,7 +847,10 @@ fn render_ink_cartridge(
 
     let mut has_boxart = false;
     if color_pop {
-        let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
+        let loaded_art = game
+            .boxart_path
+            .as_deref()
+            .and_then(|p| load_cover_artwork_rgba(p, style.shape));
         if let Some((art_rgba, aw, ah)) = loaded_art {
             has_boxart = true;
             let inner = label_rect.offset(0, 0, -2);
@@ -1230,9 +1239,38 @@ pub fn trim_transparent_rgba(rgba: Vec<u8>, w: u32, h: u32) -> (Vec<u8>, u32, u3
     (out, trimmed_w, trimmed_h)
 }
 
+const JEWEL_BAKED_SPINE_MIN_AR: f32 = 1.08;
+const JEWEL_BAKED_SPINE_MAX_TRIM_RATIO: f32 = 0.14;
+
 pub fn load_artwork_rgba(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
     let (rgba, w, h) = load_image_rgba(path)?;
     Some(trim_transparent_rgba(rgba, w, h))
+}
+
+fn load_cover_artwork_rgba(path: &Path, shape: MediaShape) -> Option<(Vec<u8>, u32, u32)> {
+    let (rgba, w, h) = load_artwork_rgba(path)?;
+    if matches!(
+        shape,
+        MediaShape::JewelCase | MediaShape::DreamcastCase | MediaShape::SegaCdCase
+    ) && h > 0
+        && (w as f32 / h as f32) > JEWEL_BAKED_SPINE_MIN_AR
+    {
+        let max_trim = (w as f32 * JEWEL_BAKED_SPINE_MAX_TRIM_RATIO).round() as u32;
+        let trim_left = w.saturating_sub(h).min(max_trim);
+        if trim_left > 0 && trim_left < w {
+            let new_w = w - trim_left;
+            let mut out = vec![0u8; (new_w * h * 4) as usize];
+            for y in 0..h {
+                let src_off = ((y * w + trim_left) * 4) as usize;
+                let dst_off = ((y * new_w) * 4) as usize;
+                let row_bytes = (new_w * 4) as usize;
+                out[dst_off..dst_off + row_bytes]
+                    .copy_from_slice(&rgba[src_off..src_off + row_bytes]);
+            }
+            return Some((out, new_w, h));
+        }
+    }
+    Some((rgba, w, h))
 }
 
 /// Premultiplied-alpha area-averaged box filter for crisp downscaling without
@@ -1839,7 +1877,10 @@ fn render_optical_disc_canvas(
         }
         draw_disc_sheen_only(&mut canvas, cx, cy);
     } else {
-        let loaded_art = game.boxart_path.as_deref().and_then(load_artwork_rgba);
+        let loaded_art = game
+            .boxart_path
+            .as_deref()
+            .and_then(|p| load_cover_artwork_rgba(p, style.shape));
         if let Some((art_rgba, aw, ah)) = loaded_art {
             draw_disc_art_face(&mut canvas, cx, cy, &art_rgba, aw, ah);
         } else {
