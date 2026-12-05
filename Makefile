@@ -131,6 +131,8 @@ build-$(1): rust-target
 		-e CARGO_HOME=/root/.cargo \
 		-e CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=$$(CROSS_GCC) \
 		-e SDL2_LIB_DIR=$$(SDL2_LIB_$(1)) \
+		-e SS_DEV_ID \
+		-e SS_DEV_PASSWORD \
 		$$(IMAGE_$(1)) \
 		sh -c 'set -e; export PATH="/root/.cargo/bin:$$$$PATH"; \
 			cargo build --release --target $$(TARGET_ARCH) --target-dir target/$(1); \

@@ -74,6 +74,9 @@ jobs:
           cache-directories: target/${{ matrix.platform }}
 
       - name: Build ${{ matrix.platform }} binary and shim
+        env:
+          SS_DEV_ID: ${{ secrets.SS_DEV_ID }}
+          SS_DEV_PASSWORD: ${{ secrets.SS_DEV_PASSWORD }}
         run: make build-${{ matrix.platform }} CONTAINER_RUNTIME=docker
 
       - name: Fix file permissions for upload
