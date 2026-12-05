@@ -10,6 +10,7 @@ use image::RgbaImage;
 use crate::art_cache::ArtCache;
 use crate::audio::{SoundBank, SoundEffect};
 use crate::boot_hook;
+use crate::cart_renderer::normalized_label_target;
 use crate::config::{detect_resolution, resolve_resume_slot, CliOptions, NextUiPaths, UserConfig};
 use crate::input::{Action, InputFrame, InputManager};
 use crate::library::{
@@ -61,8 +62,8 @@ const PREVIEW_HOLD_DURATION_S: f32 = 0.45;
 const PREVIEW_DEFAULT_SIZE: (i32, i32) = (720, 480);
 const SYSTEM_PAGE_STEP: usize = 6;
 const GAME_PAGE_STEP: usize = 8;
-const LOGO_CANVAS_RECT_W: u32 = 480;
-const LOGO_CANVAS_RECT_H: u32 = 360;
+const LOGO_CANVAS_MAX_DIM: u32 = 480;
+const LOGO_CANVAS_MIN_DIM: u32 = 80;
 const LOGO_CANVAS_DISC_SIZE: u32 = 400;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1539,7 +1540,15 @@ fn render_frame(
     draw_toast(renderer, text, m, &app.toast.text, app.toast.alpha(), theme);
 
     if let Some(view) = app.osd.active_view() {
-        draw_hardware_osd(renderer, text, m, &view, style.accent_color, theme);
+        draw_hardware_osd(
+            renderer,
+            text,
+            art_cache,
+            m,
+            &view,
+            style.accent_color,
+            theme,
+        );
     }
 
     let fade_alpha = app.screen_fade.overlay_alpha();
@@ -1822,7 +1831,20 @@ fn request_preview_for(lp: &mut LabelPrinterState, tab: PrinterTab, paths: &Next
     let (canvas_w, canvas_h) = if is_disc {
         (LOGO_CANVAS_DISC_SIZE, LOGO_CANVAS_DISC_SIZE)
     } else {
-        (LOGO_CANVAS_RECT_W, LOGO_CANVAS_RECT_H)
+        let style = MediaStyle::for_game(&lp.game);
+        let (_, _, nw, nh) = normalized_label_target(style.shape, false);
+        let label_ar = ((nw * style.aspect_ratio) / nh.max(0.01)).clamp(0.45, 6.5);
+        if label_ar >= 1.0 {
+            let w = LOGO_CANVAS_MAX_DIM;
+            let h = ((w as f32 / label_ar).round() as u32)
+                .clamp(LOGO_CANVAS_MIN_DIM, LOGO_CANVAS_MAX_DIM);
+            (w, h)
+        } else {
+            let h = LOGO_CANVAS_MAX_DIM;
+            let w = ((h as f32 * label_ar).round() as u32)
+                .clamp(LOGO_CANVAS_MIN_DIM, LOGO_CANVAS_MAX_DIM);
+            (w, h)
+        }
     };
     lp.worker.send(PrinterCommand::FetchPreview {
         key,

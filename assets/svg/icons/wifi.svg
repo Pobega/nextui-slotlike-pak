@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 20">
+  <defs>
+    <mask id="slashCut">
+      <rect width="24" height="20" fill="white"/>
+      <line x1="3" y1="1.8" x2="21" y2="18.2" stroke="black" stroke-width="{{CUT_W}}" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <g mask="url(#slashCut)">
+    <path d="M8.6 14.4 A4.8 4.8 0 0 1 15.4 14.4 L12 18.4 Z" fill="{{COLOR}}" fill-opacity="{{BAR1_ALPHA}}"/>
+    <path d="M5.4 10.8 A9.3 9.3 0 0 1 18.6 10.8" fill="none" stroke="{{COLOR}}" stroke-width="2.5" stroke-linecap="round" stroke-opacity="{{BAR2_ALPHA}}"/>
+    <path d="M1.8 6.8 A14.4 14.4 0 0 1 22.2 6.8" fill="none" stroke="{{COLOR}}" stroke-width="2.5" stroke-linecap="round" stroke-opacity="{{BAR3_ALPHA}}"/>
+  </g>
+  <line x1="3" y1="1.8" x2="21" y2="18.2" stroke="{{COLOR}}" stroke-width="2.4" stroke-linecap="round" stroke-opacity="{{SLASH_ALPHA}}"/>
+</svg>

@@ -14,6 +14,7 @@ pub mod preview;
 pub mod printer_shapes;
 pub mod scraper;
 pub mod sdl;
+pub mod svg_assets;
 pub mod text;
 pub mod theme;
 pub mod theme_preview;

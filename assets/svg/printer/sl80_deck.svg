@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 72" width="400" height="72">
+  <defs>
+    <linearGradient id="chassisGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_TOP}}"/>
+      <stop offset="35%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_BOT}}"/>
+    </linearGradient>
+    <pattern id="tearTeeth" width="6" height="3" patternUnits="userSpaceOnUse" patternTransform="translate(76 13)">
+      <path d="M 1 3 L 2.5 0.5 L 4 3 Z" fill="{{TEAR_BAR}}"/>
+    </pattern>
+  </defs>
+  <rect x="1" y="1" width="398" height="70" rx="11" fill="url(#chassisGrad)" stroke="{{OUTLINE_COLOR}}" stroke-width="{{OUTLINE_W}}"/>
+  <rect x="8" y="3" width="384" height="2" rx="1" fill="{{RIM}}"/>
+  <rect x="10" y="6" width="380" height="16" rx="5" fill="{{TRAY}}"/>
+  <rect x="69" y="7" width="262" height="11" rx="3" fill="{{SEAM}}"/>
+  <rect x="72" y="9" width="256" height="7" rx="2" fill="{{SLOT}}"/>
+  <rect x="76" y="15" width="248" height="2" rx="0.5" fill="{{TEAR_SHADOW}}"/>
+  <rect x="76" y="13" width="248" height="3" fill="url(#tearTeeth)"/>
+  <rect x="4" y="24" width="392" height="2" rx="0.5" fill="{{SEAM}}"/>
+  <rect x="4" y="26" width="392" height="1" rx="0.5" fill="{{RIM}}"/>
+  <circle cx="22" cy="41" r="7.5" fill="{{SEAM}}"/>
+  <circle cx="22" cy="41" r="5.5" fill="{{LED_WELL}}"/>
+  <rect x="358" y="35" width="3" height="12" rx="1.5" fill="{{VENT}}"/>
+  <rect x="365" y="35" width="3" height="12" rx="1.5" fill="{{VENT}}"/>
+  <rect x="372" y="35" width="3" height="12" rx="1.5" fill="{{VENT}}"/>
+  <rect x="379" y="35" width="3" height="12" rx="1.5" fill="{{VENT}}"/>
+</svg>

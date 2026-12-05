@@ -14,6 +14,7 @@ use crate::printer_shapes::PrinterDeckLayout;
 use crate::scraper::logo_label::{preset_swatch_rgb, LOGO_PRESET_COUNT};
 use crate::scraper::PreviewKey;
 use crate::sdl::{Color, SdlFPoint, SdlFRect, SdlRect, SdlRenderer, SdlTexture};
+use crate::svg_assets::{apply_tokens, color_alpha_str, color_hex, render_svg_to_rgba};
 use crate::text::TextEngine;
 use crate::theme::{LayoutGeometry, LayoutMode, Theme};
 use crate::ui::anim::{
@@ -1595,9 +1596,16 @@ pub fn draw_toast(
     );
 }
 
+const OSD_ICON_SIZE: i32 = 22;
+const WIFI_ICON_SVG: &str = include_str!("../../assets/svg/icons/wifi.svg");
+const OSD_VOLUME_SVG: &str = include_str!("../../assets/svg/icons/osd_volume.svg");
+const OSD_BRIGHTNESS_SVG: &str = include_str!("../../assets/svg/icons/osd_brightness.svg");
+const OSD_COLORTEMP_SVG: &str = include_str!("../../assets/svg/icons/osd_colortemp.svg");
+
 pub fn draw_hardware_osd(
     renderer: &SdlRenderer,
     text: &mut TextEngine,
+    art_cache: &mut ArtCache,
     m: &UiMetrics,
     osd: &OsdView,
     accent: Color,
@@ -1652,7 +1660,16 @@ pub fn draw_hardware_osd(
     let fill_col = theme.resolved_accent(accent).with_alpha(alpha_u8);
     let icon_cx = pill_x + 24;
     let icon_cy = pill_y + pill_h / 2;
-    draw_osd_icon(renderer, osd, icon_cx, icon_cy, fg, fill_col);
+    draw_osd_icon(
+        renderer,
+        art_cache,
+        osd,
+        icon_cx,
+        icon_cy,
+        theme.text_primary,
+        theme.resolved_accent(accent),
+        alpha_u8,
+    );
 
     let label = if osd.muted {
         "Muted".to_string()
@@ -1707,68 +1724,88 @@ pub fn draw_hardware_osd(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_osd_icon(
     renderer: &SdlRenderer,
+    art_cache: &mut ArtCache,
     osd: &OsdView,
     cx: i32,
     cy: i32,
     fg: Color,
     accent: Color,
+    alpha_u8: u8,
 ) {
-    match osd.kind {
+    let variant = match osd.kind {
         OsdKind::Volume => {
-            renderer.fill_rect(
-                SdlRect {
-                    x: cx - 7,
-                    y: cy - 3,
-                    w: 4,
-                    h: 6,
-                },
-                fg,
-            );
-            renderer.fill_rect(
-                SdlRect {
-                    x: cx - 3,
-                    y: cy - 5,
-                    w: 3,
-                    h: 10,
-                },
-                fg,
-            );
-            renderer.fill_rect(
-                SdlRect {
-                    x: cx,
-                    y: cy - 6,
-                    w: 2,
-                    h: 12,
-                },
-                fg,
-            );
             if osd.muted || osd.value == 0 {
-                renderer.draw_line(cx - 8, cy + 6, cx + 8, cy - 6, accent);
-                renderer.draw_line(cx - 8, cy + 7, cx + 8, cy - 5, accent);
+                0
+            } else if osd.value <= osd.max / 2 {
+                1
             } else {
-                fill_circle_sdl(renderer, cx + 5, cy, 2, fg);
-                if osd.value > osd.max / 2 {
-                    fill_circle_sdl(renderer, cx + 9, cy - 2, 1, fg);
-                    fill_circle_sdl(renderer, cx + 9, cy + 2, 1, fg);
-                }
+                2
             }
         }
-        OsdKind::Brightness => {
-            fill_circle_sdl(renderer, cx, cy, 4, fg);
-            for i in 0..8 {
-                let ang = (i as f32) * std::f32::consts::FRAC_PI_4;
-                let dx = (ang.cos() * 8.0).round() as i32;
-                let dy = (ang.sin() * 8.0).round() as i32;
-                fill_circle_sdl(renderer, cx + dx, cy + dy, 1, fg);
-            }
+        OsdKind::Brightness | OsdKind::ColorTemp => 0,
+    };
+    if let Some(tex) = art_cache.get_or_render_osd_icon(
+        renderer,
+        OSD_ICON_SIZE,
+        osd.kind,
+        variant,
+        fg.with_alpha(255),
+        accent.with_alpha(255),
+    ) {
+        tex.set_alpha(alpha_u8);
+        let dst = SdlRect {
+            x: cx - OSD_ICON_SIZE / 2,
+            y: cy - OSD_ICON_SIZE / 2,
+            w: OSD_ICON_SIZE,
+            h: OSD_ICON_SIZE,
+        };
+        renderer.copy(tex, None, Some(dst));
+    }
+}
+
+pub fn render_osd_icon_canvas(
+    size: i32,
+    kind: OsdKind,
+    variant: u8,
+    fg: Color,
+    accent: Color,
+) -> PixelCanvas {
+    let dim = size.max(12);
+    let fg_hex = color_hex(fg);
+    let accent_hex = color_hex(accent);
+    let svg = match kind {
+        OsdKind::Volume => {
+            let (wave1, wave2, mute) = match variant {
+                0 => ("0.000", "0.000", "1.000"),
+                1 => ("1.000", "0.000", "0.000"),
+                _ => ("1.000", "1.000", "0.000"),
+            };
+            apply_tokens(
+                OSD_VOLUME_SVG,
+                &[
+                    ("FG", &fg_hex),
+                    ("ACCENT", &accent_hex),
+                    ("WAVE1_ALPHA", wave1),
+                    ("WAVE2_ALPHA", wave2),
+                    ("MUTE_ALPHA", mute),
+                ],
+            )
         }
-        OsdKind::ColorTemp => {
-            fill_circle_sdl(renderer, cx, cy, 7, fg);
-            fill_circle_sdl(renderer, cx, cy, 4, accent);
-            fill_circle_sdl(renderer, cx, cy, 2, fg);
-        }
+        OsdKind::Brightness => apply_tokens(OSD_BRIGHTNESS_SVG, &[("FG", &fg_hex)]),
+        OsdKind::ColorTemp => apply_tokens(
+            OSD_COLORTEMP_SVG,
+            &[("FG", &fg_hex), ("ACCENT", &accent_hex)],
+        ),
+    };
+    let data = render_svg_to_rgba(&svg, dim as u32, dim as u32, true)
+        .unwrap_or_else(|| vec![0u8; (dim * dim * 4) as usize]);
+    PixelCanvas {
+        width: dim,
+        height: dim,
+        data,
     }
 }
 
@@ -2106,46 +2143,6 @@ pub fn parse_proc_net_wireless_bars(content: &str, iface: &str) -> Option<u8> {
     None
 }
 
-fn sdf_wifi_wedge(dx: f32, dy: f32, radius: f32) -> f32 {
-    let s = std::f32::consts::FRAC_1_SQRT_2;
-    let ax = dx.abs();
-    let d_arc = dx.hypot(dy) - radius;
-    let proj = (ax * s - dy * s).clamp(0.0, radius);
-    let d_ray = (ax - proj * s).hypot(dy + proj * s);
-    if ax + dy <= 0.0 {
-        if d_arc <= 0.0 {
-            d_arc.max(-d_ray)
-        } else {
-            d_arc
-        }
-    } else {
-        d_ray
-    }
-}
-
-fn sdf_wifi_arc(dx: f32, dy: f32, radius: f32) -> f32 {
-    if dy <= 0.0 && dx.abs() <= -dy {
-        (dx.hypot(dy) - radius).abs()
-    } else {
-        let end_x = radius * std::f32::consts::FRAC_1_SQRT_2;
-        let end_y = -end_x;
-        let d_left = (dx + end_x).hypot(dy - end_y);
-        let d_right = (dx - end_x).hypot(dy - end_y);
-        d_left.min(d_right)
-    }
-}
-
-fn sdf_segment(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
-    let abx = bx - ax;
-    let aby = by - ay;
-    let len_sq = abx * abx + aby * aby;
-    if len_sq <= 1e-6 {
-        return (px - ax).hypot(py - ay);
-    }
-    let t = (((px - ax) * abx + (py - ay) * aby) / len_sq).clamp(0.0, 1.0);
-    (px - (ax + abx * t)).hypot(py - (ay + aby * t))
-}
-
 pub fn render_wifi_icon_canvas(
     width: i32,
     height: i32,
@@ -2154,84 +2151,63 @@ pub fn render_wifi_icon_canvas(
 ) -> PixelCanvas {
     let w = width.max(12);
     let h = height.max(10);
-    let mut canvas = PixelCanvas::new(w, h);
-    let wf = w as f32;
-    let hf = h as f32;
-    let cx = wf * 0.5;
-    let cy = hf * 0.90;
-
-    let base_r = (hf * 0.26).max(2.6);
-    let half_t = (hf * 0.09).max(0.9);
-    let arc_radii = [hf * 0.48, hf * 0.79];
 
     let active_bars = match status {
         WifiStatus::Connected(bars) => bars.clamp(1, 3),
         WifiStatus::Disconnected => 0,
     };
-    let dim_alpha = ((color.a as f32) * 0.28).round().clamp(18.0, 255.0) as u8;
-    let offline_wave_alpha = ((color.a as f32) * 0.50).round().clamp(40.0, 255.0) as u8;
-    let slash_alpha = color.a;
-
-    let slash_ax = wf * 0.16;
-    let slash_ay = hf * 0.12;
-    let slash_bx = wf * 0.84;
-    let slash_by = hf * 0.88;
     let is_disconnected = matches!(status, WifiStatus::Disconnected);
+    let dim_alpha = if is_disconnected {
+        color_alpha_str(
+            color.with_alpha(((color.a as f32) * 0.50).round().clamp(40.0, 255.0) as u8),
+        )
+    } else {
+        color_alpha_str(
+            color.with_alpha(((color.a as f32) * 0.28).round().clamp(18.0, 255.0) as u8),
+        )
+    };
+    let lit_alpha = color_alpha_str(color);
+    let bar1 = if active_bars >= 1 {
+        &lit_alpha
+    } else {
+        &dim_alpha
+    };
+    let bar2 = if active_bars >= 2 {
+        &lit_alpha
+    } else {
+        &dim_alpha
+    };
+    let bar3 = if active_bars >= 3 {
+        &lit_alpha
+    } else {
+        &dim_alpha
+    };
+    let (cut_w, slash_alpha) = if is_disconnected {
+        ("4.2", lit_alpha.as_str())
+    } else {
+        ("0", "0.000")
+    };
+    let color_hex_str = color_hex(color);
 
-    for py in 0..h {
-        let y = py as f32 + 0.5;
-        let dy = y - cy;
-        for px in 0..w {
-            let x = px as f32 + 0.5;
-            let dx = x - cx;
+    let svg = apply_tokens(
+        WIFI_ICON_SVG,
+        &[
+            ("COLOR", &color_hex_str),
+            ("BAR1_ALPHA", bar1),
+            ("BAR2_ALPHA", bar2),
+            ("BAR3_ALPHA", bar3),
+            ("CUT_W", cut_w),
+            ("SLASH_ALPHA", slash_alpha),
+        ],
+    );
+    let data = render_svg_to_rgba(&svg, w as u32, h as u32, true)
+        .unwrap_or_else(|| vec![0u8; (w * h * 4) as usize]);
 
-            let slash_dist = if is_disconnected {
-                sdf_segment(x, y, slash_ax, slash_ay, slash_bx, slash_by)
-            } else {
-                f32::INFINITY
-            };
-            let slash_cutout = if is_disconnected {
-                ((slash_dist - (half_t + 0.85)) / 1.0).clamp(0.0, 1.0)
-            } else {
-                1.0
-            };
-
-            let wave_dim = if is_disconnected {
-                offline_wave_alpha
-            } else {
-                dim_alpha
-            };
-
-            let wedge_dist = sdf_wifi_wedge(dx, dy, base_r) - 0.35;
-            let wedge_cov = ((0.65 - wedge_dist).clamp(0.0, 1.3) / 1.3) * slash_cutout;
-            if wedge_cov > 0.0 {
-                let base_a = if active_bars >= 1 { color.a } else { wave_dim };
-                let a = (base_a as f32 * wedge_cov).round().clamp(0.0, 255.0) as u8;
-                canvas.blend_px(px, py, color.with_alpha(a));
-            }
-
-            for (idx, &radius) in arc_radii.iter().enumerate() {
-                let dist = sdf_wifi_arc(dx, dy, radius);
-                let cov = ((half_t + 0.65 - dist).clamp(0.0, 1.3) / 1.3) * slash_cutout;
-                if cov > 0.0 {
-                    let is_lit = active_bars >= (idx as u8 + 2);
-                    let base_a = if is_lit { color.a } else { wave_dim };
-                    let a = (base_a as f32 * cov).round().clamp(0.0, 255.0) as u8;
-                    canvas.blend_px(px, py, color.with_alpha(a));
-                }
-            }
-
-            if is_disconnected {
-                let slash_cov = (half_t + 0.65 - slash_dist).clamp(0.0, 1.3) / 1.3;
-                if slash_cov > 0.0 {
-                    let a = (slash_alpha as f32 * slash_cov).round().clamp(0.0, 255.0) as u8;
-                    canvas.blend_px(px, py, color.with_alpha(a));
-                }
-            }
-        }
+    PixelCanvas {
+        width: w,
+        height: h,
+        data,
     }
-
-    canvas
 }
 
 const STICKER_PEEL_THRESHOLD: f32 = 0.72;

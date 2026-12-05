@@ -4,7 +4,12 @@ use crate::cart_renderer::{
     annulus_coverage, sample_area_box, sample_bilinear, shift_color, PixelCanvas, RenderedCart,
 };
 use crate::sdl::Color;
+use crate::svg_assets::{apply_tokens, color_hex, render_svg_to_rgba};
 use crate::theme::{LayoutMode, Theme};
+
+const PRINTER_DECK_SVG: &str = include_str!("../assets/svg/printer/sl80_deck.svg");
+const DECK_SVG_W: f32 = 400.0;
+const DECK_SVG_H: f32 = 72.0;
 
 const MIN_DECK_W: i32 = 280;
 const MAX_DECK_W: i32 = 560;
@@ -13,10 +18,14 @@ const MAX_DECK_H: i32 = 92;
 const DECK_W_FRAC: f32 = 0.62;
 const DECK_H_FRAC: f32 = 0.138;
 const DECK_BOTTOM_GAP_FRAC: f32 = 0.028;
-const SLOT_W_FRAC: f32 = 0.64;
-const SLOT_TOP_FRAC: f32 = 0.12;
-const SLOT_H_FRAC: f32 = 0.09;
-const SEAM_GAP_FRAC: f32 = 0.08;
+const SLOT_X_FRAC: f32 = 72.0 / DECK_SVG_W;
+const SLOT_W_FRAC: f32 = 256.0 / DECK_SVG_W;
+const SLOT_Y_FRAC: f32 = 9.0 / DECK_SVG_H;
+const SLOT_H_FRAC: f32 = 7.0 / DECK_SVG_H;
+const SEAM_Y_FRAC: f32 = 24.0 / DECK_SVG_H;
+const LED_CX_FRAC: f32 = 22.0 / DECK_SVG_W;
+const LED_CY_FRAC: f32 = 41.0 / DECK_SVG_H;
+const SWATCH_Y_FRAC: f32 = 59.0 / DECK_SVG_H;
 const BROWSE_PEEK_STAGE_FRAC: f32 = 0.22;
 const MAX_STICKER_STAGE_FRAC: f32 = 0.62;
 
@@ -91,11 +100,11 @@ impl PrinterDeckLayout {
         let deck_x = (screen_w - deck_w) / 2;
         let deck_y = screen_h - footer_reserve - deck_h;
 
-        let slot_y = deck_y + (deck_h as f32 * SLOT_TOP_FRAC).round() as i32;
-        let slot_h = ((deck_h as f32 * SLOT_H_FRAC).round() as i32).clamp(5, 9);
-        let slot_w = ((deck_w as f32 * SLOT_W_FRAC).round() as i32).min(deck_w - 48);
-        let slot_x = deck_x + (deck_w - slot_w) / 2;
-        let seam_y = slot_y + slot_h + (deck_h as f32 * SEAM_GAP_FRAC).round() as i32;
+        let slot_x = deck_x + (deck_w as f32 * SLOT_X_FRAC).round() as i32;
+        let slot_y = deck_y + (deck_h as f32 * SLOT_Y_FRAC).round() as i32;
+        let slot_w = (deck_w as f32 * SLOT_W_FRAC).round() as i32;
+        let slot_h = ((deck_h as f32 * SLOT_H_FRAC).round() as i32).max(5);
+        let seam_y = deck_y + (deck_h as f32 * SEAM_Y_FRAC).round() as i32;
 
         let vertical_stage = (slot_y - top_start).max(160);
         let browse_gap =
@@ -135,17 +144,14 @@ impl PrinterDeckLayout {
         let cart_bottom = cart_cy + cart_h / 2;
         let browse_visible_h = (slot_y - cart_bottom - 6).max(32).min(sticker_h);
 
-        let faceplate_top = seam_y + 3;
-        let faceplate_h = (deck_y + deck_h - faceplate_top).max(28);
         let led_r = if deck_h >= 80 { 5 } else { 4 };
-        let led_cx = deck_x + 22;
-        let led_cy = faceplate_top + ((faceplate_h as f32 * 0.32).round() as i32).max(led_r + 5);
+        let led_cx = deck_x + (deck_w as f32 * LED_CX_FRAC).round() as i32;
+        let led_cy = deck_y + (deck_h as f32 * LED_CY_FRAC).round() as i32;
         let status_x = led_cx + led_r + 9;
 
         let brand_cx = deck_x + deck_w / 2;
         let swatch_cx = brand_cx;
-        let swatch_y =
-            faceplate_top + ((faceplate_h as f32 * 0.74).round() as i32).min(faceplate_h - 9);
+        let swatch_y = deck_y + (deck_h as f32 * SWATCH_Y_FRAC).round() as i32;
         let swatch_step = 18;
         let swatch_r = 5;
 
@@ -224,99 +230,62 @@ fn palette_for_theme(theme: &Theme) -> PrinterPalette {
 
 /// Renders the classic retro putty thermal label printer deck (`SL-80 THERMAL`), or theme-matched line art in Editorial Ink.
 pub fn render_printer_body(layout: &PrinterDeckLayout, theme: &Theme) -> RenderedCart {
-    let mut canvas = PixelCanvas::new(layout.deck_w, layout.deck_h);
     let pal = palette_for_theme(theme);
+    let deck_w = layout.deck_w.max(1);
+    let deck_h = layout.deck_h.max(1);
 
-    if let Some(outline) = pal.outline {
-        canvas.fill_rounded_rect(0, 0, layout.deck_w, layout.deck_h, 12.0, outline);
-        canvas.fill_rounded_rect(2, 2, layout.deck_w - 4, layout.deck_h - 4, 10.0, pal.body);
-        canvas.fill_rounded_rect(6, 5, layout.deck_w - 12, 2, 1.0, pal.rim);
+    let (outline_w, outline_col, body_top, body_bot) = if let Some(outline) = pal.outline {
+        (
+            "2",
+            color_hex(outline),
+            color_hex(pal.body),
+            color_hex(pal.body),
+        )
     } else {
-        canvas.fill_beveled_rounded_rect(0, 0, layout.deck_w, layout.deck_h, 12.0, pal.body);
-        canvas.fill_rounded_rect(6, 2, layout.deck_w - 12, 2, 1.0, pal.rim);
-    }
+        (
+            "0",
+            color_hex(pal.body),
+            color_hex(shift_color(pal.body, 6)),
+            color_hex(shift_color(pal.body, -11)),
+        )
+    };
 
-    let local_seam_y = (layout.seam_y - layout.deck_y).clamp(16, layout.deck_h - 24);
-    let local_slot_x = layout.slot_x - layout.deck_x;
-    let local_slot_y = layout.slot_y - layout.deck_y;
+    let body_hex = color_hex(pal.body);
+    let rim_hex = color_hex(pal.rim);
+    let tray_hex = color_hex(shift_color(pal.body, -10));
+    let seam_hex = color_hex(pal.seam);
+    let slot_hex = color_hex(pal.slot);
+    let tear_shadow_hex = color_hex(shift_color(pal.tear_bar, -20));
+    let tear_bar_hex = color_hex(pal.tear_bar);
+    let led_well_hex = color_hex(shift_color(pal.slot, 6));
+    let vent_hex = color_hex(pal.vent);
 
-    // Upper tray recess behind output slot
-    let tray_col = shift_color(pal.body, -10);
-    canvas.fill_rounded_rect(
-        10,
-        7,
-        layout.deck_w - 20,
-        (local_seam_y - 10).max(12),
-        6.0,
-        tray_col,
+    let svg = apply_tokens(
+        PRINTER_DECK_SVG,
+        &[
+            ("BODY_TOP", &body_top),
+            ("BODY", &body_hex),
+            ("BODY_BOT", &body_bot),
+            ("OUTLINE_COLOR", &outline_col),
+            ("OUTLINE_W", outline_w),
+            ("RIM", &rim_hex),
+            ("TRAY", &tray_hex),
+            ("SEAM", &seam_hex),
+            ("SLOT", &slot_hex),
+            ("TEAR_SHADOW", &tear_shadow_hex),
+            ("TEAR_BAR", &tear_bar_hex),
+            ("LED_WELL", &led_well_hex),
+            ("VENT", &vent_hex),
+        ],
     );
 
-    // Output slot throat & serrated metallic tear-bar
-    canvas.fill_rounded_rect(
-        local_slot_x - 3,
-        local_slot_y - 2,
-        layout.slot_w + 6,
-        layout.slot_h + 4,
-        3.0,
-        pal.seam,
-    );
-    canvas.fill_rounded_rect(
-        local_slot_x,
-        local_slot_y,
-        layout.slot_w,
-        layout.slot_h,
-        2.0,
-        pal.slot,
-    );
-    draw_serrated_tear_bar(
-        &mut canvas,
-        local_slot_x + 4,
-        local_slot_y + layout.slot_h - 1,
-        layout.slot_w - 8,
-        pal.tear_bar,
-    );
-
-    // Horizontal panel seam separating feed deck from controls
-    canvas.fill_rounded_rect(4, local_seam_y, layout.deck_w - 8, 2, 0.5, pal.seam);
-    canvas.fill_rounded_rect(4, local_seam_y + 2, layout.deck_w - 8, 1, 0.5, pal.rim);
-
-    // Recessed LED bezel ring aligned to fill_circle_sdl pixel center
-    let local_led_x = (layout.led_cx - layout.deck_x) as f32 + 0.5;
-    let local_led_y = (layout.led_cy - layout.deck_y) as f32 + 0.5;
-    canvas.fill_circle(
-        local_led_x,
-        local_led_y,
-        (layout.led_r + 3) as f32,
-        pal.seam,
-    );
-    canvas.fill_circle(
-        local_led_x,
-        local_led_y,
-        (layout.led_r + 1) as f32,
-        shift_color(pal.slot, 6),
-    );
-
-    // Four ventilation slits top-right of faceplate centered vertically on LED
-    let vent_h = ((layout.deck_h as f32 * 0.16).round() as i32).clamp(9, 13);
-    let vent_y = (layout.led_cy - layout.deck_y) - vent_h / 2;
-    let start_x = layout.deck_w - 18 - 24;
-    for i in 0..4 {
-        canvas.fill_rounded_rect(start_x + i * 7, vent_y, 3, vent_h, 1.5, pal.vent);
-    }
+    let rgba = render_svg_to_rgba(&svg, deck_w as u32, deck_h as u32, false)
+        .unwrap_or_else(|| vec![0u8; (deck_w * deck_h * 4) as usize]);
 
     RenderedCart {
-        width: layout.deck_w,
-        height: layout.deck_h,
-        rgba: canvas.data,
-    }
-}
-
-fn draw_serrated_tear_bar(canvas: &mut PixelCanvas, x: i32, y: i32, w: i32, tooth_col: Color) {
-    canvas.fill_rounded_rect(x, y, w, 2, 0.5, shift_color(tooth_col, -20));
-    let mut tx = x + 3;
-    while tx + 3 <= x + w {
-        canvas.fill_rounded_rect(tx, y - 2, 2, 2, 0.5, tooth_col);
-        tx += 6;
+        width: deck_w,
+        height: deck_h,
+        rgba,
     }
 }
 

@@ -516,7 +516,7 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             bx + (bw as f32 * 0.032).round() as i32,
             by + 1,
             (bw as f32 * 0.936).round() as i32,
-            (bh as f32 * 0.285).round() as i32,
+            (bh as f32 * 0.250).round() as i32,
             0.0,
             2.0,
         ),
@@ -1840,7 +1840,7 @@ fn draw_details_32x(
     }
 }
 
-const SMS_RIB_Y_RATIOS: [f32; 3] = [0.320, 0.350, 0.380];
+const SMS_RIB_Y_RATIOS: [f32; 3] = [0.295, 0.325, 0.355];
 
 fn draw_details_sms(
     canvas: &mut PixelCanvas,

@@ -13,7 +13,13 @@ use crate::sdl::Color;
 use crate::text::TextEngine;
 use crate::theme::{LayoutMode, Theme, ThemeRegistry};
 
+use tiny_skia::{
+    BlendMode, FillRule, GradientStop, Paint, Path as SkiaPath, PathBuilder, Pixmap,
+    RadialGradient, SpreadMode, Stroke, Transform,
+};
+
 const BASE_CART_HEIGHT: i32 = 220;
+const CIRCLE_BEZIER_KAPPA: f32 = 0.5522848;
 const LABEL_PAPER_COLOR: Color = Color::rgb(242, 237, 224);
 const LABEL_INK_COLOR: Color = Color::rgb(28, 30, 34);
 const LABEL_MUTED_INK: Color = Color::rgb(96, 98, 104);
@@ -211,31 +217,23 @@ impl PixelCanvas {
         bottom_radius: f32,
         c: Color,
     ) {
-        let x0 = x.max(0);
-        let y0 = y.max(0);
-        let x1 = (x + w).min(self.width);
-        let y1 = (y + h).min(self.height);
-        for py in y0..y1 {
-            for px in x0..x1 {
-                let d = rounded_rect_4_sdf(
-                    px as f32 + 0.5,
-                    py as f32 + 0.5,
-                    x as f32,
-                    y as f32,
-                    w as f32,
-                    h as f32,
-                    top_radius,
-                    top_radius,
-                    bottom_radius,
-                    bottom_radius,
-                );
-                let cov = (0.5 - d).clamp(0.0, 1.0);
-                if cov > 0.0 {
-                    let a = ((c.a as f32) * cov).round() as u8;
-                    self.blend_px(px, py, c.with_alpha(a));
-                }
-            }
+        if c.a == 0 || w <= 0 || h <= 0 {
+            return;
         }
+        let Some(path) = build_rounded_rect_path(
+            x as f32,
+            y as f32,
+            w as f32,
+            h as f32,
+            top_radius,
+            bottom_radius,
+        ) else {
+            return;
+        };
+        let paint = solid_paint(c);
+        self.render_tiny_region(x, y, x + w, y + h, |pm, tx| {
+            pm.fill_path(&path, &paint, FillRule::Winding, tx, None);
+        });
     }
 
     pub fn fill_beveled_rounded_rect(
@@ -434,46 +432,43 @@ impl PixelCanvas {
         if c.a == 0 || radius <= 0.0 {
             return;
         }
-        let x0 = ((cx - radius - 1.0).floor() as i32).max(0);
-        let y0 = ((cy - radius - 1.0).floor() as i32).max(0);
-        let x1 = ((cx + radius + 1.0).ceil() as i32).min(self.width);
-        let y1 = ((cy + radius + 1.0).ceil() as i32).min(self.height);
-        for py in y0..y1 {
-            for px in x0..x1 {
-                let dx = px as f32 + 0.5 - cx;
-                let dy = py as f32 + 0.5 - cy;
-                let dist = (dx * dx + dy * dy).sqrt();
-                let cov = circle_coverage(dist, radius);
-                if cov > 0.0 {
-                    let a = ((c.a as f32) * cov).round() as u8;
-                    self.blend_px(px, py, c.with_alpha(a));
-                }
-            }
-        }
+        let Some(path) = PathBuilder::from_circle(cx, cy, radius) else {
+            return;
+        };
+        let paint = solid_paint(c);
+        self.render_tiny_region(
+            (cx - radius - 1.0).floor() as i32,
+            (cy - radius - 1.0).floor() as i32,
+            (cx + radius + 1.0).ceil() as i32,
+            (cy + radius + 1.0).ceil() as i32,
+            |pm, tx| {
+                pm.fill_path(&path, &paint, FillRule::Winding, tx, None);
+            },
+        );
     }
 
     pub fn stroke_circle(&mut self, cx: f32, cy: f32, radius: f32, thickness: f32, c: Color) {
         if c.a == 0 || radius <= 0.0 || thickness <= 0.0 {
             return;
         }
-        let r_in = (radius - thickness * 0.5).max(0.0);
+        let Some(path) = PathBuilder::from_circle(cx, cy, radius) else {
+            return;
+        };
         let r_out = radius + thickness * 0.5;
-        let x0 = ((cx - r_out - 1.0).floor() as i32).max(0);
-        let y0 = ((cy - r_out - 1.0).floor() as i32).max(0);
-        let x1 = ((cx + r_out + 1.0).ceil() as i32).min(self.width);
-        let y1 = ((cy + r_out + 1.0).ceil() as i32).min(self.height);
-        for py in y0..y1 {
-            for px in x0..x1 {
-                let dx = px as f32 + 0.5 - cx;
-                let dy = py as f32 + 0.5 - cy;
-                let dist = (dx * dx + dy * dy).sqrt();
-                let cov = annulus_coverage(dist, r_in, r_out);
-                if cov > 0.0 {
-                    let a = ((c.a as f32) * cov).round() as u8;
-                    self.blend_px(px, py, c.with_alpha(a));
-                }
-            }
-        }
+        let paint = solid_paint(c);
+        let stroke = Stroke {
+            width: thickness,
+            ..Default::default()
+        };
+        self.render_tiny_region(
+            (cx - r_out - 1.0).floor() as i32,
+            (cy - r_out - 1.0).floor() as i32,
+            (cx + r_out + 1.0).ceil() as i32,
+            (cy + r_out + 1.0).ceil() as i32,
+            |pm, tx| {
+                pm.stroke_path(&path, &paint, &stroke, tx, None);
+            },
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -504,62 +499,177 @@ impl PixelCanvas {
         fill: Color,
         stroke: Color,
     ) {
-        let x0 = x.max(0);
-        let y0 = y.max(0);
-        let x1 = (x + w).min(self.width);
-        let y1 = (y + h).min(self.height);
-        for py in y0..y1 {
-            for px in x0..x1 {
-                let d = rounded_rect_4_sdf(
-                    px as f32 + 0.5,
-                    py as f32 + 0.5,
-                    x as f32,
-                    y as f32,
-                    w as f32,
-                    h as f32,
-                    top_radius,
-                    top_radius,
-                    bottom_radius,
-                    bottom_radius,
-                );
-                let cov = (0.5 - d).clamp(0.0, 1.0);
-                if cov <= 0.0 {
-                    continue;
-                }
-                if stroke_w > 0.0 && d > -stroke_w - 0.5 {
-                    let stroke_mix = ((d + stroke_w + 0.5).clamp(0.0, 1.0)).min(1.0);
-                    let base = if fill.a == 0 {
-                        stroke.with_alpha(((stroke.a as f32) * stroke_mix).round() as u8)
-                    } else {
-                        fill.lerp(stroke, stroke_mix)
-                    };
-                    let a = ((base.a as f32) * cov).round() as u8;
-                    self.blend_px(px, py, base.with_alpha(a));
-                } else if fill.a > 0 {
-                    let a = ((fill.a as f32) * cov).round() as u8;
-                    self.blend_px(px, py, fill.with_alpha(a));
-                }
-            }
+        if w <= 0 || h <= 0 || (fill.a == 0 && (stroke.a == 0 || stroke_w <= 0.0)) {
+            return;
         }
+        let sw = stroke_w.max(0.0).min((w.min(h) as f32) * 0.5);
+        let stroke_path = if sw > 0.0 && stroke.a > 0 {
+            build_rounded_rect_path(
+                x as f32 + sw * 0.5,
+                y as f32 + sw * 0.5,
+                w as f32 - sw,
+                h as f32 - sw,
+                (top_radius - sw * 0.5).max(0.0),
+                (bottom_radius - sw * 0.5).max(0.0),
+            )
+        } else {
+            None
+        };
+        let fill_path = if fill.a > 0 {
+            build_rounded_rect_path(
+                x as f32,
+                y as f32,
+                w as f32,
+                h as f32,
+                top_radius,
+                bottom_radius,
+            )
+        } else {
+            None
+        };
+
+        self.render_tiny_region(x, y, x + w, y + h, |pm, tx| {
+            if let Some(ref sp) = stroke_path {
+                let paint = solid_paint(stroke);
+                let stroke_style = Stroke {
+                    width: sw,
+                    ..Default::default()
+                };
+                pm.stroke_path(sp, &paint, &stroke_style, tx, None);
+            }
+            if let Some(ref fp) = fill_path {
+                let mut paint = solid_paint(fill);
+                if stroke_path.is_some() {
+                    paint.blend_mode = BlendMode::DestinationOver;
+                }
+                pm.fill_path(fp, &paint, FillRule::Winding, tx, None);
+            }
+        });
     }
 
     pub fn draw_radial_glow(&mut self, cx: f32, cy: f32, radius: f32, c: Color, max_alpha: u8) {
         if radius <= 0.0 || max_alpha == 0 {
             return;
         }
-        let x0 = ((cx - radius).floor() as i32).max(0);
-        let y0 = ((cy - radius).floor() as i32).max(0);
-        let x1 = ((cx + radius).ceil() as i32).min(self.width);
-        let y1 = ((cy + radius).ceil() as i32).min(self.height);
+        let Some(path) = PathBuilder::from_circle(cx, cy, radius) else {
+            return;
+        };
+        let stops: Vec<GradientStop> = [0.0_f32, 0.25, 0.5, 0.75, 1.0]
+            .into_iter()
+            .map(|t| {
+                let falloff = (1.0 - t * t).powi(2);
+                let a = ((max_alpha as f32) * falloff).round().clamp(0.0, 255.0) as u8;
+                GradientStop::new(t, tiny_skia::Color::from_rgba8(c.r, c.g, c.b, a))
+            })
+            .collect();
+        let center = tiny_skia::Point::from_xy(cx, cy);
+        let Some(shader) = RadialGradient::new(
+            center,
+            center,
+            radius,
+            stops,
+            SpreadMode::Pad,
+            Transform::identity(),
+        ) else {
+            return;
+        };
+        let paint = Paint {
+            shader,
+            anti_alias: true,
+            ..Default::default()
+        };
+        self.render_tiny_region(
+            (cx - radius).floor() as i32,
+            (cy - radius).floor() as i32,
+            (cx + radius).ceil() as i32,
+            (cy + radius).ceil() as i32,
+            |pm, tx| {
+                pm.fill_path(&path, &paint, FillRule::Winding, tx, None);
+            },
+        );
+    }
+
+    fn render_tiny_region(
+        &mut self,
+        x0: i32,
+        y0: i32,
+        x1: i32,
+        y1: i32,
+        draw: impl FnOnce(&mut Pixmap, Transform),
+    ) {
+        let cx0 = x0.max(0);
+        let cy0 = y0.max(0);
+        let cx1 = x1.min(self.width);
+        let cy1 = y1.min(self.height);
+        if cx0 >= cx1 || cy0 >= cy1 {
+            return;
+        }
+        let Some(mut pixmap) = Pixmap::new((cx1 - cx0) as u32, (cy1 - cy0) as u32) else {
+            return;
+        };
+        let transform = Transform::from_translate(-cx0 as f32, -cy0 as f32);
+        draw(&mut pixmap, transform);
+        self.composite_pixmap_onto_canvas(&pixmap, cx0, cy0);
+    }
+
+    fn composite_pixmap_onto_canvas(&mut self, pixmap: &Pixmap, dst_x: i32, dst_y: i32) {
+        let pw = pixmap.width() as i32;
+        let ph = pixmap.height() as i32;
+        let x0 = dst_x.max(0);
+        let y0 = dst_y.max(0);
+        let x1 = (dst_x + pw).min(self.width);
+        let y1 = (dst_y + ph).min(self.height);
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        let src = pixmap.data();
         for py in y0..y1 {
+            let sy = (py - dst_y) as usize;
             for px in x0..x1 {
-                let dx = px as f32 + 0.5 - cx;
-                let dy = py as f32 + 0.5 - cy;
-                let norm = ((dx * dx + dy * dy).sqrt() / radius).clamp(0.0, 1.0);
-                if norm < 1.0 {
-                    let falloff = (1.0 - norm * norm).powi(2);
-                    let a = ((max_alpha as f32) * falloff).round() as u8;
-                    self.blend_px(px, py, c.with_alpha(a));
+                let sx = (px - dst_x) as usize;
+                let s_idx = (sy * pw as usize + sx) * 4;
+                let sa = src[s_idx + 3];
+                if sa == 0 {
+                    continue;
+                }
+                let d_idx = (py * self.width + px) as usize * 4;
+                let sr = src[s_idx];
+                let sg = src[s_idx + 1];
+                let sb = src[s_idx + 2];
+                if sa == 255 {
+                    self.data[d_idx] = sr;
+                    self.data[d_idx + 1] = sg;
+                    self.data[d_idx + 2] = sb;
+                    self.data[d_idx + 3] = 255;
+                    continue;
+                }
+                let da = self.data[d_idx + 3] as u32;
+                let sa_u = sa as u32;
+                let inv = 255 - sa_u;
+                if da == 255 {
+                    let dr = self.data[d_idx] as u32;
+                    let dg = self.data[d_idx + 1] as u32;
+                    let db = self.data[d_idx + 2] as u32;
+                    self.data[d_idx] = (sr as u32 + (dr * inv + 127) / 255).min(255) as u8;
+                    self.data[d_idx + 1] = (sg as u32 + (dg * inv + 127) / 255).min(255) as u8;
+                    self.data[d_idx + 2] = (sb as u32 + (db * inv + 127) / 255).min(255) as u8;
+                    self.data[d_idx + 3] = 255;
+                } else {
+                    let out_a = sa_u + (da * inv + 127) / 255;
+                    if out_a == 0 {
+                        continue;
+                    }
+                    let d_weight = da * inv;
+                    let r_pre = sr as u32 * 255 + (self.data[d_idx] as u32 * d_weight + 127) / 255;
+                    let g_pre =
+                        sg as u32 * 255 + (self.data[d_idx + 1] as u32 * d_weight + 127) / 255;
+                    let b_pre =
+                        sb as u32 * 255 + (self.data[d_idx + 2] as u32 * d_weight + 127) / 255;
+                    let half = out_a / 2;
+                    self.data[d_idx] = ((r_pre + half) / out_a).min(255) as u8;
+                    self.data[d_idx + 1] = ((g_pre + half) / out_a).min(255) as u8;
+                    self.data[d_idx + 2] = ((b_pre + half) / out_a).min(255) as u8;
+                    self.data[d_idx + 3] = out_a.min(255) as u8;
                 }
             }
         }
@@ -627,6 +737,70 @@ impl PixelCanvas {
             }
         }
     }
+}
+
+fn solid_paint(c: Color) -> Paint<'static> {
+    let mut paint = Paint::default();
+    paint.set_color_rgba8(c.r, c.g, c.b, c.a);
+    paint.anti_alias = true;
+    paint
+}
+
+fn build_rounded_rect_path(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    top_radius: f32,
+    bottom_radius: f32,
+) -> Option<SkiaPath> {
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let tr = top_radius.max(0.0).min(w * 0.5).min(h * 0.5);
+    let br = bottom_radius.max(0.0).min(w * 0.5).min(h * 0.5);
+    let k = CIRCLE_BEZIER_KAPPA;
+    let mut pb = PathBuilder::new();
+    pb.move_to(x + tr, y);
+    pb.line_to(x + w - tr, y);
+    if tr > 0.0 {
+        pb.cubic_to(
+            x + w - tr + tr * k,
+            y,
+            x + w,
+            y + tr - tr * k,
+            x + w,
+            y + tr,
+        );
+    }
+    pb.line_to(x + w, y + h - br);
+    if br > 0.0 {
+        pb.cubic_to(
+            x + w,
+            y + h - br + br * k,
+            x + w - br + br * k,
+            y + h,
+            x + w - br,
+            y + h,
+        );
+    }
+    pb.line_to(x + br, y + h);
+    if br > 0.0 {
+        pb.cubic_to(
+            x + br - br * k,
+            y + h,
+            x,
+            y + h - br + br * k,
+            x,
+            y + h - br,
+        );
+    }
+    pb.line_to(x, y + tr);
+    if tr > 0.0 {
+        pb.cubic_to(x, y + tr - tr * k, x + tr - tr * k, y, x + tr, y);
+    }
+    pb.close();
+    pb.finish()
 }
 
 pub fn render_cartridge(game: &GameEntry, text_engine: &TextEngine) -> RenderedCart {
@@ -772,7 +946,7 @@ fn render_standard_cartridge(
     let has_boxart = loaded_art.is_some();
 
     if let Some((art_rgba, aw, ah)) = loaded_art {
-        canvas.blit_cover_fit_label(&art_rgba, aw, ah, &label_rect);
+        blit_cart_label_artwork(&mut canvas, style.shape, &art_rgba, aw, ah, &label_rect);
     } else {
         draw_fallback_label(&mut canvas, &label_rect, style, game, text_engine);
     }
@@ -857,7 +1031,7 @@ fn render_custom_shell_cart(
 
     let loaded_art = resolve_cover_art_rgba(game, style.shape, art_override);
     if let Some((art_rgba, aw, ah)) = loaded_art {
-        canvas.blit_cover_fit_label(&art_rgba, aw, ah, &label_rect);
+        blit_cart_label_artwork(&mut canvas, style.shape, &art_rgba, aw, ah, &label_rect);
     } else {
         draw_fallback_label(&mut canvas, &label_rect, style, game, text_engine);
     }
@@ -906,7 +1080,7 @@ fn render_ink_cartridge(
         if let Some((art_rgba, aw, ah)) = loaded_art {
             has_boxart = true;
             let inner = label_rect.offset(0, 0, -2);
-            canvas.blit_cover_fit_label(&art_rgba, aw, ah, &inner);
+            blit_cart_label_artwork(&mut canvas, style.shape, &art_rgba, aw, ah, &inner);
             canvas.fill_stroke_label(&label_rect, 1.6, Color::rgba(0, 0, 0, 0), ink);
         } else {
             draw_ink_fallback_label(
@@ -943,6 +1117,28 @@ fn render_ink_cartridge(
         height,
         rgba: canvas.data,
     }
+}
+
+fn blit_cart_label_artwork(
+    canvas: &mut PixelCanvas,
+    shape: MediaShape,
+    src: &[u8],
+    src_w: u32,
+    src_h: u32,
+    rect: &LabelBounds,
+) {
+    // Master System labels are wide textual strips whose scanned aspect ratios
+    // vary between ~5.2:1 and ~7.0:1; fitting the full width avoids clipping
+    // title lettering or the SEGA logo at the edges.
+    if shape == MediaShape::MasterSystem && src_h > 0 && rect.h > 0 {
+        let src_ar = src_w as f32 / src_h as f32;
+        let dst_ar = rect.w as f32 / rect.h as f32;
+        if src_ar >= 4.0 && src_ar > dst_ar && src_ar <= dst_ar * 1.45 {
+            canvas.blit_stretch(src, src_w, src_h, rect.x, rect.y, rect.w, rect.h);
+            return;
+        }
+    }
+    canvas.blit_cover_fit_label(src, src_w, src_h, rect);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1466,7 +1662,7 @@ fn compute_well_geometry(shape: MediaShape, width: i32, height: i32) -> (f32, f3
         let tray_w = bw - spine_w - 6;
         let cx = tray_x as f32 + tray_w as f32 * 0.5;
         let cy = height as f32 * 0.5;
-        let r = ((tray_w - 14).min(bh - 16) as f32 * 0.5).min(93.0);
+        let r = ((tray_w - 8).min(bh - 10) as f32 * 0.5).min(95.0);
         (cx, cy, r)
     } else if shape == MediaShape::FamicomDisk {
         let cx = width as f32 * 0.5;

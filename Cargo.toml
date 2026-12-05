@@ -21,10 +21,12 @@ lru = "0.12"
 md-5 = "0.10"
 percent-encoding = "2"
 redb = "2"
+resvg = { version = "0.45", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.10"
 strsim = "0.11"
+tiny-skia = "0.11"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 

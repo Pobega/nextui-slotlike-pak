@@ -16,13 +16,14 @@ use crate::cart_renderer::{
 use crate::console_shapes::{render_console_back_for_shape, render_console_front_for_shape};
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
+use crate::osd::OsdKind;
 use crate::printer_shapes::{render_printer_body, render_sticker_sheet, PrinterDeckLayout};
 use crate::scraper::PreviewKey;
 use crate::sdl::{Color, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
 use crate::theme::{render_backdrop, BackdropPattern, LayoutMode, Theme};
 use crate::ui::anim::BackdropBlend;
-use crate::ui::draw::{render_wifi_icon_canvas, WifiStatus};
+use crate::ui::draw::{render_osd_icon_canvas, render_wifi_icon_canvas, WifiStatus};
 
 const MAX_CACHE_SLOTS: NonZeroUsize = NonZeroUsize::new(64).unwrap();
 const MAX_DISC_SLOTS: NonZeroUsize = NonZeroUsize::new(8).unwrap();
@@ -319,6 +320,15 @@ struct WifiIconKey {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+struct OsdIconKey {
+    size: i32,
+    kind: OsdKind,
+    variant: u8,
+    fg_rgba: (u8, u8, u8, u8),
+    accent_rgba: (u8, u8, u8, u8),
+}
+
+#[derive(Clone, PartialEq, Eq)]
 struct PrinterPreviewKey {
     game_id: String,
     theme_id: String,
@@ -354,6 +364,7 @@ pub struct ArtCache {
     console_backs: LruCache<ConsoleBackKey, SdlTexture>,
     console_fronts: LruCache<ConsoleFrontKey, SdlTexture>,
     wifi_icon: Option<(WifiIconKey, SdlTexture)>,
+    osd_icon: Option<(OsdIconKey, SdlTexture)>,
     printer_preview: Option<(PrinterPreviewKey, SdlTexture)>,
     printer_deck: Option<(PrinterDeckKey, SdlTexture)>,
     printer_stickers: LruCache<PrinterStickerKey, SdlTexture>,
@@ -396,6 +407,7 @@ impl ArtCache {
             console_backs: LruCache::new(MAX_CONSOLE_BACK_SLOTS),
             console_fronts: LruCache::new(MAX_CONSOLE_FRONT_SLOTS),
             wifi_icon: None,
+            osd_icon: None,
             printer_preview: None,
             printer_deck: None,
             printer_stickers: LruCache::new(MAX_STICKER_SLOTS),
@@ -436,6 +448,33 @@ impl ArtCache {
             self.wifi_icon = Some((key, tex));
         }
         self.wifi_icon.as_ref().map(|(_, tex)| tex)
+    }
+
+    pub fn get_or_render_osd_icon(
+        &mut self,
+        renderer: &SdlRenderer,
+        size: i32,
+        kind: OsdKind,
+        variant: u8,
+        fg: Color,
+        accent: Color,
+    ) -> Option<&SdlTexture> {
+        let key = OsdIconKey {
+            size,
+            kind,
+            variant,
+            fg_rgba: (fg.r, fg.g, fg.b, fg.a),
+            accent_rgba: (accent.r, accent.g, accent.b, accent.a),
+        };
+        let needs_render = !matches!(&self.osd_icon, Some((k, _)) if *k == key);
+        if needs_render {
+            let canvas = render_osd_icon_canvas(size, kind, variant, fg, accent);
+            let tex = renderer
+                .create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
+                .ok()?;
+            self.osd_icon = Some((key, tex));
+        }
+        self.osd_icon.as_ref().map(|(_, tex)| tex)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -555,6 +594,7 @@ impl ArtCache {
         self.console_backs.clear();
         self.console_fronts.clear();
         self.wifi_icon = None;
+        self.osd_icon = None;
         self.printer_preview = None;
         self.printer_deck = None;
         self.printer_stickers.clear();
