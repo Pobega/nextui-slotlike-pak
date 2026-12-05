@@ -101,6 +101,14 @@ impl NextUiPaths {
             .join("boot.d")
             .join("99-slotlike.sync.sh")
     }
+
+    pub fn scraper_config_path(&self) -> PathBuf {
+        self.userdata.join("screenscraper.cfg")
+    }
+
+    pub fn hash_cache_path(&self) -> PathBuf {
+        self.userdata.join("slotlike-cache").join("hashes.tsv")
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

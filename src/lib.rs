@@ -11,6 +11,7 @@ pub mod media_style;
 pub mod osd;
 pub mod power;
 pub mod preview;
+pub mod scraper;
 pub mod sdl;
 pub mod text;
 pub mod theme;
