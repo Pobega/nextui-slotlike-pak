@@ -172,17 +172,24 @@ impl MediaStyle {
         style
     }
 
+    pub fn for_shape(shape: MediaShape) -> Self {
+        base_style_for_shape(shape)
+    }
+
     pub fn for_game(game: &GameEntry) -> Self {
         let upper = game.system_tag.trim().to_ascii_uppercase();
-        if shape_from_tag(&upper) == MediaShape::HuCard && is_pce_cd_game(game) {
-            let shape = MediaShape::JewelCase;
-            let mut style = base_style_for_shape(shape);
-            if let Some(special) = iconic_special_shell(shape, &game.title) {
-                style.shell_color = special;
-            }
-            return style;
+        let mut shape = shape_from_tag(&upper);
+        if shape == MediaShape::GenericCart {
+            shape = shape_from_system_name(&game.system_name);
         }
-        Self::for_system(&game.system_tag, &game.title)
+        if shape == MediaShape::HuCard && is_pce_cd_game(game) {
+            shape = MediaShape::JewelCase;
+        }
+        let mut style = base_style_for_shape(shape);
+        if let Some(special) = iconic_special_shell(shape, &game.title) {
+            style.shell_color = special;
+        }
+        style
     }
 }
 
@@ -221,7 +228,7 @@ pub fn shape_from_tag(tag: &str) -> MediaShape {
         "A2600" | "A5200" | "A7800" | "COLECO" | "INTV" | "ATARI" => MediaShape::AtariCart,
         "MSX" | "MSX2" | "MSX2+" | "OPENMSX" | "BLUEMSX" | "FMSX" => MediaShape::MsxCart,
         "VB" | "VBOY" | "VIRTUALBOY" => MediaShape::VirtualBoy,
-        "NDS" | "3DS" | "DRASTIC" | "MELONDS" => MediaShape::DsCard,
+        "NDS" | "3DS" | "DRASTIC" | "MELONDS" | "DSP" | "DSPERATE" => MediaShape::DsCard,
         "DC" | "FLYCAST" => MediaShape::DreamcastCase,
         "SEGACD" | "MEGACD" | "MCD" | "SCD" => MediaShape::SegaCdCase,
         "SAT" | "SATURN" => MediaShape::SaturnLongbox,
@@ -232,6 +239,68 @@ pub fn shape_from_tag(tag: &str) -> MediaShape {
         | "CPS3" => MediaShape::ArcadeMvs,
         "PICO" | "PICO8" | "P8" | "TIC80" => MediaShape::Pico8,
         _ => shape_from_tag_fallback(&upper),
+    }
+}
+
+fn shape_from_system_name(system_name: &str) -> MediaShape {
+    let upper = system_name.trim().to_ascii_uppercase();
+    if upper.contains("GAME BOY ADVANCE") {
+        MediaShape::GameBoyAdvance
+    } else if upper.contains("GAME BOY COLOR") {
+        MediaShape::GameBoyColor
+    } else if upper.contains("GAME BOY") {
+        MediaShape::GameBoy
+    } else if upper.contains("FAMICOM DISK") {
+        MediaShape::FamicomDisk
+    } else if upper.contains("SUPER NINTENDO") || upper.contains("SUPER FAMICOM") {
+        MediaShape::Snes
+    } else if upper.contains("NINTENDO 64") {
+        MediaShape::N64
+    } else if upper.contains("NINTENDO DS") {
+        MediaShape::DsCard
+    } else if upper.contains("NINTENDO ENTERTAINMENT") || upper.contains("FAMICOM") {
+        MediaShape::Nes
+    } else if upper.contains("VIRTUAL BOY") {
+        MediaShape::VirtualBoy
+    } else if upper.contains("SEGA 32X") {
+        MediaShape::Sega32X
+    } else if upper.contains("SEGA CD") || upper.contains("MEGA CD") {
+        MediaShape::SegaCdCase
+    } else if upper.contains("SATURN") {
+        MediaShape::SaturnLongbox
+    } else if upper.contains("DREAMCAST") {
+        MediaShape::DreamcastCase
+    } else if upper.contains("GENESIS") || upper.contains("MEGA DRIVE") {
+        MediaShape::Genesis
+    } else if upper.contains("MASTER SYSTEM") || upper.contains("SG-1000") {
+        MediaShape::MasterSystem
+    } else if upper.contains("GAME GEAR") {
+        MediaShape::GameGear
+    } else if upper.contains("PC ENGINE") || upper.contains("TURBOGRAFX") {
+        if upper.contains("CD") {
+            MediaShape::JewelCase
+        } else {
+            MediaShape::HuCard
+        }
+    } else if upper.contains("PLAYSTATION PORTABLE") || upper.contains("PSP") {
+        MediaShape::UmdCase
+    } else if upper.contains("PLAYSTATION") {
+        MediaShape::JewelCase
+    } else if upper.contains("NEO GEO POCKET") {
+        MediaShape::NeoGeoPocket
+    } else if upper.contains("NEO GEO") || upper.contains("ARCADE") {
+        MediaShape::ArcadeMvs
+    } else if upper.contains("WONDERSWAN") || upper.contains("LYNX") {
+        MediaShape::WonderSwan
+    } else if upper.contains("ATARI") || upper.contains("COLECO") || upper.contains("INTELLIVISION")
+    {
+        MediaShape::AtariCart
+    } else if upper.contains("MSX") {
+        MediaShape::MsxCart
+    } else if upper.contains("PICO-8") || upper.contains("PICO8") {
+        MediaShape::Pico8
+    } else {
+        shape_from_tag_fallback(&upper)
     }
 }
 

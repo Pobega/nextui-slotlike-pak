@@ -82,7 +82,7 @@ pub fn resolve_system_by_tag(tag: &str, system_name: &str, rom_path: &Path) -> O
         "N64" | "ARMN64" | "MUPEN64" | "MUPEN64PLUS" | "PN64" | "PARALLEL" => {
             Some(SystemSpec::cartridge(14))
         }
-        "NDS" | "DRASTIC" | "MELONDS" => Some(SystemSpec::cartridge(15)),
+        "NDS" | "DRASTIC" | "MELONDS" | "DSP" | "DSPERATE" => Some(SystemSpec::cartridge(15)),
         "VB" | "VBOY" | "VIRTUALBOY" => Some(SystemSpec::cartridge(11)),
         "MD" | "GEN" | "GENESIS" | "MEGADRIVE" | "PICODRIVE" => Some(SystemSpec::cartridge(1)),
         "32X" | "SEGA32X" => Some(SystemSpec::cartridge(19)),
@@ -131,7 +131,90 @@ pub fn resolve_system_by_tag(tag: &str, system_name: &str, rom_path: &Path) -> O
         return exact;
     }
 
-    resolve_system_fallback(&upper)
+    resolve_system_fallback(&upper).or_else(|| resolve_system_from_name(system_name, rom_path))
+}
+
+fn resolve_system_from_name(system_name: &str, rom_path: &Path) -> Option<SystemSpec> {
+    let upper = system_name.trim().to_ascii_uppercase();
+    if upper.contains("GAME BOY ADVANCE") {
+        Some(SystemSpec::cartridge(12))
+    } else if upper.contains("GAME BOY COLOR") {
+        Some(SystemSpec::cartridge(10))
+    } else if upper.contains("SUPER GAME BOY") {
+        Some(SystemSpec::cartridge(127))
+    } else if upper.contains("GAME BOY") {
+        Some(SystemSpec::cartridge(9))
+    } else if upper.contains("FAMICOM DISK") {
+        Some(SystemSpec::floppy(106))
+    } else if upper.contains("SUPER NINTENDO") || upper.contains("SUPER FAMICOM") {
+        Some(SystemSpec::cartridge(4))
+    } else if upper.contains("NINTENDO 64") {
+        Some(SystemSpec::cartridge(14))
+    } else if upper.contains("NINTENDO DS") {
+        Some(SystemSpec::cartridge(15))
+    } else if upper.contains("NINTENDO ENTERTAINMENT") || upper.contains("FAMICOM") {
+        Some(SystemSpec::cartridge(3))
+    } else if upper.contains("VIRTUAL BOY") {
+        Some(SystemSpec::cartridge(11))
+    } else if upper.contains("SEGA 32X") {
+        Some(SystemSpec::cartridge(19))
+    } else if upper.contains("SEGA CD") || upper.contains("MEGA CD") {
+        Some(SystemSpec::optical(20))
+    } else if upper.contains("SATURN") {
+        Some(SystemSpec::optical(22))
+    } else if upper.contains("DREAMCAST") {
+        Some(SystemSpec::optical(23))
+    } else if upper.contains("GENESIS") || upper.contains("MEGA DRIVE") {
+        Some(SystemSpec::cartridge(1))
+    } else if upper.contains("MASTER SYSTEM") {
+        Some(SystemSpec::cartridge(2))
+    } else if upper.contains("SG-1000") {
+        Some(SystemSpec::cartridge(109))
+    } else if upper.contains("GAME GEAR") {
+        Some(SystemSpec::cartridge(21))
+    } else if upper.contains("PC ENGINE") || upper.contains("TURBOGRAFX") {
+        if is_cd_media_hint(system_name, rom_path) {
+            Some(SystemSpec::optical(114))
+        } else {
+            Some(SystemSpec::cartridge(31))
+        }
+    } else if upper.contains("PLAYSTATION PORTABLE") || upper.contains("PSP") {
+        Some(SystemSpec::optical(61))
+    } else if upper.contains("PLAYSTATION") {
+        Some(SystemSpec::optical(57))
+    } else if upper.contains("NEO GEO POCKET COLOR") {
+        Some(SystemSpec::cartridge(82))
+    } else if upper.contains("NEO GEO POCKET") {
+        Some(SystemSpec::cartridge(25))
+    } else if upper.contains("NEO GEO CD") {
+        Some(SystemSpec::optical(70))
+    } else if upper.contains("NEO GEO") {
+        Some(SystemSpec::arcade(142))
+    } else if upper.contains("WONDERSWAN COLOR") {
+        Some(SystemSpec::cartridge(46))
+    } else if upper.contains("WONDERSWAN") {
+        Some(SystemSpec::cartridge(45))
+    } else if upper.contains("LYNX") {
+        Some(SystemSpec::cartridge(28))
+    } else if upper.contains("ATARI 2600") {
+        Some(SystemSpec::cartridge(26))
+    } else if upper.contains("ATARI 5200") {
+        Some(SystemSpec::cartridge(40))
+    } else if upper.contains("ATARI 7800") {
+        Some(SystemSpec::cartridge(41))
+    } else if upper.contains("COLECO") {
+        Some(SystemSpec::cartridge(48))
+    } else if upper.contains("INTELLIVISION") {
+        Some(SystemSpec::cartridge(115))
+    } else if upper.contains("MSX") {
+        Some(SystemSpec::cartridge(113))
+    } else if upper.contains("PICO-8") || upper.contains("PICO8") {
+        Some(SystemSpec::cartridge(234))
+    } else if upper.contains("ARCADE") {
+        Some(SystemSpec::arcade(75))
+    } else {
+        resolve_system_fallback(&upper)
+    }
 }
 
 fn resolve_system_fallback(upper: &str) -> Option<SystemSpec> {
@@ -230,6 +313,18 @@ mod tests {
         assert_eq!(
             spec_for("VB", "Virtual Boy", "/roms/VB/wario.vb"),
             Some(SystemSpec::cartridge(11))
+        );
+        assert_eq!(
+            spec_for("DSP", "Nintendo DS", "/roms/Nintendo DS (DSP)/mario.nds"),
+            Some(SystemSpec::cartridge(15))
+        );
+        assert_eq!(
+            spec_for(
+                "CUSTOM_EMU",
+                "Nintendo DS",
+                "/roms/Nintendo DS (CUSTOM_EMU)/zelda.nds"
+            ),
+            Some(SystemSpec::cartridge(15))
         );
         assert_eq!(spec_for("UNKNOWN_EMU", "Unknown", "/roms/foo.bin"), None);
     }
