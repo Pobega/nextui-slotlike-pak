@@ -631,7 +631,7 @@ impl PixelCanvas {
 
 pub fn render_cartridge(game: &GameEntry, text_engine: &TextEngine) -> RenderedCart {
     let style = MediaStyle::for_game(game);
-    render_standard_cartridge(game, text_engine, &style, ShellFinish::SoftStudio)
+    render_standard_cartridge(game, text_engine, &style, ShellFinish::SoftStudio, None)
 }
 
 pub fn render_cartridge_for_theme(
@@ -639,6 +639,16 @@ pub fn render_cartridge_for_theme(
     text_engine: &TextEngine,
     theme: &Theme,
     variant: MediaRenderVariant,
+) -> RenderedCart {
+    render_cartridge_with_art_override(game, text_engine, theme, variant, None)
+}
+
+pub fn render_cartridge_with_art_override(
+    game: &GameEntry,
+    text_engine: &TextEngine,
+    theme: &Theme,
+    variant: MediaRenderVariant,
+    art_override: Option<&RgbaImage>,
 ) -> RenderedCart {
     let style = MediaStyle::for_game(game);
     let height = BASE_CART_HEIGHT;
@@ -657,6 +667,7 @@ pub fn render_cartridge_for_theme(
                     sh,
                     width,
                     height,
+                    art_override,
                 );
             }
         }
@@ -668,14 +679,29 @@ pub fn render_cartridge_for_theme(
             text_engine,
             &style,
             ShellFinish::from_layout(theme.layout),
+            art_override,
         ),
         MediaRenderVariant::InkColor => {
-            render_ink_cartridge(game, text_engine, theme, &style, true)
+            render_ink_cartridge(game, text_engine, theme, &style, true, art_override)
         }
         MediaRenderVariant::InkMono => {
-            render_ink_cartridge(game, text_engine, theme, &style, false)
+            render_ink_cartridge(game, text_engine, theme, &style, false, None)
         }
     }
+}
+
+fn resolve_cover_art_rgba(
+    game: &GameEntry,
+    shape: MediaShape,
+    art_override: Option<&RgbaImage>,
+) -> Option<(Vec<u8>, u32, u32)> {
+    if let Some(img) = art_override {
+        let (rgba, w, h) = trim_transparent_rgba(img.as_raw().clone(), img.width(), img.height());
+        return Some(strip_jewel_baked_spine(rgba, w, h, shape));
+    }
+    game.boxart_path
+        .as_deref()
+        .and_then(|p| load_cover_artwork_rgba(p, shape))
 }
 
 fn render_standard_cartridge(
@@ -683,6 +709,7 @@ fn render_standard_cartridge(
     text_engine: &TextEngine,
     style: &MediaStyle,
     finish: ShellFinish,
+    art_override: Option<&RgbaImage>,
 ) -> RenderedCart {
     let height = BASE_CART_HEIGHT;
     let width = ((height as f32) * style.aspect_ratio).round() as i32;
@@ -708,10 +735,7 @@ fn render_standard_cartridge(
         }
     }
 
-    let loaded_art = game
-        .boxart_path
-        .as_deref()
-        .and_then(|p| load_cover_artwork_rgba(p, style.shape));
+    let loaded_art = resolve_cover_art_rgba(game, style.shape, art_override);
     let has_boxart = loaded_art.is_some();
 
     if let Some((art_rgba, aw, ah)) = loaded_art {
@@ -781,6 +805,7 @@ fn render_custom_shell_cart(
     sh: u32,
     width: i32,
     height: i32,
+    art_override: Option<&RgbaImage>,
 ) -> RenderedCart {
     let mut canvas = PixelCanvas::new(width, height);
     canvas.blit_stretch(shell_rgba, sw, sh, 0, 0, width, height);
@@ -797,10 +822,7 @@ fn render_custom_shell_cart(
         default_label_bounds(style.shape, 4, 4, width - 8, height - 8)
     };
 
-    let loaded_art = game
-        .boxart_path
-        .as_deref()
-        .and_then(|p| load_cover_artwork_rgba(p, style.shape));
+    let loaded_art = resolve_cover_art_rgba(game, style.shape, art_override);
     if let Some((art_rgba, aw, ah)) = loaded_art {
         canvas.blit_cover_fit_label(&art_rgba, aw, ah, &label_rect);
     } else {
@@ -820,6 +842,7 @@ fn render_ink_cartridge(
     theme: &Theme,
     style: &MediaStyle,
     color_pop: bool,
+    art_override: Option<&RgbaImage>,
 ) -> RenderedCart {
     let height = BASE_CART_HEIGHT;
     let width = ((height as f32) * style.aspect_ratio).round() as i32;
@@ -846,10 +869,7 @@ fn render_ink_cartridge(
 
     let mut has_boxart = false;
     if color_pop {
-        let loaded_art = game
-            .boxart_path
-            .as_deref()
-            .and_then(|p| load_cover_artwork_rgba(p, style.shape));
+        let loaded_art = resolve_cover_art_rgba(game, style.shape, art_override);
         if let Some((art_rgba, aw, ah)) = loaded_art {
             has_boxart = true;
             let inner = label_rect.offset(0, 0, -2);
@@ -1226,6 +1246,15 @@ pub fn load_artwork_rgba(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
 
 fn load_cover_artwork_rgba(path: &Path, shape: MediaShape) -> Option<(Vec<u8>, u32, u32)> {
     let (rgba, w, h) = load_artwork_rgba(path)?;
+    Some(strip_jewel_baked_spine(rgba, w, h, shape))
+}
+
+fn strip_jewel_baked_spine(
+    rgba: Vec<u8>,
+    w: u32,
+    h: u32,
+    shape: MediaShape,
+) -> (Vec<u8>, u32, u32) {
     if matches!(
         shape,
         MediaShape::JewelCase | MediaShape::DreamcastCase | MediaShape::SegaCdCase
@@ -1244,10 +1273,10 @@ fn load_cover_artwork_rgba(path: &Path, shape: MediaShape) -> Option<(Vec<u8>, u
                 out[dst_off..dst_off + row_bytes]
                     .copy_from_slice(&rgba[src_off..src_off + row_bytes]);
             }
-            return Some((out, new_w, h));
+            return (out, new_w, h);
         }
     }
-    Some((rgba, w, h))
+    (rgba, w, h)
 }
 
 /// Premultiplied-alpha area-averaged box filter for crisp downscaling without
@@ -1839,6 +1868,15 @@ pub fn render_disc_media_for_theme(
     text_engine: &TextEngine,
     theme: &Theme,
 ) -> RenderedCart {
+    render_disc_with_art_override(game, text_engine, theme, None)
+}
+
+pub fn render_disc_with_art_override(
+    game: &GameEntry,
+    text_engine: &TextEngine,
+    theme: &Theme,
+    disc_override: Option<&RgbaImage>,
+) -> RenderedCart {
     let style = MediaStyle::for_game(game);
     let size = DISC_TEXTURE_SIZE;
     let mut canvas = PixelCanvas::new(size, size);
@@ -1862,7 +1900,7 @@ pub fn render_disc_media_for_theme(
         };
     }
     if style.shape == MediaShape::UmdCase {
-        draw_umd_shell_media(&mut canvas, game, &style, is_ink, paper, ink);
+        draw_umd_shell_media(&mut canvas, game, &style, is_ink, paper, ink, disc_override);
         return RenderedCart {
             width: size,
             height: size,
@@ -1871,7 +1909,13 @@ pub fn render_disc_media_for_theme(
     }
 
     let overlay_path = theme.disc_overlay_path();
-    render_optical_disc_canvas(game, &style, text_engine, overlay_path.as_deref())
+    render_optical_disc_canvas(
+        game,
+        &style,
+        text_engine,
+        overlay_path.as_deref(),
+        disc_override,
+    )
 }
 
 pub fn render_disc_media(game: &GameEntry, text_engine: &TextEngine) -> RenderedCart {
@@ -1896,6 +1940,7 @@ pub fn render_disc_media(game: &GameEntry, text_engine: &TextEngine) -> Rendered
             false,
             EDITORIAL_PAPER,
             EDITORIAL_INK,
+            None,
         );
         return RenderedCart {
             width: size,
@@ -1903,7 +1948,7 @@ pub fn render_disc_media(game: &GameEntry, text_engine: &TextEngine) -> Rendered
             rgba: canvas.data,
         };
     }
-    render_optical_disc_canvas(game, &style, text_engine, None)
+    render_optical_disc_canvas(game, &style, text_engine, None, None)
 }
 
 pub fn resolve_disc_art_path(game: &GameEntry) -> Option<std::path::PathBuf> {
@@ -1926,21 +1971,35 @@ pub fn resolve_disc_art_path(game: &GameEntry) -> Option<std::path::PathBuf> {
     None
 }
 
+fn resolve_dedicated_disc_rgba(
+    game: &GameEntry,
+    disc_override: Option<&RgbaImage>,
+) -> Option<(Vec<u8>, u32, u32)> {
+    if let Some(img) = disc_override {
+        return Some(trim_transparent_rgba(
+            img.as_raw().clone(),
+            img.width(),
+            img.height(),
+        ));
+    }
+    resolve_disc_art_path(game)
+        .as_deref()
+        .and_then(load_artwork_rgba)
+}
+
 fn render_optical_disc_canvas(
     game: &GameEntry,
     style: &MediaStyle,
     text_engine: &TextEngine,
     overlay_path: Option<&Path>,
+    disc_override: Option<&RgbaImage>,
 ) -> RenderedCart {
     let size = DISC_TEXTURE_SIZE;
     let mut canvas = PixelCanvas::new(size, size);
     let cx = size as f32 * 0.5;
     let cy = size as f32 * 0.5;
 
-    if let Some((disc_rgba, dw, dh)) = resolve_disc_art_path(game)
-        .as_deref()
-        .and_then(load_artwork_rgba)
-    {
+    if let Some((disc_rgba, dw, dh)) = resolve_dedicated_disc_rgba(game, disc_override) {
         draw_dedicated_disc_face(&mut canvas, cx, cy, &disc_rgba, dw, dh);
         if let Some(ov_path) = overlay_path {
             if let Some((ov_rgba, ow, oh)) = load_image_rgba(ov_path) {
@@ -2216,6 +2275,7 @@ fn draw_umd_shell_media(
     is_ink: bool,
     paper: Color,
     ink: Color,
+    disc_override: Option<&RgbaImage>,
 ) {
     const UMD_SHELL_TOP: Color = Color::rgb(246, 248, 252);
     const UMD_SHELL_BOT: Color = Color::rgb(218, 222, 232);
@@ -2267,9 +2327,7 @@ fn draw_umd_shell_media(
     let r_hole = size as f32 * 0.16;
 
     if !is_ink {
-        let dedicated_disc = resolve_disc_art_path(game)
-            .as_deref()
-            .and_then(load_artwork_rgba);
+        let dedicated_disc = resolve_dedicated_disc_rgba(game, disc_override);
         let fallback_cover = if dedicated_disc.is_none() {
             game.boxart_path
                 .as_deref()
@@ -2833,4 +2891,40 @@ pub fn render_sample_pack(out_dir: &Path) -> Result<(), String> {
     save_rendered_png(sheet_ink, &out_dir.join("contact_sheet_editorial_ink.png"))?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::Rgba;
+
+    #[test]
+    fn art_overrides_alter_rendered_cartridge_and_disc_buffers() {
+        let text = TextEngine::load(None).expect("embedded font loads");
+        let theme = ThemeRegistry::builtin_only()
+            .get(0)
+            .resolved_for_appearance(crate::config::AppearanceMode::Dark);
+
+        let gba = make_sample_entry("GBA", "Override Test");
+        let base_cart =
+            render_cartridge_for_theme(&gba, &text, &theme, MediaRenderVariant::Standard);
+        let solid = RgbaImage::from_pixel(128, 128, Rgba([240, 40, 80, 255]));
+        let override_cart = render_cartridge_with_art_override(
+            &gba,
+            &text,
+            &theme,
+            MediaRenderVariant::Standard,
+            Some(&solid),
+        );
+        assert_eq!(base_cart.width, override_cart.width);
+        assert_eq!(base_cart.height, override_cart.height);
+        assert_ne!(base_cart.rgba, override_cart.rgba);
+
+        let ps = make_sample_entry("PS", "Disc Override Test");
+        let base_disc = render_disc_media_for_theme(&ps, &text, &theme);
+        let override_disc = render_disc_with_art_override(&ps, &text, &theme, Some(&solid));
+        assert_eq!(base_disc.width, override_disc.width);
+        assert_eq!(base_disc.height, override_disc.height);
+        assert_ne!(base_disc.rgba, override_disc.rgba);
+    }
 }

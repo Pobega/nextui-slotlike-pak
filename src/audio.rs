@@ -19,6 +19,7 @@ const DISC_INSERT_MS: u32 = 265;
 const DISC_EJECT_MS: u32 = 140;
 const DISC_SNAP_IN_MS: u32 = 45;
 const DISC_CASE_CLOSE_MS: u32 = 75;
+const LABEL_PRINT_MS: u32 = 95;
 
 #[derive(Clone, Copy, Debug)]
 pub enum SoundEffect {
@@ -35,6 +36,7 @@ pub enum SoundEffect {
     DiscEject,
     DiscSnapIn,
     DiscCaseClose,
+    LabelPrint,
 }
 
 pub struct SoundBank {
@@ -53,6 +55,7 @@ pub struct SoundBank {
     disc_eject: Vec<i16>,
     disc_snap_in: Vec<i16>,
     disc_case_close: Vec<i16>,
+    label_print: Vec<i16>,
 }
 
 impl SoundBank {
@@ -78,6 +81,7 @@ impl SoundBank {
             disc_eject: synth_disc_eject(),
             disc_snap_in: synth_disc_snap_in(),
             disc_case_close: synth_disc_case_close(),
+            label_print: synth_label_print(),
         }
     }
 
@@ -111,6 +115,7 @@ impl SoundBank {
             SoundEffect::DiscEject => &self.disc_eject,
             SoundEffect::DiscSnapIn => &self.disc_snap_in,
             SoundEffect::DiscCaseClose => &self.disc_case_close,
+            SoundEffect::LabelPrint => &self.label_print,
         };
         dev.queue_i16(buf);
     }
@@ -999,4 +1004,62 @@ fn synth_disc_case_close() -> Vec<i16> {
         },
     );
     finalize_i16(&buf)
+}
+
+fn synth_label_print() -> Vec<i16> {
+    let mut buf = vec![0.0f32; samples_for_ms(LABEL_PRINT_MS)];
+    let mut rng = Xorshift32::new(0x57A0_9107);
+
+    add_noise_burst(
+        &mut buf,
+        &mut rng,
+        NoiseBurstSpec {
+            start_ms: 0,
+            dur_ms: 14,
+            low_hz: 2_200.0,
+            high_hz: 6_400.0,
+            attack_ms: 0.2,
+            decay_rate: 260.0,
+            gain: 0.56,
+        },
+    );
+    add_swept_thump(
+        &mut buf,
+        SweptThumpSpec {
+            start_ms: 4,
+            dur_ms: 36,
+            f_start_hz: 360.0,
+            f_end_hz: 130.0,
+            sweep_rate: 155.0,
+            attack_ms: 0.3,
+            decay_rate: 150.0,
+            gain: 0.52,
+        },
+    );
+    add_swept_thump(
+        &mut buf,
+        SweptThumpSpec {
+            start_ms: 26,
+            dur_ms: 60,
+            f_start_hz: 880.0,
+            f_end_hz: 880.0,
+            sweep_rate: 0.0,
+            attack_ms: 1.5,
+            decay_rate: 55.0,
+            gain: 0.26,
+        },
+    );
+    finalize_i16(&buf)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn label_print_sfx_synthesizes_nonempty_waveform() {
+        let wave = synth_label_print();
+        assert_eq!(wave.len(), samples_for_ms(LABEL_PRINT_MS));
+        assert!(wave.iter().any(|&s| s != 0));
+    }
 }

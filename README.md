@@ -39,6 +39,7 @@ Because having 2500 games on an SD card sometimes gives my ADHD too much to focu
 |---|---|
 | `Left` / `Right` | Scroll cartridges and jewel cases along the shelf |
 | `A` | Insert cartridge or disc into the console & launch emulator |
+| `X` | Open **Label Printer** for the focused game (download artwork & synthesized Logo Labels) |
 | `Start` / `Menu` | Open Slotlike menu (`Shelf Management >`, `Settings >`, `Minarch Settings >`, `Exit to NextUI`, `Power Off`) |
 | `B` | Back / Close menu / Exit back to NextUI |
 | `Menu + Start` *(in-game)* | Save & Quit back to Slotlike when **Disable Emulator Menus** is enabled |
@@ -47,6 +48,14 @@ Because having 2500 games on an SD card sometimes gives my ADHD too much to focu
 
 - **In-app**: Press `Start` or `Menu`, open **Shelf Management → Add Game**, choose a system folder, and press `A` to toggle games on or off `Collections/Slotlike.txt` (`L`/`R` page through long lists). Use **Shelf Management → Remove Game** to remove the focused title.
 - **Manual / custom collection**: Edit `/mnt/SDCARD/Collections/Slotlike.txt` directly, or set `collection=MyCollection` in `$USERDATA_PATH/slotlike.cfg`.
+
+## Label Printer (ScreenScraper)
+
+Press **`X`** on any focused game (or choose **Menu → Shelf Management → Label Printer**) while connected to WiFi to fetch and print physical-media artwork directly onto NextUI's `.media/` folder:
+
+- **Hash-first matching**: Hashes the ROM (including single-file `.zip` cartridges) against ScreenScraper API v2 (`jeuInfos.php`) and falls back to fuzzy title search (`jeuRecherche.php`) or manual **`Y` Title** search for ROM hacks and multi-disc games.
+- **Live physical preview**: Cycle regional **Sticker**, **Box Art**, and contrast-aware **Logo Label** (`Up`/`Down` swaps 8 retro gradient palettes) right on the cartridge, jewel case, or optical disc (`L1`/`R1` switches **Case Cover** and **Disc Face**). Press **`A`** to print `.media/<rom>.png` (and `.media/<rom>.disc.png`) and refresh the shelf immediately.
+- **Credentials**: Official release binaries include a baked ScreenScraper developer key. To use a personal ScreenScraper account (higher daily quota / priority queue) or change region order, edit `$USERDATA_PATH/screenscraper.cfg` (auto-created on first run with `ssid=`, `sspassword=`, and `regions=us,wor,eu,jp`).
 
 ## Themes & Custom Asset Packs
 

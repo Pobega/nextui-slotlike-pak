@@ -5,14 +5,17 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
 use fontdue::Font;
+use image::RgbaImage;
 
 use crate::cart_renderer::{
-    render_cartridge_for_theme, render_disc_media_for_theme, render_disc_tray_for_theme,
-    MediaRenderVariant, PixelCanvas, RenderedCart,
+    render_cartridge_for_theme, render_cartridge_with_art_override, render_disc_media_for_theme,
+    render_disc_tray_for_theme, render_disc_with_art_override, MediaRenderVariant, PixelCanvas,
+    RenderedCart,
 };
 use crate::console_shapes::{render_console_back_for_shape, render_console_front_for_shape};
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
+use crate::scraper::PreviewKey;
 use crate::sdl::{Color, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
 use crate::theme::{render_backdrop, BackdropPattern, LayoutMode, Theme};
@@ -374,6 +377,16 @@ struct WifiIconKey {
     rgba: (u8, u8, u8, u8),
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct PrinterPreviewKey {
+    game_id: String,
+    theme_id: String,
+    variant: MediaRenderVariant,
+    preview_key: PreviewKey,
+    is_disc: bool,
+    has_override: bool,
+}
+
 pub struct ArtCache {
     slots: LruCache<CartCacheKey, SdlTexture>,
     discs: LruCache<DiscCacheKey, (SdlTexture, SdlTexture)>,
@@ -381,6 +394,7 @@ pub struct ArtCache {
     console_backs: LruCache<ConsoleBackKey, SdlTexture>,
     console_fronts: LruCache<ConsoleFrontKey, SdlTexture>,
     wifi_icon: Option<(WifiIconKey, SdlTexture)>,
+    printer_preview: Option<(PrinterPreviewKey, SdlTexture)>,
     clock: u64,
     generation: u64,
     job_tx: Option<Sender<RenderJob>>,
@@ -421,6 +435,7 @@ impl ArtCache {
             console_backs: LruCache::new(MAX_CONSOLE_BACK_SLOTS),
             console_fronts: LruCache::new(MAX_CONSOLE_FRONT_SLOTS),
             wifi_icon: None,
+            printer_preview: None,
             clock: 0,
             generation: 1,
             job_tx: Some(job_tx),
@@ -461,6 +476,59 @@ impl ArtCache {
         self.wifi_icon.as_ref().map(|(_, tex)| tex)
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn get_or_render_printer_preview(
+        &mut self,
+        renderer: &SdlRenderer,
+        text_engine: &TextEngine,
+        game: &GameEntry,
+        theme: &Theme,
+        preview_key: &PreviewKey,
+        art_override: Option<&RgbaImage>,
+        is_disc: bool,
+    ) -> Option<&SdlTexture> {
+        let variant = focused_cart_variant(theme);
+        let key = PrinterPreviewKey {
+            game_id: game.id.clone(),
+            theme_id: theme.cache_key(),
+            variant,
+            preview_key: preview_key.clone(),
+            is_disc,
+            has_override: art_override.is_some(),
+        };
+        let needs_render = !matches!(&self.printer_preview, Some((k, _)) if *k == key);
+        if needs_render {
+            let rendered = if is_disc {
+                render_disc_with_art_override(game, text_engine, theme, art_override)
+            } else {
+                render_cartridge_with_art_override(game, text_engine, theme, variant, art_override)
+            };
+            let tex = renderer
+                .create_texture_from_rgba(rendered.width, rendered.height, &rendered.rgba)
+                .ok()?;
+            self.printer_preview = Some((key, tex));
+        }
+        self.printer_preview.as_ref().map(|(_, tex)| tex)
+    }
+
+    pub fn invalidate_game(&mut self, game_id: &str) {
+        self.generation = self.generation.wrapping_add(1);
+        self.slots.map.retain(|k, _| k.game_id != game_id);
+        self.discs.map.retain(|k, _| k.game_id != game_id);
+        if matches!(&self.printer_preview, Some((k, _)) if k.game_id == game_id) {
+            self.printer_preview = None;
+        }
+        self.ready.retain(|output| match output {
+            RenderOutput::Cart { key, .. } => key.game_id != game_id,
+            RenderOutput::Disc { key, .. } => key.game_id != game_id,
+            RenderOutput::ConsoleBack { .. } | RenderOutput::ConsoleFront { .. } => true,
+        });
+        self.in_flight_carts.clear();
+        self.in_flight_discs.clear();
+        self.in_flight_console_backs.clear();
+        self.in_flight_console_fronts.clear();
+    }
+
     pub fn clear(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.slots.clear();
@@ -469,6 +537,7 @@ impl ArtCache {
         self.console_backs.clear();
         self.console_fronts.clear();
         self.wifi_icon = None;
+        self.printer_preview = None;
         self.ready.clear();
         self.in_flight_carts.clear();
         self.in_flight_discs.clear();
@@ -1047,5 +1116,60 @@ mod tests {
         let popped = cache.ready.pop_front().unwrap();
         assert_ne!(popped.generation(), cache.generation);
         assert!(cache.enqueue_cart(&game, &theme, MediaRenderVariant::Standard, &font, true));
+    }
+
+    #[test]
+    fn invalidate_game_evicts_target_and_bumps_generation() {
+        let mut cache = ArtCache::new();
+        let text = TextEngine::load(None).expect("embedded font loads");
+        let theme = ThemeRegistry::builtin_only()
+            .get(0)
+            .resolved_for_appearance(crate::config::AppearanceMode::Dark);
+        let target = sample_game("target_game");
+        let other = sample_game("other_game");
+
+        let target_key = CartCacheKey {
+            game_id: target.id.clone(),
+            theme_id: theme.cache_key(),
+            variant: MediaRenderVariant::Standard,
+        };
+        let other_key = CartCacheKey {
+            game_id: other.id.clone(),
+            theme_id: theme.cache_key(),
+            variant: MediaRenderVariant::Standard,
+        };
+
+        cache.ready.push_back(RenderOutput::Cart {
+            generation: cache.generation,
+            key: target_key.clone(),
+            rendered: render_cartridge_for_theme(
+                &target,
+                &text,
+                &theme,
+                MediaRenderVariant::Standard,
+            ),
+        });
+        cache.ready.push_back(RenderOutput::Cart {
+            generation: cache.generation,
+            key: other_key.clone(),
+            rendered: render_cartridge_for_theme(
+                &other,
+                &text,
+                &theme,
+                MediaRenderVariant::Standard,
+            ),
+        });
+        cache.in_flight_carts.insert(target_key.clone());
+
+        let prev_gen = cache.generation;
+        cache.invalidate_game(&target.id);
+
+        assert_ne!(cache.generation, prev_gen);
+        assert!(cache.in_flight_carts.is_empty());
+        assert_eq!(cache.ready.len(), 1);
+        assert!(matches!(
+            cache.ready.front(),
+            Some(RenderOutput::Cart { key, .. }) if key == &other_key
+        ));
     }
 }
