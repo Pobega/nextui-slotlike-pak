@@ -8,7 +8,7 @@ use nextui_slotlike::theme_preview;
 use nextui_slotlike::ui;
 
 fn main() -> ExitCode {
-    let opts = match CliOptions::parse(env::args()) {
+    let opts = match CliOptions::parse_env() {
         Ok(o) => o,
         Err(err) => {
             eprintln!("slotlike: {err}");

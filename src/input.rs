@@ -1,6 +1,7 @@
-use std::ffi::CString;
 use std::fs;
-use std::os::unix::io::RawFd;
+use std::io::ErrorKind;
+
+use evdev::{Device, EventType, InputEvent, KeyCode};
 
 use crate::sdl::{
     self, SdlJoystick, SDLK_A, SDLK_BACKSPACE, SDLK_C, SDLK_D, SDLK_DOWN, SDLK_E, SDLK_ESCAPE,
@@ -15,9 +16,6 @@ const EVDEV_RESCAN_INTERVAL_MS: u32 = 2000;
 const REPEAT_DELAY_MS: u32 = 280;
 const REPEAT_INTERVAL_MS: u32 = 85;
 const JOY_AXIS_DEADZONE: i16 = 16000;
-
-const EV_KEY: u16 = 0x01;
-const EV_ABS: u16 = 0x03;
 
 const CODE_UP: u16 = 103;
 const CODE_DOWN: u16 = 108;
@@ -56,21 +54,6 @@ const JOY_BTN_7: u8 = 7;
 const JOY_BTN_8: u8 = 8;
 
 const H700_BUILT_IN_JOY_NAME: &str = "ANBERNIC-keys";
-
-const EVIOCGKEY_96: libc::Ioctl = 0x8060_4518u32 as libc::Ioctl;
-const KEY_BITMASK_BYTES: usize = 96;
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct LinuxInputEvent {
-    tv_sec: libc::time_t,
-    tv_usec: libc::suseconds_t,
-    type_: u16,
-    code: u16,
-    value: i32,
-}
-
-const _: () = assert!(std::mem::size_of::<LinuxInputEvent>() == 24);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputProfile {
@@ -176,7 +159,7 @@ impl InputFrame {
 
 pub struct InputManager {
     profile: InputProfile,
-    evdev_fds: [Option<RawFd>; EVDEV_SCAN_MAX],
+    evdev_devs: [Option<Device>; EVDEV_SCAN_MAX],
     last_evdev_scan_ms: u32,
     joysticks: Vec<SdlJoystick>,
     kb_state: [bool; ACTION_COUNT],
@@ -200,7 +183,7 @@ impl InputManager {
         let profile = InputProfile::from_platform(platform);
         let mut mgr = Self {
             profile,
-            evdev_fds: [None; EVDEV_SCAN_MAX],
+            evdev_devs: std::array::from_fn(|_| None),
             last_evdev_scan_ms: 0,
             joysticks: Vec::new(),
             kb_state: [false; ACTION_COUNT],
@@ -269,24 +252,7 @@ impl InputManager {
 
     pub fn drain(&mut self) {
         while sdl::poll_event().is_some() {}
-        let mut buf = [LinuxInputEvent {
-            tv_sec: 0,
-            tv_usec: 0,
-            type_: 0,
-            code: 0,
-            value: 0,
-        }; 32];
-        let event_size = std::mem::size_of::<LinuxInputEvent>();
-        for fd in self.evdev_fds.iter().copied().flatten() {
-            while unsafe {
-                libc::read(
-                    fd,
-                    buf.as_mut_ptr() as *mut libc::c_void,
-                    buf.len() * event_size,
-                )
-            } > 0
-            {}
-        }
+        drain_evdev_slots(&mut self.evdev_devs, |_| {});
         self.kb_state = [false; ACTION_COUNT];
         self.evdev_state = [false; ACTION_COUNT];
         self.joy_state = [false; ACTION_COUNT];
@@ -311,19 +277,12 @@ impl InputManager {
         }
         self.last_evdev_scan_ms = now_ms.max(1);
 
-        for (idx, slot) in self.evdev_fds.iter_mut().enumerate() {
+        for (idx, slot) in self.evdev_devs.iter_mut().enumerate() {
             let path = format!("/dev/input/event{idx}");
             let exists = fs::metadata(&path).is_ok();
-            match (*slot, exists) {
-                (None, true) => {
-                    *slot = open_evdev_nonblock(&path);
-                }
-                (Some(fd), false) => {
-                    unsafe {
-                        libc::close(fd);
-                    }
-                    *slot = None;
-                }
+            match (slot.is_some(), exists) {
+                (false, true) => *slot = open_evdev_nonblock(&path),
+                (true, false) => *slot = None,
                 _ => {}
             }
         }
@@ -409,91 +368,100 @@ impl InputManager {
     }
 
     fn poll_evdev_events(&mut self) {
-        let mut buf = [LinuxInputEvent {
-            tv_sec: 0,
-            tv_usec: 0,
-            type_: 0,
-            code: 0,
-            value: 0,
-        }; 32];
-        let event_size = std::mem::size_of::<LinuxInputEvent>();
+        let profile = self.profile;
+        let evdev_state = &mut self.evdev_state;
+        let evdev_menu_down = &mut self.evdev_menu_down;
+        let evdev_select_down = &mut self.evdev_select_down;
+        let vol_pressed = &mut self.vol_pressed_this_frame;
+        drain_evdev_slots(&mut self.evdev_devs, |ev| {
+            apply_evdev_event_to_state(
+                profile,
+                ev,
+                evdev_state,
+                evdev_menu_down,
+                evdev_select_down,
+                vol_pressed,
+            );
+        });
+    }
+}
 
-        for idx in 0..EVDEV_SCAN_MAX {
-            let Some(fd) = self.evdev_fds[idx] else {
-                continue;
-            };
-            loop {
-                let bytes = unsafe {
-                    libc::read(
-                        fd,
-                        buf.as_mut_ptr() as *mut libc::c_void,
-                        buf.len() * event_size,
-                    )
-                };
-                if bytes <= 0 {
-                    break;
+fn drain_evdev_slots(
+    devs: &mut [Option<Device>; EVDEV_SCAN_MAX],
+    mut on_event: impl FnMut(InputEvent),
+) {
+    for slot in devs.iter_mut() {
+        let Some(dev) = slot.as_mut() else {
+            continue;
+        };
+        let mut disconnected = false;
+        loop {
+            match dev.fetch_events() {
+                Ok(events) => {
+                    for ev in events {
+                        on_event(ev);
+                    }
                 }
-                let count = (bytes as usize) / event_size;
-                for ev in &buf[..count] {
-                    self.apply_evdev_event(ev);
+                Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                Err(_) => {
+                    disconnected = true;
+                    break;
                 }
             }
         }
-    }
-
-    fn apply_evdev_event(&mut self, ev: &LinuxInputEvent) {
-        match ev.type_ {
-            EV_KEY => {
-                if ev.code == CODE_MENU_ALT_IGNORED {
-                    return;
-                }
-                let pressed = ev.value != 0;
-                if ev.code == CODE_VOL_UP || ev.code == CODE_VOL_DOWN {
-                    if pressed {
-                        self.vol_pressed_this_frame = true;
-                    }
-                    return;
-                }
-                match self.profile {
-                    InputProfile::H700 => match ev.code {
-                        H700_CODE_MENU => self.evdev_menu_down = pressed,
-                        H700_CODE_SELECT => self.evdev_select_down = pressed,
-                        _ => {
-                            if let Some(action) = map_evdev_key(ev.code) {
-                                self.evdev_state[action as usize] = pressed;
-                            }
-                        }
-                    },
-                    InputProfile::Trimui => match ev.code {
-                        TRIMUI_CODE_MENU => self.evdev_menu_down = pressed,
-                        TRIMUI_CODE_SELECT => self.evdev_select_down = pressed,
-                        _ => {}
-                    },
-                }
-            }
-            EV_ABS if self.profile == InputProfile::H700 => {
-                if ev.code == ABS_HAT0X {
-                    self.evdev_state[Action::Left as usize] = ev.value < 0;
-                    self.evdev_state[Action::Right as usize] = ev.value > 0;
-                } else if ev.code == ABS_HAT0Y {
-                    self.evdev_state[Action::Up as usize] = ev.value < 0;
-                    self.evdev_state[Action::Down as usize] = ev.value > 0;
-                }
-            }
-            _ => {}
+        if disconnected {
+            *slot = None;
         }
     }
 }
 
-impl Drop for InputManager {
-    fn drop(&mut self) {
-        for slot in &mut self.evdev_fds {
-            if let Some(fd) = slot.take() {
-                unsafe {
-                    libc::close(fd);
+fn apply_evdev_event_to_state(
+    profile: InputProfile,
+    ev: InputEvent,
+    evdev_state: &mut [bool; ACTION_COUNT],
+    evdev_menu_down: &mut bool,
+    evdev_select_down: &mut bool,
+    vol_pressed_this_frame: &mut bool,
+) {
+    match ev.event_type() {
+        EventType::KEY => {
+            if ev.code() == CODE_MENU_ALT_IGNORED {
+                return;
+            }
+            let pressed = ev.value() != 0;
+            if ev.code() == CODE_VOL_UP || ev.code() == CODE_VOL_DOWN {
+                if pressed {
+                    *vol_pressed_this_frame = true;
                 }
+                return;
+            }
+            match profile {
+                InputProfile::H700 => match ev.code() {
+                    H700_CODE_MENU => *evdev_menu_down = pressed,
+                    H700_CODE_SELECT => *evdev_select_down = pressed,
+                    _ => {
+                        if let Some(action) = map_evdev_key(ev.code()) {
+                            evdev_state[action as usize] = pressed;
+                        }
+                    }
+                },
+                InputProfile::Trimui => match ev.code() {
+                    TRIMUI_CODE_MENU => *evdev_menu_down = pressed,
+                    TRIMUI_CODE_SELECT => *evdev_select_down = pressed,
+                    _ => {}
+                },
             }
         }
+        EventType::ABSOLUTE if profile == InputProfile::H700 => {
+            if ev.code() == ABS_HAT0X {
+                evdev_state[Action::Left as usize] = ev.value() < 0;
+                evdev_state[Action::Right as usize] = ev.value() > 0;
+            } else if ev.code() == ABS_HAT0Y {
+                evdev_state[Action::Up as usize] = ev.value() < 0;
+                evdev_state[Action::Down as usize] = ev.value() > 0;
+            }
+        }
+        _ => {}
     }
 }
 
@@ -510,37 +478,25 @@ pub fn check_boot_failsafe(platform: &str) -> bool {
 
     for idx in 0..EVDEV_SCAN_MAX {
         let path = format!("/dev/input/event{idx}");
-        let Some(fd) = open_evdev_nonblock(&path) else {
+        let Some(mut dev) = open_evdev_nonblock(&path) else {
             continue;
         };
 
-        let mut key_bits = [0u8; KEY_BITMASK_BYTES];
-        let rc = unsafe { libc::ioctl(fd, EVIOCGKEY_96, key_bits.as_mut_ptr()) };
-        let held_by_ioctl = if rc >= 0 {
-            bit_is_set(&key_bits, code_b) || bit_is_set(&key_bits, code_menu)
-        } else {
-            false
-        };
+        let held_by_ioctl = dev
+            .get_key_state()
+            .map(|keys| keys.contains(KeyCode(code_b)) || keys.contains(KeyCode(code_menu)))
+            .unwrap_or(false);
 
         let mut pending_pressed = false;
-        let mut ev = LinuxInputEvent {
-            tv_sec: 0,
-            tv_usec: 0,
-            type_: 0,
-            code: 0,
-            value: 0,
-        };
-        let ev_size = std::mem::size_of::<LinuxInputEvent>();
-        while unsafe { libc::read(fd, &mut ev as *mut _ as *mut libc::c_void, ev_size) }
-            == ev_size as isize
-        {
-            if ev.type_ == EV_KEY && ev.value != 0 && (ev.code == code_b || ev.code == code_menu) {
-                pending_pressed = true;
+        while let Ok(events) = dev.fetch_events() {
+            for ev in events {
+                if ev.event_type() == EventType::KEY
+                    && ev.value() != 0
+                    && (ev.code() == code_b || ev.code() == code_menu)
+                {
+                    pending_pressed = true;
+                }
             }
-        }
-
-        unsafe {
-            libc::close(fd);
         }
 
         if held_by_ioctl || pending_pressed {
@@ -550,25 +506,10 @@ pub fn check_boot_failsafe(platform: &str) -> bool {
     false
 }
 
-fn bit_is_set(bytes: &[u8], code: u16) -> bool {
-    let idx = (code / 8) as usize;
-    let bit = code % 8;
-    bytes.get(idx).is_some_and(|b| (b & (1 << bit)) != 0)
-}
-
-fn open_evdev_nonblock(path: &str) -> Option<RawFd> {
-    let c_path = CString::new(path).ok()?;
-    let fd = unsafe {
-        libc::open(
-            c_path.as_ptr(),
-            libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC,
-        )
-    };
-    if fd < 0 {
-        None
-    } else {
-        Some(fd)
-    }
+fn open_evdev_nonblock(path: &str) -> Option<Device> {
+    let dev = Device::open(path).ok()?;
+    dev.set_nonblocking(true).ok()?;
+    Some(dev)
 }
 
 fn is_repeatable_index(idx: usize) -> bool {

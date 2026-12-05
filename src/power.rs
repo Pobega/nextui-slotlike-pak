@@ -1,11 +1,12 @@
-use std::ffi::CString;
 use std::fs::{self, OpenOptions};
+use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::io::RawFd;
 use std::path::Path;
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
+
+use evdev::{Device, EventType};
 
 use crate::audio::SoundBank;
 use crate::config::NextUiPaths;
@@ -13,7 +14,6 @@ use crate::sdl::{self, Color, SdlRenderer};
 
 const EVDEV_SCAN_MAX: usize = 8;
 const EVDEV_RESCAN_INTERVAL_MS: u32 = 2000;
-const EV_KEY: u16 = 0x01;
 const KEY_POWER: u16 = 116;
 
 const POWER_TAP_MAX_MS: u32 = 1200;
@@ -33,16 +33,6 @@ const TG5040_WAKE_KICKSTART_BRIGHTNESS: usize = 8;
 const DEFAULT_SUSPEND_TIMEOUT_SECS: u64 = 30;
 const WAKE_POLL_INTERVAL_MS: u64 = 100;
 const MONITOR_PROCS: &[&str] = &["keymon.elf", "batmon.elf", "audiomon.elf"];
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct LinuxInputEvent {
-    tv_sec: libc::time_t,
-    tv_usec: libc::suseconds_t,
-    type_: u16,
-    code: u16,
-    value: i32,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PowerEvent {
@@ -117,7 +107,7 @@ impl PowerStateMachine {
 
 pub struct PowerMonitor {
     enabled: bool,
-    evdev_fds: [Option<RawFd>; EVDEV_SCAN_MAX],
+    evdev_devs: [Option<Device>; EVDEV_SCAN_MAX],
     last_evdev_scan_ms: u32,
     state: PowerStateMachine,
 }
@@ -127,7 +117,7 @@ impl PowerMonitor {
         let initial_lid = if enabled { read_hallkey_open() } else { None };
         let mut monitor = Self {
             enabled,
-            evdev_fds: [None; EVDEV_SCAN_MAX],
+            evdev_devs: std::array::from_fn(|_| None),
             last_evdev_scan_ms: 0,
             state: PowerStateMachine::new(initial_lid),
         };
@@ -152,24 +142,7 @@ impl PowerMonitor {
     }
 
     pub fn drain_evdev(&mut self) {
-        let mut buf = [LinuxInputEvent {
-            tv_sec: 0,
-            tv_usec: 0,
-            type_: 0,
-            code: 0,
-            value: 0,
-        }; 32];
-        let event_size = std::mem::size_of::<LinuxInputEvent>();
-        for fd in self.evdev_fds.iter().copied().flatten() {
-            while unsafe {
-                libc::read(
-                    fd,
-                    buf.as_mut_ptr() as *mut libc::c_void,
-                    buf.len() * event_size,
-                )
-            } > 0
-            {}
-        }
+        drain_evdev_events(&mut self.evdev_devs, |_| None::<()>);
     }
 
     fn scan_evdev(&mut self, now_ms: u32) {
@@ -180,103 +153,67 @@ impl PowerMonitor {
         }
         self.last_evdev_scan_ms = now_ms.max(1);
 
-        for (idx, slot) in self.evdev_fds.iter_mut().enumerate() {
+        for (idx, slot) in self.evdev_devs.iter_mut().enumerate() {
             let path = format!("/dev/input/event{idx}");
             let exists = fs::metadata(&path).is_ok();
-            match (*slot, exists) {
-                (None, true) => {
-                    *slot = open_evdev_nonblock(&path);
-                }
-                (Some(fd), false) => {
-                    unsafe {
-                        libc::close(fd);
-                    }
-                    *slot = None;
-                }
+            match (slot.is_some(), exists) {
+                (false, true) => *slot = open_evdev_nonblock(&path),
+                (true, false) => *slot = None,
                 _ => {}
             }
         }
     }
 
     fn poll_evdev_power_key(&mut self, now_ms: u32) -> Option<PowerEvent> {
-        let mut buf = [LinuxInputEvent {
-            tv_sec: 0,
-            tv_usec: 0,
-            type_: 0,
-            code: 0,
-            value: 0,
-        }; 32];
-        let event_size = std::mem::size_of::<LinuxInputEvent>();
-
-        for fd in self.evdev_fds.iter().copied().flatten() {
-            loop {
-                let bytes = unsafe {
-                    libc::read(
-                        fd,
-                        buf.as_mut_ptr() as *mut libc::c_void,
-                        buf.len() * event_size,
-                    )
-                };
-                if bytes <= 0 {
-                    break;
-                }
-                let count = (bytes as usize) / event_size;
-                for ev in &buf[..count] {
-                    if ev.type_ == EV_KEY && ev.code == KEY_POWER {
-                        if let Some(power_ev) = self.state.on_power_key(ev.value, now_ms) {
-                            return Some(power_ev);
-                        }
-                    }
-                }
+        let state = &mut self.state;
+        drain_evdev_events(&mut self.evdev_devs, |ev| {
+            if ev.event_type() == EventType::KEY && ev.code() == KEY_POWER {
+                state.on_power_key(ev.value(), now_ms)
+            } else {
+                None
             }
-        }
-        None
+        })
     }
 
-    fn poll_power_key_released(&self) -> bool {
-        let mut buf = [LinuxInputEvent {
-            tv_sec: 0,
-            tv_usec: 0,
-            type_: 0,
-            code: 0,
-            value: 0,
-        }; 32];
-        let event_size = std::mem::size_of::<LinuxInputEvent>();
-
-        for fd in self.evdev_fds.iter().copied().flatten() {
-            loop {
-                let bytes = unsafe {
-                    libc::read(
-                        fd,
-                        buf.as_mut_ptr() as *mut libc::c_void,
-                        buf.len() * event_size,
-                    )
-                };
-                if bytes <= 0 {
-                    break;
-                }
-                let count = (bytes as usize) / event_size;
-                for ev in &buf[..count] {
-                    if ev.type_ == EV_KEY && ev.code == KEY_POWER && ev.value == 0 {
-                        return true;
-                    }
-                }
-            }
-        }
-        false
+    fn poll_power_key_released(&mut self) -> bool {
+        drain_evdev_events(&mut self.evdev_devs, |ev| {
+            (ev.event_type() == EventType::KEY && ev.code() == KEY_POWER && ev.value() == 0)
+                .then_some(())
+        })
+        .is_some()
     }
 }
 
-impl Drop for PowerMonitor {
-    fn drop(&mut self) {
-        for slot in &mut self.evdev_fds {
-            if let Some(fd) = slot.take() {
-                unsafe {
-                    libc::close(fd);
+fn drain_evdev_events<T>(
+    devs: &mut [Option<Device>; EVDEV_SCAN_MAX],
+    mut handle: impl FnMut(evdev::InputEvent) -> Option<T>,
+) -> Option<T> {
+    for slot in devs.iter_mut() {
+        let Some(dev) = slot.as_mut() else {
+            continue;
+        };
+        let mut disconnected = false;
+        loop {
+            match dev.fetch_events() {
+                Ok(events) => {
+                    for ev in events {
+                        if let Some(found) = handle(ev) {
+                            return Some(found);
+                        }
+                    }
+                }
+                Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                Err(_) => {
+                    disconnected = true;
+                    break;
                 }
             }
         }
+        if disconnected {
+            *slot = None;
+        }
     }
+    None
 }
 
 pub fn enter_sleep_and_wait_for_wake(
@@ -320,7 +257,7 @@ pub fn enter_sleep_and_wait_for_wake(
     }
 }
 
-fn wait_until_wake(paths: &NextUiPaths, monitor: &PowerMonitor) {
+fn wait_until_wake(paths: &NextUiPaths, monitor: &mut PowerMonitor) {
     let suspend_timeout = read_suspend_timeout(paths);
     let suspend_bin = paths.system.join("bin").join("suspend");
     let sleep_start = Instant::now();
@@ -506,17 +443,8 @@ fn is_executable(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn open_evdev_nonblock(path: &str) -> Option<RawFd> {
-    let c_path = CString::new(path).ok()?;
-    let fd = unsafe {
-        libc::open(
-            c_path.as_ptr(),
-            libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC,
-        )
-    };
-    if fd < 0 {
-        None
-    } else {
-        Some(fd)
-    }
+fn open_evdev_nonblock(path: &str) -> Option<Device> {
+    let dev = Device::open(path).ok()?;
+    dev.set_nonblocking(true).ok()?;
+    Some(dev)
 }

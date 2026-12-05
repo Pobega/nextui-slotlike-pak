@@ -1,11 +1,12 @@
-use std::collections::{HashMap, HashSet, VecDeque};
-use std::hash::Hash;
+use std::collections::{HashSet, VecDeque};
+use std::num::NonZeroUsize;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
 use fontdue::Font;
 use image::RgbaImage;
+use lru::LruCache;
 
 use crate::cart_renderer::{
     render_cartridge_for_theme, render_cartridge_with_art_override, render_disc_media_for_theme,
@@ -23,12 +24,12 @@ use crate::theme::{render_backdrop, BackdropPattern, LayoutMode, Theme};
 use crate::ui::anim::BackdropBlend;
 use crate::ui::draw::{render_wifi_icon_canvas, WifiStatus};
 
-const MAX_CACHE_SLOTS: usize = 64;
-const MAX_DISC_SLOTS: usize = 8;
-const MAX_BACKDROP_SLOTS: usize = 12;
-const MAX_CONSOLE_BACK_SLOTS: usize = 16;
-const MAX_CONSOLE_FRONT_SLOTS: usize = 32;
-const MAX_STICKER_SLOTS: usize = 12;
+const MAX_CACHE_SLOTS: NonZeroUsize = NonZeroUsize::new(64).unwrap();
+const MAX_DISC_SLOTS: NonZeroUsize = NonZeroUsize::new(8).unwrap();
+const MAX_BACKDROP_SLOTS: NonZeroUsize = NonZeroUsize::new(12).unwrap();
+const MAX_CONSOLE_BACK_SLOTS: NonZeroUsize = NonZeroUsize::new(16).unwrap();
+const MAX_CONSOLE_FRONT_SLOTS: NonZeroUsize = NonZeroUsize::new(32).unwrap();
+const MAX_STICKER_SLOTS: NonZeroUsize = NonZeroUsize::new(12).unwrap();
 const MAX_UPLOADS_PER_FRAME: usize = 2;
 const PREWARM_NEIGHBOR_OFFSETS: [isize; 4] = [1, -1, 2, -2];
 
@@ -120,68 +121,6 @@ pub fn neighbor_cart_variant(theme: &Theme) -> MediaRenderVariant {
     match theme.layout {
         LayoutMode::EditorialInk => MediaRenderVariant::InkMono,
         _ => MediaRenderVariant::Standard,
-    }
-}
-
-struct LruEntry<V> {
-    value: V,
-    last_used: u64,
-}
-
-struct LruCache<K, V> {
-    map: HashMap<K, LruEntry<V>>,
-    max_slots: usize,
-}
-
-impl<K: Eq + Hash + Clone, V> LruCache<K, V> {
-    fn new(max_slots: usize) -> Self {
-        Self {
-            map: HashMap::with_capacity(max_slots),
-            max_slots,
-        }
-    }
-
-    fn clear(&mut self) {
-        self.map.clear();
-    }
-
-    fn contains_key(&self, key: &K) -> bool {
-        self.map.contains_key(key)
-    }
-
-    fn get(&self, key: &K) -> Option<&V> {
-        self.map.get(key).map(|entry| &entry.value)
-    }
-
-    fn touch_and_get(&mut self, key: &K, stamp: u64) -> Option<&V> {
-        if let Some(entry) = self.map.get_mut(key) {
-            entry.last_used = stamp;
-        }
-        self.map.get(key).map(|entry| &entry.value)
-    }
-
-    fn insert(&mut self, key: K, value: V, stamp: u64) {
-        if !self.map.contains_key(&key) && self.map.len() >= self.max_slots {
-            self.evict_oldest();
-        }
-        self.map.insert(
-            key,
-            LruEntry {
-                value,
-                last_used: stamp,
-            },
-        );
-    }
-
-    fn evict_oldest(&mut self) {
-        if let Some(oldest_key) = self
-            .map
-            .iter()
-            .min_by_key(|(_, entry)| entry.last_used)
-            .map(|(k, _)| k.clone())
-        {
-            self.map.remove(&oldest_key);
-        }
     }
 }
 
@@ -418,7 +357,6 @@ pub struct ArtCache {
     printer_preview: Option<(PrinterPreviewKey, SdlTexture)>,
     printer_deck: Option<(PrinterDeckKey, SdlTexture)>,
     printer_stickers: LruCache<PrinterStickerKey, SdlTexture>,
-    clock: u64,
     generation: u64,
     job_tx: Option<Sender<RenderJob>>,
     result_rx: Receiver<RenderOutput>,
@@ -461,7 +399,6 @@ impl ArtCache {
             printer_preview: None,
             printer_deck: None,
             printer_stickers: LruCache::new(MAX_STICKER_SLOTS),
-            clock: 0,
             generation: 1,
             job_tx: Some(job_tx),
             result_rx,
@@ -581,25 +518,21 @@ impl ArtCache {
             with_carrier,
             is_ink,
         };
-        if !self.printer_stickers.contains_key(&key) {
+        if !self.printer_stickers.contains(&key) {
             let rendered = render_sticker_sheet(art, width, height, circular, with_carrier, is_ink);
             let tex = renderer
                 .create_texture_from_rgba(rendered.width, rendered.height, &rendered.rgba)
                 .ok()?;
-            let stamp = self.next_stamp();
-            self.printer_stickers.insert(key.clone(), tex, stamp);
+            self.printer_stickers.put(key.clone(), tex);
         }
-        let stamp = self.next_stamp();
-        self.printer_stickers.touch_and_get(&key, stamp)
+        self.printer_stickers.get(&key)
     }
 
     pub fn invalidate_game(&mut self, game_id: &str) {
         self.generation = self.generation.wrapping_add(1);
-        self.slots.map.retain(|k, _| k.game_id != game_id);
-        self.discs.map.retain(|k, _| k.game_id != game_id);
-        self.printer_stickers
-            .map
-            .retain(|k, _| k.game_id != game_id);
+        evict_matching(&mut self.slots, |k| k.game_id == game_id);
+        evict_matching(&mut self.discs, |k| k.game_id == game_id);
+        evict_matching(&mut self.printer_stickers, |k| k.game_id == game_id);
         if matches!(&self.printer_preview, Some((k, _)) if k.game_id == game_id) {
             self.printer_preview = None;
         }
@@ -632,11 +565,6 @@ impl ArtCache {
         self.in_flight_console_fronts.clear();
     }
 
-    fn next_stamp(&mut self) -> u64 {
-        self.clock = self.clock.wrapping_add(1);
-        self.clock
-    }
-
     fn drain_worker_results(&mut self) {
         while let Ok(output) = self.result_rx.try_recv() {
             if output.generation() != self.generation {
@@ -645,25 +573,25 @@ impl ArtCache {
             match &output {
                 RenderOutput::Cart { key, .. } => {
                     self.in_flight_carts.remove(key);
-                    if self.slots.contains_key(key) {
+                    if self.slots.contains(key) {
                         continue;
                     }
                 }
                 RenderOutput::Disc { key, .. } => {
                     self.in_flight_discs.remove(key);
-                    if self.discs.contains_key(key) {
+                    if self.discs.contains(key) {
                         continue;
                     }
                 }
                 RenderOutput::ConsoleBack { key, .. } => {
                     self.in_flight_console_backs.remove(key);
-                    if self.console_backs.contains_key(key) {
+                    if self.console_backs.contains(key) {
                         continue;
                     }
                 }
                 RenderOutput::ConsoleFront { key, .. } => {
                     self.in_flight_console_fronts.remove(key);
-                    if self.console_fronts.contains_key(key) {
+                    if self.console_fronts.contains(key) {
                         continue;
                     }
                 }
@@ -683,10 +611,9 @@ impl ArtCache {
             if output.generation() != self.generation {
                 continue;
             }
-            let stamp = self.next_stamp();
             match output {
                 RenderOutput::Cart { key, rendered, .. } => {
-                    if self.slots.contains_key(&key) {
+                    if self.slots.contains(&key) {
                         continue;
                     }
                     if let Ok(tex) = renderer.create_texture_from_rgba(
@@ -694,43 +621,43 @@ impl ArtCache {
                         rendered.height,
                         &rendered.rgba,
                     ) {
-                        self.slots.insert(key, tex, stamp);
+                        self.slots.put(key, tex);
                         uploads += 1;
                     }
                 }
                 RenderOutput::Disc {
                     key, tray, disc, ..
                 } => {
-                    if self.discs.contains_key(&key) {
+                    if self.discs.contains(&key) {
                         continue;
                     }
                     if let (Ok(tray_tex), Ok(disc_tex)) = (
                         renderer.create_texture_from_rgba(tray.width, tray.height, &tray.rgba),
                         renderer.create_texture_from_rgba(disc.width, disc.height, &disc.rgba),
                     ) {
-                        self.discs.insert(key, (tray_tex, disc_tex), stamp);
+                        self.discs.put(key, (tray_tex, disc_tex));
                         uploads += 1;
                     }
                 }
                 RenderOutput::ConsoleBack { key, canvas, .. } => {
-                    if self.console_backs.contains_key(&key) {
+                    if self.console_backs.contains(&key) {
                         continue;
                     }
                     if let Ok(tex) =
                         renderer.create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
                     {
-                        self.console_backs.insert(key, tex, stamp);
+                        self.console_backs.put(key, tex);
                         uploads += 1;
                     }
                 }
                 RenderOutput::ConsoleFront { key, canvas, .. } => {
-                    if self.console_fronts.contains_key(&key) {
+                    if self.console_fronts.contains(&key) {
                         continue;
                     }
                     if let Ok(tex) =
                         renderer.create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
                     {
-                        self.console_fronts.insert(key, tex, stamp);
+                        self.console_fronts.put(key, tex);
                         uploads += 1;
                     }
                 }
@@ -751,15 +678,14 @@ impl ArtCache {
             theme_id: theme.cache_key(),
             variant,
         };
-        if self.slots.contains_key(&key) {
+        if self.slots.contains(&key) {
             return;
         }
         let rendered = render_cartridge_for_theme(game, text_engine, theme, variant);
         if let Ok(tex) =
             renderer.create_texture_from_rgba(rendered.width, rendered.height, &rendered.rgba)
         {
-            let stamp = self.next_stamp();
-            self.slots.insert(key, tex, stamp);
+            self.slots.put(key, tex);
         }
     }
 
@@ -818,7 +744,7 @@ impl ArtCache {
             theme_id: theme.cache_key(),
             variant,
         };
-        if self.slots.contains_key(&key) || !self.in_flight_carts.insert(key.clone()) {
+        if self.slots.contains(&key) || !self.in_flight_carts.insert(key.clone()) {
             return false;
         }
         if let Some(tx) = &self.job_tx {
@@ -843,7 +769,7 @@ impl ArtCache {
             game_id: game.id.clone(),
             theme_id: theme.cache_key(),
         };
-        if self.discs.contains_key(&key) || !self.in_flight_discs.insert(key.clone()) {
+        if self.discs.contains(&key) || !self.in_flight_discs.insert(key.clone()) {
             return false;
         }
         if let Some(tx) = &self.job_tx {
@@ -876,9 +802,7 @@ impl ArtCache {
             layout: theme.layout,
             shape,
         };
-        if self.console_backs.contains_key(&key)
-            || !self.in_flight_console_backs.insert(key.clone())
-        {
+        if self.console_backs.contains(&key) || !self.in_flight_console_backs.insert(key.clone()) {
             return false;
         }
         if let Some(tx) = &self.job_tx {
@@ -911,8 +835,7 @@ impl ArtCache {
             shape,
             led_active,
         };
-        if self.console_fronts.contains_key(&key)
-            || !self.in_flight_console_fronts.insert(key.clone())
+        if self.console_fronts.contains(&key) || !self.in_flight_console_fronts.insert(key.clone())
         {
             return false;
         }
@@ -938,15 +861,14 @@ impl ArtCache {
         variant: MediaRenderVariant,
         priority: bool,
     ) -> Option<&SdlTexture> {
-        let stamp = self.next_stamp();
         let key = CartCacheKey {
             game_id: game.id.clone(),
             theme_id: theme.cache_key(),
             variant,
         };
 
-        if self.slots.contains_key(&key) {
-            return self.slots.touch_and_get(&key, stamp);
+        if self.slots.contains(&key) {
+            return self.slots.get(&key);
         }
 
         let font = text_engine.shared_font();
@@ -961,12 +883,11 @@ impl ArtCache {
         game: &GameEntry,
         theme: &Theme,
     ) -> Option<(&SdlTexture, &SdlTexture)> {
-        let stamp = self.next_stamp();
         let key = DiscCacheKey {
             game_id: game.id.clone(),
             theme_id: theme.cache_key(),
         };
-        if !self.discs.contains_key(&key) {
+        if !self.discs.contains(&key) {
             let tray = render_disc_tray_for_theme(game, theme);
             let tray_tex = renderer
                 .create_texture_from_rgba(tray.width, tray.height, &tray.rgba)
@@ -976,14 +897,14 @@ impl ArtCache {
                 .create_texture_from_rgba(disc.width, disc.height, &disc.rgba)
                 .ok()?;
             self.in_flight_discs.remove(&key);
-            self.discs.insert(key.clone(), (tray_tex, disc_tex), stamp);
+            self.discs.put(key.clone(), (tray_tex, disc_tex));
             return self
                 .discs
-                .get(&key)
+                .peek(&key)
                 .map(|(tray_tex, disc_tex)| (tray_tex, disc_tex));
         }
         self.discs
-            .touch_and_get(&key, stamp)
+            .get(&key)
             .map(|(tray_tex, disc_tex)| (tray_tex, disc_tex))
     }
 
@@ -995,16 +916,15 @@ impl ArtCache {
         system_bg: Color,
         system_accent: Color,
     ) {
-        let stamp = self.next_stamp();
-        if self.backdrops.contains_key(key) {
-            let _ = self.backdrops.touch_and_get(key, stamp);
+        if self.backdrops.contains(key) {
+            let _ = self.backdrops.get(key);
             return;
         }
         let canvas = render_backdrop(key.width, key.height, theme, system_bg, system_accent);
         if let Ok(tex) =
             renderer.create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
         {
-            self.backdrops.insert(key.clone(), tex, stamp);
+            self.backdrops.put(key.clone(), tex);
         }
     }
 
@@ -1032,13 +952,13 @@ impl ArtCache {
             if prev_key != target_key {
                 self.ensure_backdrop(renderer, &prev_key, theme, blend.prev_bg, blend.prev_accent);
                 return (
-                    self.backdrops.get(&prev_key),
-                    self.backdrops.get(&target_key),
+                    self.backdrops.peek(&prev_key),
+                    self.backdrops.peek(&target_key),
                 );
             }
         }
 
-        (None, self.backdrops.get(&target_key))
+        (None, self.backdrops.peek(&target_key))
     }
 
     pub fn get_or_render_console_back(
@@ -1049,7 +969,6 @@ impl ArtCache {
         theme: &Theme,
         shape: MediaShape,
     ) -> Option<&SdlTexture> {
-        let stamp = self.next_stamp();
         let key = ConsoleBackKey {
             width,
             height,
@@ -1057,16 +976,16 @@ impl ArtCache {
             layout: theme.layout,
             shape,
         };
-        if !self.console_backs.contains_key(&key) {
+        if !self.console_backs.contains(&key) {
             let canvas = render_console_back_for_shape(width, height, theme, shape);
             let tex = renderer
                 .create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
                 .ok()?;
             self.in_flight_console_backs.remove(&key);
-            self.console_backs.insert(key.clone(), tex, stamp);
-            return self.console_backs.get(&key);
+            self.console_backs.put(key.clone(), tex);
+            return self.console_backs.peek(&key);
         }
-        self.console_backs.touch_and_get(&key, stamp)
+        self.console_backs.get(&key)
     }
 
     pub fn get_or_render_console_front(
@@ -1078,7 +997,6 @@ impl ArtCache {
         shape: MediaShape,
         led_active: bool,
     ) -> Option<&SdlTexture> {
-        let stamp = self.next_stamp();
         let key = ConsoleFrontKey {
             width,
             height,
@@ -1087,16 +1005,30 @@ impl ArtCache {
             shape,
             led_active,
         };
-        if !self.console_fronts.contains_key(&key) {
+        if !self.console_fronts.contains(&key) {
             let canvas = render_console_front_for_shape(width, height, theme, shape, led_active);
             let tex = renderer
                 .create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
                 .ok()?;
             self.in_flight_console_fronts.remove(&key);
-            self.console_fronts.insert(key.clone(), tex, stamp);
-            return self.console_fronts.get(&key);
+            self.console_fronts.put(key.clone(), tex);
+            return self.console_fronts.peek(&key);
         }
-        self.console_fronts.touch_and_get(&key, stamp)
+        self.console_fronts.get(&key)
+    }
+}
+
+fn evict_matching<K: Eq + std::hash::Hash + Clone, V>(
+    cache: &mut LruCache<K, V>,
+    pred: impl Fn(&K) -> bool,
+) {
+    let keys: Vec<K> = cache
+        .iter()
+        .filter(|(k, _)| pred(k))
+        .map(|(k, _)| k.clone())
+        .collect();
+    for key in keys {
+        cache.pop(&key);
     }
 }
 

@@ -2020,15 +2020,7 @@ pub fn draw_empty_state(
 }
 
 fn current_local_hhmm() -> String {
-    unsafe {
-        let mut now: libc::time_t = 0;
-        libc::time(&mut now);
-        let mut tm_buf: libc::tm = std::mem::zeroed();
-        if libc::localtime_r(&now, &mut tm_buf).is_null() {
-            return "--:--".to_string();
-        }
-        format!("{:02}:{:02}", tm_buf.tm_hour, tm_buf.tm_min)
-    }
+    jiff::Zoned::now().strftime("%H:%M").to_string()
 }
 
 fn read_battery_sysfs() -> (Option<u8>, bool) {

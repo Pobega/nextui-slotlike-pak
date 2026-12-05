@@ -293,10 +293,20 @@ pub struct CliOptions {
 }
 
 impl CliOptions {
+    pub fn parse_env() -> Result<Self, String> {
+        Self::parse_with_parser(lexopt::Parser::from_env())
+    }
+
     pub fn parse<I>(args: I) -> Result<Self, String>
     where
         I: IntoIterator<Item = String>,
     {
+        Self::parse_with_parser(lexopt::Parser::from_iter(args))
+    }
+
+    fn parse_with_parser(mut parser: lexopt::Parser) -> Result<Self, String> {
+        use lexopt::prelude::*;
+
         let mut opts = Self {
             sdcard_override: None,
             pak_dir_override: None,
@@ -309,40 +319,51 @@ impl CliOptions {
             render_themes: None,
             render_consoles: None,
         };
-        let mut iter = args.into_iter().skip(1);
-        while let Some(arg) = iter.next() {
-            match arg.as_str() {
-                "--sdcard" => {
-                    let val = iter.next().ok_or("--sdcard requires a path")?;
+        while let Some(arg) = parser.next().map_err(|e| e.to_string())? {
+            match arg {
+                Long("sdcard") => {
+                    let val = parser
+                        .value()
+                        .map_err(|_| "--sdcard requires a path".to_string())?;
                     opts.sdcard_override = Some(PathBuf::from(val));
                 }
-                "--pak-dir" => {
-                    let val = iter.next().ok_or("--pak-dir requires a path")?;
+                Long("pak-dir") => {
+                    let val = parser
+                        .value()
+                        .map_err(|_| "--pak-dir requires a path".to_string())?;
                     opts.pak_dir_override = Some(PathBuf::from(val));
                 }
-                "--size" => {
-                    let val = iter.next().ok_or("--size requires WxH")?;
+                Long("size") => {
+                    let val = parser
+                        .value()
+                        .map_err(|_| "--size requires WxH".to_string())?
+                        .string()
+                        .map_err(|e| e.to_string())?;
                     opts.size_override = Some(parse_size(&val)?);
                 }
-                "--returned" => opts.returned = true,
-                "--check-failsafe" => opts.check_failsafe = true,
-                "--mock-emus" => opts.mock_emus = true,
-                "--preview" => opts.preview = true,
-                "--render-samples" => {
-                    let val = iter.next().ok_or("--render-samples requires a directory")?;
+                Long("returned") => opts.returned = true,
+                Long("check-failsafe") => opts.check_failsafe = true,
+                Long("mock-emus") => opts.mock_emus = true,
+                Long("preview") => opts.preview = true,
+                Long("render-samples") => {
+                    let val = parser
+                        .value()
+                        .map_err(|_| "--render-samples requires a directory".to_string())?;
                     opts.render_samples = Some(PathBuf::from(val));
                 }
-                "--render-themes" => {
-                    let val = iter.next().ok_or("--render-themes requires a directory")?;
+                Long("render-themes") => {
+                    let val = parser
+                        .value()
+                        .map_err(|_| "--render-themes requires a directory".to_string())?;
                     opts.render_themes = Some(PathBuf::from(val));
                 }
-                "--render-consoles" => {
-                    let val = iter
-                        .next()
-                        .ok_or("--render-consoles requires a directory")?;
+                Long("render-consoles") => {
+                    let val = parser
+                        .value()
+                        .map_err(|_| "--render-consoles requires a directory".to_string())?;
                     opts.render_consoles = Some(PathBuf::from(val));
                 }
-                other => return Err(format!("unknown argument: {other}")),
+                other => return Err(format!("unknown argument: {}", other.unexpected())),
             }
         }
         Ok(opts)

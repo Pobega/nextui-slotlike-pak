@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use image::imageops::{resize, FilterType};
 use image::{ImageFormat, RgbaImage};
+use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -16,6 +17,12 @@ use crate::scraper::hasher::RomHashes;
 use crate::scraper::systems::ScrapeKind;
 
 include!(concat!(env!("OUT_DIR"), "/ss_creds.rs"));
+
+const RFC3986_UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~');
 
 const SS_BASE_URL: &str = "https://api.screenscraper.fr/api2";
 const SOFT_NAME: &str = "slotlike";
@@ -497,15 +504,6 @@ pub fn parse_game_info_json(json: &str, kind: ScrapeKind, regions: &[String]) ->
     parse_game_info_record(json, regions).map(|rec| rec.into_game_match(kind, regions))
 }
 
-fn normalize_tokens(text: &str) -> Vec<String> {
-    clean_rom_title(text)
-        .to_ascii_lowercase()
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(str::to_string)
-        .collect()
-}
-
 fn title_similarity_score(query: &str, candidate: &str) -> u32 {
     let q_clean = clean_rom_title(query).to_ascii_lowercase();
     let c_clean = clean_rom_title(candidate).to_ascii_lowercase();
@@ -516,15 +514,7 @@ fn title_similarity_score(query: &str, candidate: &str) -> u32 {
         return 10_000;
     }
 
-    let q_tokens: HashSet<String> = normalize_tokens(&q_clean).into_iter().collect();
-    let c_tokens: HashSet<String> = normalize_tokens(&c_clean).into_iter().collect();
-    if q_tokens.is_empty() || c_tokens.is_empty() {
-        return 0;
-    }
-
-    let overlap = q_tokens.intersection(&c_tokens).count() as u32;
-    let union = q_tokens.union(&c_tokens).count().max(1) as u32;
-    let mut score = (overlap * 1000) / union;
+    let mut score = (strsim::jaro_winkler(&q_clean, &c_clean) * 1000.0).round() as u32;
     if c_clean.starts_with(&q_clean) || q_clean.starts_with(&c_clean) {
         score += 500;
     } else if c_clean.contains(&q_clean) || q_clean.contains(&c_clean) {
@@ -582,16 +572,7 @@ pub fn parse_search_results_json(
 }
 
 fn url_encode(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    for byte in raw.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char);
-            }
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
+    utf8_percent_encode(raw, RFC3986_UNRESERVED).to_string()
 }
 
 pub struct ScreenScraperClient {

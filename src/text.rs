@@ -1,14 +1,15 @@
-use std::collections::HashMap;
 use std::fs;
+use std::num::NonZeroUsize;
 use std::path::Path;
 use std::sync::Arc;
 
 use fontdue::{Font, FontSettings};
+use lru::LruCache;
 
 use crate::sdl::{Color, SdlRect, SdlRenderer, SdlTexture};
 
 const EMBEDDED_FONT: &[u8] = include_bytes!("../assets/font.ttf");
-const MAX_TEXT_CACHE_ENTRIES: usize = 160;
+const MAX_TEXT_CACHE_ENTRIES: NonZeroUsize = NonZeroUsize::new(160).unwrap();
 
 #[derive(Hash, PartialEq, Eq, Clone)]
 struct CacheKey {
@@ -17,15 +18,9 @@ struct CacheKey {
     rgba: u32,
 }
 
-struct CachedText {
-    texture: SdlTexture,
-    last_used: u64,
-}
-
 pub struct TextEngine {
     font: Arc<Font>,
-    cache: HashMap<CacheKey, CachedText>,
-    use_counter: u64,
+    cache: LruCache<CacheKey, SdlTexture>,
 }
 
 impl TextEngine {
@@ -45,16 +40,14 @@ impl TextEngine {
             .map_err(|e| format!("failed to parse font: {e}"))?;
         Ok(Self {
             font: Arc::new(font),
-            cache: HashMap::new(),
-            use_counter: 0,
+            cache: LruCache::new(MAX_TEXT_CACHE_ENTRIES),
         })
     }
 
     pub fn from_shared_font(font: Arc<Font>) -> Self {
         Self {
             font,
-            cache: HashMap::new(),
-            use_counter: 0,
+            cache: LruCache::new(MAX_TEXT_CACHE_ENTRIES),
         }
     }
 
@@ -219,39 +212,26 @@ impl TextEngine {
             rgba: rgba_u32,
         };
 
-        self.use_counter = self.use_counter.wrapping_add(1);
-        let stamp = self.use_counter;
-
-        if !self.cache.contains_key(&key) {
-            if self.cache.len() >= MAX_TEXT_CACHE_ENTRIES {
-                self.evict_oldest();
-            }
+        if !self.cache.contains(&key) {
             if let Some(tex) = self.rasterize_to_texture(
                 renderer,
                 text,
                 size_key as f32,
                 Color::rgb(color.r, color.g, color.b),
             ) {
-                self.cache.insert(
-                    key.clone(),
-                    CachedText {
-                        texture: tex,
-                        last_used: stamp,
-                    },
-                );
+                self.cache.put(key.clone(), tex);
             }
         }
 
-        if let Some(entry) = self.cache.get_mut(&key) {
-            entry.last_used = stamp;
-            entry.texture.set_alpha(color.a);
+        if let Some(tex) = self.cache.get_mut(&key) {
+            tex.set_alpha(color.a);
             let dst = SdlRect {
                 x,
                 y,
-                w: entry.texture.width,
-                h: entry.texture.height,
+                w: tex.width,
+                h: tex.height,
             };
-            renderer.copy(&entry.texture, None, Some(dst));
+            renderer.copy(tex, None, Some(dst));
         }
     }
 
@@ -378,17 +358,6 @@ impl TextEngine {
         let mut pixels = vec![0u8; (w * h * 4) as usize];
         self.draw_into_rgba(&mut pixels, w, h, text, 1, 1, size_px, color);
         renderer.create_texture_from_rgba(w, h, &pixels).ok()
-    }
-
-    fn evict_oldest(&mut self) {
-        if let Some(oldest_key) = self
-            .cache
-            .iter()
-            .min_by_key(|(_, v)| v.last_used)
-            .map(|(k, _)| k.clone())
-        {
-            self.cache.remove(&oldest_key);
-        }
     }
 }
 
