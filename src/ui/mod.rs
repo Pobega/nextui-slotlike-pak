@@ -116,11 +116,32 @@ enum PrinterPhase {
     },
 }
 
+struct FlyingSticker {
+    preview_key: PreviewKey,
+    image: RgbaImage,
+    circular: bool,
+    tab_is_disc: bool,
+}
+
+struct PendingPrintCommit {
+    game_id: String,
+    cover_dest: Option<PathBuf>,
+    saved_cover: bool,
+    saved_disc: bool,
+}
+
 struct LabelPrinterState {
     game: GameEntry,
     spec: SystemSpec,
     worker: PrinterWorker,
     phase: PrinterPhase,
+    bench_phase: PrinterBenchPhase,
+    feed_bounce_elapsed: f32,
+    cover_printed: bool,
+    disc_printed: bool,
+    slot_empty: bool,
+    flying_art: Option<FlyingSticker>,
+    pending_commit: Option<PendingPrintCommit>,
 }
 
 enum OverlayMode {
@@ -182,6 +203,7 @@ struct AppState {
     status: SystemStatus,
     osd: HardwareOsd,
     last_status_poll_ms: u32,
+    clock_secs: f32,
     pending_launch: Option<GameEntry>,
     should_exit: bool,
 }
@@ -281,6 +303,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         status: SystemStatus::read_live(),
         osd,
         last_status_poll_ms: sdl::ticks(),
+        clock_secs: 0.0,
         pending_launch: None,
         should_exit: false,
     };
@@ -330,13 +353,30 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
 
         let frame = input.poll(now);
         app.osd.poll(frame.hardware, dt);
+        let was_label_printer = matches!(app.overlay, OverlayMode::LabelPrinter(_));
         handle_input(&mut app, &frame, &mut sfx, &mut art_cache);
-        poll_label_printer(&mut app);
-        step_animations(&mut app, dt, &sfx);
+        poll_label_printer(&mut app, &mut sfx);
+        let committed_print = step_animations(&mut app, dt, &sfx, &mut art_cache);
         sync_theme_font(&mut app, &mut text);
+
+        if committed_print {
+            art_cache.prewarm_for_focus(
+                metrics.width,
+                metrics.height,
+                &text,
+                &app.collection.games,
+                app.game_idx,
+                app.current_theme(),
+            );
+        }
 
         art_cache.begin_frame();
         art_cache.pump_uploads(&renderer);
+        if was_label_printer && matches!(app.overlay, OverlayMode::None) {
+            if let Some(game) = app.current_game() {
+                art_cache.prewarm_initial_cart(&renderer, &text, game, app.current_theme());
+            }
+        }
         if matches!(app.overlay, OverlayMode::None) && !app.insert_phase.is_busy() {
             art_cache.prewarm_for_focus(
                 metrics.width,
@@ -1008,7 +1048,8 @@ fn begin_insert_animation(app: &mut AppState, sfx: &SoundBank) {
     };
 }
 
-fn step_animations(app: &mut AppState, dt: f32, sfx: &SoundBank) {
+fn step_animations(app: &mut AppState, dt: f32, sfx: &SoundBank, art_cache: &mut ArtCache) -> bool {
+    app.clock_secs += dt;
     app.scroll.step(dt);
     let count = app.collection.games.len();
     if count > 1 {
@@ -1026,7 +1067,7 @@ fn step_animations(app: &mut AppState, dt: f32, sfx: &SoundBank) {
             let _ = fs::write(Path::new("/tmp/poweroff"), b"1\n");
         }
         app.should_exit = true;
-        return;
+        return false;
     }
 
     match app.insert_phase {
@@ -1134,6 +1175,107 @@ fn step_animations(app: &mut AppState, dt: f32, sfx: &SoundBank) {
             }
         }
     }
+
+    let mut close_printer = false;
+    let mut commit_ready: Option<PendingPrintCommit> = None;
+    let mut committed_print = false;
+
+    if let OverlayMode::LabelPrinter(lp) = &mut app.overlay {
+        lp.feed_bounce_elapsed = (lp.feed_bounce_elapsed + dt).min(PRINTER_FEED_PRINT_SECS);
+        match lp.bench_phase {
+            PrinterBenchPhase::Entering { elapsed, total } => {
+                let next = elapsed + dt;
+                if next >= total {
+                    lp.bench_phase = PrinterBenchPhase::Active;
+                } else {
+                    lp.bench_phase = PrinterBenchPhase::Entering {
+                        elapsed: next,
+                        total,
+                    };
+                }
+            }
+            PrinterBenchPhase::Active => {}
+            PrinterBenchPhase::Printing {
+                elapsed,
+                mut audio_stage,
+                mut stamped,
+                auto_exit_after,
+            } => {
+                let next = elapsed + dt;
+                if audio_stage == 0 {
+                    sfx.play(SoundEffect::PrinterSnip);
+                    audio_stage = 1;
+                }
+                if !stamped && next >= PRINT_APPLY_END_S {
+                    stamped = true;
+                    audio_stage = 2;
+                    sfx.play(SoundEffect::LabelPrint);
+                    commit_ready = lp.pending_commit.take();
+                }
+                if next >= PRINT_ADMIRE_END_S {
+                    lp.flying_art = None;
+                    if auto_exit_after {
+                        lp.bench_phase = PrinterBenchPhase::exiting();
+                    } else {
+                        lp.bench_phase = PrinterBenchPhase::Active;
+                    }
+                } else {
+                    lp.bench_phase = PrinterBenchPhase::Printing {
+                        elapsed: next,
+                        audio_stage,
+                        stamped,
+                        auto_exit_after,
+                    };
+                }
+            }
+            PrinterBenchPhase::Exiting { elapsed, total } => {
+                let next = elapsed + dt;
+                if next >= total {
+                    lp.worker.cancel();
+                    close_printer = true;
+                } else {
+                    lp.bench_phase = PrinterBenchPhase::Exiting {
+                        elapsed: next,
+                        total,
+                    };
+                }
+            }
+        }
+    }
+
+    if let Some(commit) = commit_ready {
+        if commit.saved_cover {
+            if let Some(cover_path) = &commit.cover_dest {
+                if let Some(entry) = app
+                    .collection
+                    .games
+                    .iter_mut()
+                    .find(|g| g.id == commit.game_id)
+                {
+                    entry.boxart_path = Some(cover_path.clone());
+                }
+                if let OverlayMode::LabelPrinter(lp) = &mut app.overlay {
+                    lp.game.boxart_path = Some(cover_path.clone());
+                }
+            }
+        }
+        art_cache.invalidate_game(&commit.game_id);
+        committed_print = true;
+        let msg = if commit.saved_cover && commit.saved_disc {
+            "Cover & disc printed"
+        } else if commit.saved_disc {
+            "Disc label printed"
+        } else {
+            "Label printed"
+        };
+        app.toast.show(msg);
+    }
+
+    if close_printer {
+        app.overlay = OverlayMode::None;
+    }
+
+    committed_print
 }
 
 fn sync_theme_font(app: &mut AppState, text: &mut TextEngine) {
@@ -1207,29 +1349,35 @@ fn render_frame(
             OverlayMode::PickSystem { .. } | OverlayMode::PickGame { .. } => {
                 "Up/Down Browse   L/R Page   A Toggle   B Back"
             }
-            OverlayMode::LabelPrinter(lp) => match &lp.phase {
-                PrinterPhase::Loading { .. } => "B Cancel",
-                PrinterPhase::TitlePicker { .. } => {
-                    "Up/Down Select   L/R Page   A Choose   B Cancel"
-                }
-                PrinterPhase::Preview(p) => {
-                    let is_logo =
-                        active_option(p).is_some_and(|o| o.kind == ArtOptionKind::LogoLabel);
-                    if is_logo {
-                        "Left/Right Art   Up/Down Color   Y Title   A Print   B Back"
-                    } else {
-                        "Left/Right Art   Y Title   A Print   B Back"
+            OverlayMode::LabelPrinter(lp) => {
+                if !matches!(lp.bench_phase, PrinterBenchPhase::Active) {
+                    ""
+                } else {
+                    match &lp.phase {
+                        PrinterPhase::Loading { .. } => "B Cancel",
+                        PrinterPhase::TitlePicker { .. } => {
+                            "Up/Down Select   L/R Page   A Choose   B Cancel"
+                        }
+                        PrinterPhase::Preview(p) => {
+                            let is_logo = active_option(p)
+                                .is_some_and(|o| o.kind == ArtOptionKind::LogoLabel);
+                            if is_logo {
+                                "Left/Right Art   Up/Down Color   Y Title   A Print   B Back"
+                            } else {
+                                "Left/Right Art   Y Title   A Print   B Back"
+                            }
+                        }
+                        PrinterPhase::Error {
+                            allow_title_search: true,
+                            ..
+                        } => "Y Search Title   B Back",
+                        PrinterPhase::Error {
+                            allow_title_search: false,
+                            ..
+                        } => "B Back",
                     }
                 }
-                PrinterPhase::Error {
-                    allow_title_search: true,
-                    ..
-                } => "Y Search Title   B Back",
-                PrinterPhase::Error {
-                    allow_title_search: false,
-                    ..
-                } => "B Back",
-            },
+            }
             OverlayMode::None => "",
         };
 
@@ -1307,98 +1455,18 @@ fn render_frame(
                     style.accent_color,
                 );
             }
-            OverlayMode::LabelPrinter(lp) => match &lp.phase {
-                PrinterPhase::Loading { status } => {
-                    draw_label_printer_loading(
-                        renderer,
-                        text,
-                        m,
-                        theme,
-                        style.accent_color,
-                        &lp.game.title,
-                        status,
-                    );
-                }
-                PrinterPhase::TitlePicker { candidates, idx } => {
-                    let items: Vec<String> = candidates
-                        .iter()
-                        .map(|c| {
-                            if c.year.is_empty() {
-                                format!("{} ({})", c.title, c.region)
-                            } else {
-                                format!("{} ({}, {})", c.title, c.region, c.year)
-                            }
-                        })
-                        .collect();
-                    draw_picker_overlay(
-                        renderer,
-                        text,
-                        m,
-                        "Select ScreenScraper Title",
-                        &items,
-                        *idx,
-                        "No matches found",
-                        theme,
-                        style.accent_color,
-                    );
-                }
-                PrinterPhase::Preview(p) => {
-                    let match_meta = if p.game_match.year.is_empty() {
-                        format!("{} ({})", p.game_match.title, p.game_match.region)
-                    } else {
-                        format!(
-                            "{} ({}, {})",
-                            p.game_match.title, p.game_match.region, p.game_match.year
-                        )
-                    };
-                    let (opts, opt_idx, preset_idx, is_disc) = tab_fields(p, p.active_tab);
-                    let active_opt = opts.get(opt_idx);
-                    let option_label =
-                        format_option_pill(active_opt, opt_idx, opts.len(), preset_idx);
-                    let key =
-                        preview_key_for(&p.game_match.id, opt_idx, is_disc, active_opt, preset_idx);
-                    let art_override = p.images.get(&key);
-                    let is_loading_art = !opts.is_empty() && art_override.is_none();
-
-                    let cover_key = tab_preview_key(p, PrinterTab::Cover);
-                    let disc_key = tab_preview_key(p, PrinterTab::Disc);
-                    let cover_ready = cover_key.as_ref().is_some_and(|k| p.images.contains_key(k));
-                    let disc_ready = disc_key.as_ref().is_some_and(|k| p.images.contains_key(k));
-
-                    draw_label_printer_preview(
-                        renderer,
-                        text,
-                        art_cache,
-                        m,
-                        theme,
-                        style.accent_color,
-                        LabelPrinterPreviewView {
-                            game: &lp.game,
-                            match_meta: &match_meta,
-                            option_label: &option_label,
-                            is_optical: lp.spec.kind == ScrapeKind::OpticalDisc,
-                            tab_is_disc: is_disc,
-                            cover_ready,
-                            disc_ready,
-                            has_options: !opts.is_empty(),
-                            preview_key: &key,
-                            art_override,
-                            is_loading_art,
-                        },
-                    );
-                }
-                PrinterPhase::Error { title, detail, .. } => {
-                    draw_label_printer_error(
-                        renderer,
-                        text,
-                        m,
-                        theme,
-                        style.accent_color,
-                        title,
-                        detail,
-                    );
-                }
-            },
+            OverlayMode::LabelPrinter(lp) => {
+                render_label_printer_workbench(
+                    app,
+                    lp,
+                    renderer,
+                    text,
+                    art_cache,
+                    m,
+                    theme,
+                    style.accent_color,
+                );
+            }
         }
 
         draw_overlay_footer_hints(renderer, text, m, hints, theme);
@@ -1422,6 +1490,128 @@ fn render_frame(
             Color::rgba(0, 0, 0, fade_alpha),
         );
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_label_printer_workbench(
+    app: &AppState,
+    lp: &LabelPrinterState,
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    art_cache: &mut ArtCache,
+    m: &UiMetrics,
+    theme: &Theme,
+    system_accent: Color,
+) {
+    let mut tab_is_disc = false;
+    let mut option_label = String::new();
+    let mut is_logo_option = false;
+    let mut logo_preset_idx = 0usize;
+    let mut has_options = false;
+    let mut candidate_preview_key: Option<PreviewKey> = None;
+    let mut candidate_art: Option<&RgbaImage> = None;
+    let mut is_loading_art = false;
+    let mut loading_status: Option<&str> = None;
+    let mut picker_labels: Vec<String> = Vec::new();
+    let mut picker_selected = 0usize;
+    let mut error_card: Option<ErrorSheet<'_>> = None;
+
+    match &lp.phase {
+        PrinterPhase::Loading { status } => {
+            loading_status = Some(status.as_str());
+        }
+        PrinterPhase::TitlePicker { candidates, idx } => {
+            picker_labels = candidates
+                .iter()
+                .map(|c| {
+                    if c.year.is_empty() {
+                        format!("{} ({})", c.title, c.region)
+                    } else {
+                        format!("{} ({}, {})", c.title, c.region, c.year)
+                    }
+                })
+                .collect();
+            picker_selected = *idx;
+        }
+        PrinterPhase::Preview(p) => {
+            let (opts, opt_idx, preset_idx, is_disc) = tab_fields(p, p.active_tab);
+            tab_is_disc = is_disc;
+            has_options = !opts.is_empty();
+            let active_opt = opts.get(opt_idx);
+            is_logo_option = active_opt.is_some_and(|o| o.kind == ArtOptionKind::LogoLabel);
+            logo_preset_idx = preset_idx;
+            option_label = format_option_pill(active_opt, opt_idx, opts.len(), preset_idx);
+            if has_options {
+                let key =
+                    preview_key_for(&p.game_match.id, opt_idx, is_disc, active_opt, preset_idx);
+                candidate_art = p.images.get(&key);
+                is_loading_art = candidate_art.is_none();
+                candidate_preview_key = Some(key);
+            }
+        }
+        PrinterPhase::Error { title, detail, .. } => {
+            error_card = Some(ErrorSheet { title, detail });
+        }
+    }
+
+    let on_disk_key = PreviewKey {
+        game_id: "__on_disk__".to_string(),
+        option_idx: usize::MAX,
+        tab_is_disc,
+        preset_idx: 0,
+    };
+
+    let flying_art = lp.flying_art.as_ref().map(|f| FlyingStickerView {
+        preview_key: &f.preview_key,
+        image: &f.image,
+        circular: f.circular,
+        tab_is_disc: f.tab_is_disc,
+    });
+
+    let title_picker = if picker_labels.is_empty() {
+        None
+    } else {
+        Some(TitlePickerSheet {
+            candidates: &picker_labels,
+            selected: picker_selected,
+        })
+    };
+
+    draw_label_printer_workbench(
+        renderer,
+        text,
+        art_cache,
+        m,
+        theme,
+        system_accent,
+        app.clock_secs,
+        WorkbenchView {
+            games: &app.collection.games,
+            game_idx: app.game_idx,
+            scroll_pos: app.scroll.pos,
+            scroll_vel: app.scroll.vel,
+            game: &lp.game,
+            is_optical: lp.spec.kind == ScrapeKind::OpticalDisc,
+            tab_is_disc,
+            cover_printed: lp.cover_printed,
+            disc_printed: lp.disc_printed,
+            slot_empty: lp.slot_empty,
+            bench_phase: lp.bench_phase,
+            feed_bounce_elapsed: lp.feed_bounce_elapsed,
+            option_label: &option_label,
+            is_logo_option,
+            logo_preset_idx,
+            has_options,
+            candidate_preview_key: candidate_preview_key.as_ref(),
+            candidate_art,
+            is_loading_art,
+            flying_art,
+            on_disk_key: &on_disk_key,
+            loading_status,
+            title_picker,
+            error_card,
+        },
+    );
 }
 
 fn tab_fields(p: &LabelPrinterPreviewData, tab: PrinterTab) -> (&[ArtOption], usize, usize, bool) {
@@ -1545,6 +1735,13 @@ fn open_label_printer(app: &mut AppState, sfx: &mut SoundBank) {
         phase: PrinterPhase::Loading {
             status: "Hashing ROM...".to_string(),
         },
+        bench_phase: PrinterBenchPhase::entering(),
+        feed_bounce_elapsed: PRINTER_FEED_PRINT_SECS,
+        cover_printed: false,
+        disc_printed: false,
+        slot_empty: false,
+        flying_art: None,
+        pending_commit: None,
     }));
 }
 
@@ -1579,6 +1776,7 @@ fn request_preview_for(lp: &mut LabelPrinterState, tab: PrinterTab, paths: &Next
 }
 
 fn enter_preview_phase(lp: &mut LabelPrinterState, game_match: GameMatch, paths: &NextUiPaths) {
+    lp.slot_empty = false;
     lp.phase = PrinterPhase::Preview(Box::new(LabelPrinterPreviewData {
         game_match,
         active_tab: PrinterTab::Cover,
@@ -1633,7 +1831,7 @@ fn error_phase_for(err: ScrapeError, title_seed: &str, cfg_path: &Path) -> Print
     }
 }
 
-fn poll_label_printer(app: &mut AppState) {
+fn poll_label_printer(app: &mut AppState, sfx: &mut SoundBank) {
     let OverlayMode::LabelPrinter(lp) = &mut app.overlay else {
         return;
     };
@@ -1669,9 +1867,16 @@ fn poll_label_printer(app: &mut AppState) {
                 }
             }
             PrinterEvent::PreviewReady { key, image } => {
+                let mut active_arrived = false;
                 if let PrinterPhase::Preview(p) = &mut lp.phase {
                     p.pending.remove(&key);
+                    active_arrived = tab_preview_key(p, p.active_tab).as_ref() == Some(&key);
                     p.images.insert(key, image);
+                }
+                if active_arrived {
+                    lp.slot_empty = false;
+                    lp.feed_bounce_elapsed = 0.0;
+                    sfx.play(SoundEffect::PrinterMotor);
                 }
             }
             PrinterEvent::Error(err) => {
@@ -1695,20 +1900,25 @@ fn trigger_title_search(lp: &mut LabelPrinterState, paths: &NextUiPaths) {
     });
 }
 
-fn print_active_label(app: &mut AppState, sfx: &mut SoundBank, art_cache: &mut ArtCache) {
-    let OverlayMode::LabelPrinter(lp) = &app.overlay else {
+fn print_active_label(app: &mut AppState, sfx: &mut SoundBank) {
+    let OverlayMode::LabelPrinter(lp) = &mut app.overlay else {
         return;
     };
     let PrinterPhase::Preview(p) = &lp.phase else {
         return;
     };
 
-    let active_ready = tab_preview_key(p, p.active_tab).is_some_and(|k| p.images.contains_key(&k));
-    if !active_ready {
+    let active_tab = p.active_tab;
+    let Some(active_key) = tab_preview_key(p, active_tab) else {
+        sfx.play(SoundEffect::Back);
+        app.toast.show("No artwork selected");
+        return;
+    };
+    let Some(active_img) = p.images.get(&active_key).cloned() else {
         sfx.play(SoundEffect::Back);
         app.toast.show("Preview still loading...");
         return;
-    }
+    };
 
     let Some(rom_dir) = lp.game.rom_path.parent() else {
         return;
@@ -1717,74 +1927,89 @@ fn print_active_label(app: &mut AppState, sfx: &mut SoundBank, art_cache: &mut A
         return;
     };
     let media_dir = rom_dir.join(".media");
-    let cover_dest = media_dir.join(format!("{stem}.png"));
-    let disc_dest = media_dir.join(format!("{stem}.disc.png"));
-
-    let mut saved_cover = false;
-    let mut saved_disc = false;
-
-    if let Some(cover_key) = tab_preview_key(p, PrinterTab::Cover) {
-        if let Some(cover_img) = p.images.get(&cover_key) {
-            let trim = p
-                .game_match
-                .cover_options
-                .get(p.cover_idx)
-                .is_some_and(|o| o.kind == ArtOptionKind::Sticker);
-            if let Err(err) = save_printed_png(cover_img, &cover_dest, trim) {
-                sfx.play(SoundEffect::Back);
-                app.toast.show(format!("Print error: {err}"));
-                return;
-            }
-            saved_cover = true;
-        }
-    }
-
-    if lp.spec.kind == ScrapeKind::OpticalDisc {
-        if let Some(disc_key) = tab_preview_key(p, PrinterTab::Disc) {
-            if let Some(disc_img) = p.images.get(&disc_key) {
-                let trim = p
-                    .game_match
-                    .disc_options
-                    .get(p.disc_idx)
-                    .is_some_and(|o| o.kind == ArtOptionKind::Sticker);
-                if let Err(err) = save_printed_png(disc_img, &disc_dest, trim) {
-                    sfx.play(SoundEffect::Back);
-                    app.toast.show(format!("Print error: {err}"));
-                    return;
-                }
-                saved_disc = true;
-            }
-        }
-    }
-
-    let game_id = lp.game.id.clone();
-    if saved_cover {
-        if let Some(entry) = app.collection.games.iter_mut().find(|g| g.id == game_id) {
-            entry.boxart_path = Some(cover_dest);
-        }
-    }
-
-    art_cache.invalidate_game(&game_id);
-    sfx.play(SoundEffect::LabelPrint);
-    app.toast.show(if saved_cover && saved_disc {
-        "Cover & disc printed"
+    let is_disc = active_tab == PrinterTab::Disc;
+    let dest = if is_disc {
+        media_dir.join(format!("{stem}.disc.png"))
     } else {
-        "Label printed"
+        media_dir.join(format!("{stem}.png"))
+    };
+
+    let (opts, opt_idx, _, _) = tab_fields(p, active_tab);
+    let trim = opts
+        .get(opt_idx)
+        .is_some_and(|o| o.kind == ArtOptionKind::Sticker);
+    if let Err(err) = save_printed_png(&active_img, &dest, trim) {
+        sfx.play(SoundEffect::Back);
+        app.toast.show(format!("Print error: {err}"));
+        return;
+    }
+
+    if is_disc {
+        lp.disc_printed = true;
+    } else {
+        lp.cover_printed = true;
+    }
+
+    let auto_exit_after = if lp.spec.kind == ScrapeKind::OpticalDisc {
+        let has_cover = !p.game_match.cover_options.is_empty();
+        let has_disc = !p.game_match.disc_options.is_empty();
+        (!has_cover || lp.cover_printed) && (!has_disc || lp.disc_printed)
+    } else {
+        true
+    };
+
+    lp.slot_empty = true;
+    lp.flying_art = Some(FlyingSticker {
+        preview_key: active_key,
+        image: active_img,
+        circular: is_disc,
+        tab_is_disc: is_disc,
     });
-    app.overlay = OverlayMode::None;
+    lp.pending_commit = Some(PendingPrintCommit {
+        game_id: lp.game.id.clone(),
+        cover_dest: (!is_disc).then_some(dest),
+        saved_cover: !is_disc,
+        saved_disc: is_disc,
+    });
+    lp.bench_phase = PrinterBenchPhase::printing(auto_exit_after);
 }
 
 fn handle_label_printer_input(
     app: &mut AppState,
     frame: &InputFrame,
     sfx: &mut SoundBank,
-    art_cache: &mut ArtCache,
+    _art_cache: &mut ArtCache,
 ) {
-    if frame.just(Action::Back) || frame.just(Action::Menu) {
-        if let OverlayMode::LabelPrinter(lp) = &app.overlay {
-            lp.worker.cancel();
+    if let OverlayMode::LabelPrinter(lp) = &mut app.overlay {
+        match lp.bench_phase {
+            PrinterBenchPhase::Printing { stamped, .. } => {
+                if stamped
+                    && (frame.just(Action::Confirm)
+                        || frame.just(Action::Back)
+                        || frame.just(Action::Menu))
+                {
+                    lp.bench_phase.fast_skip_admire();
+                    sfx.play(SoundEffect::Tick);
+                }
+                return;
+            }
+            PrinterBenchPhase::Exiting { .. } => {
+                if frame.just(Action::Back) || frame.just(Action::Menu) {
+                    lp.worker.cancel();
+                    app.overlay = OverlayMode::None;
+                    sfx.play(SoundEffect::Back);
+                }
+                return;
+            }
+            _ => {}
         }
-        app.overlay = OverlayMode::None;
+    }
+
+    if frame.just(Action::Back) || frame.just(Action::Menu) {
+        if let OverlayMode::LabelPrinter(lp) = &mut app.overlay {
+            lp.worker.cancel();
+            lp.bench_phase = PrinterBenchPhase::exiting();
+        }
         sfx.play(SoundEffect::Back);
         return;
     }
@@ -1797,6 +2022,7 @@ fn handle_label_printer_input(
     let mut chosen_candidate: Option<GameMatch> = None;
     let mut should_print = false;
     let mut should_search = false;
+    let mut print_feed_now = false;
 
     match &mut lp.phase {
         PrinterPhase::Loading { .. } => {}
@@ -1825,8 +2051,13 @@ fn handle_label_printer_input(
                     PrinterTab::Cover => PrinterTab::Disc,
                     PrinterTab::Disc => PrinterTab::Cover,
                 };
-                sfx.play(SoundEffect::Toggle);
                 let tab = p.active_tab;
+                let cached = tab_preview_key(p, tab).is_some_and(|k| p.images.contains_key(&k));
+                if cached {
+                    print_feed_now = true;
+                } else {
+                    sfx.play(SoundEffect::Toggle);
+                }
                 request_preview_for(lp, tab, &paths);
             } else {
                 let (len, is_logo) = {
@@ -1851,8 +2082,13 @@ fn handle_label_printer_input(
                     } else {
                         *target_idx - 1
                     };
-                    sfx.play(SoundEffect::Tick);
                     let tab = p.active_tab;
+                    let cached = tab_preview_key(p, tab).is_some_and(|k| p.images.contains_key(&k));
+                    if cached {
+                        print_feed_now = true;
+                    } else {
+                        sfx.play(SoundEffect::PrinterFeedTick);
+                    }
                     request_preview_for(lp, tab, &paths);
                 } else if is_logo && (frame.triggered(Action::Up) || frame.triggered(Action::Down))
                 {
@@ -1868,8 +2104,13 @@ fn handle_label_printer_input(
                     } else {
                         *target_preset - 1
                     };
-                    sfx.play(SoundEffect::Tick);
                     let tab = p.active_tab;
+                    let cached = tab_preview_key(p, tab).is_some_and(|k| p.images.contains_key(&k));
+                    if cached {
+                        print_feed_now = true;
+                    } else {
+                        sfx.play(SoundEffect::PrinterFeedTick);
+                    }
                     request_preview_for(lp, tab, &paths);
                 }
             }
@@ -1889,6 +2130,11 @@ fn handle_label_printer_input(
         } => {}
     }
 
+    if print_feed_now {
+        lp.slot_empty = false;
+        lp.feed_bounce_elapsed = 0.0;
+        sfx.play(SoundEffect::PrinterMotor);
+    }
     if let Some(candidate) = chosen_candidate {
         enter_preview_phase(lp, candidate, &paths);
         return;
@@ -1898,7 +2144,7 @@ fn handle_label_printer_input(
         return;
     }
     if should_print {
-        print_active_label(app, sfx, art_cache);
+        print_active_label(app, sfx);
     }
 }
 

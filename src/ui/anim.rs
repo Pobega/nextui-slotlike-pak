@@ -255,6 +255,163 @@ impl ScreenFade {
     }
 }
 
+pub const PRINTER_ENTER_SECS: f32 = 0.42;
+pub const PRINTER_EXIT_SECS: f32 = 0.38;
+pub const PRINTER_FEED_PRINT_SECS: f32 = 0.48;
+pub const PRINT_PEEL_END_S: f32 = 0.14;
+pub const PRINT_APPLY_END_S: f32 = 0.56;
+pub const PRINT_STAMP_BOUNCE_S: f32 = 0.26;
+pub const PRINT_ADMIRE_END_S: f32 = 0.98;
+
+const FEED_PRINT_STEP_COUNT: f32 = 6.0;
+
+pub fn stepped_thermal_feed(elapsed: f32) -> f32 {
+    let t = (elapsed / PRINTER_FEED_PRINT_SECS).clamp(0.0, 1.0);
+    let step_t = t * FEED_PRINT_STEP_COUNT;
+    let step_idx = step_t.floor();
+    let step_frac = ease_out_cubic(step_t - step_idx);
+    ((step_idx + step_frac) / FEED_PRINT_STEP_COUNT).clamp(0.0, 1.0)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PrinterBenchPhase {
+    Entering {
+        elapsed: f32,
+        total: f32,
+    },
+    Active,
+    Printing {
+        elapsed: f32,
+        audio_stage: u8,
+        stamped: bool,
+        auto_exit_after: bool,
+    },
+    Exiting {
+        elapsed: f32,
+        total: f32,
+    },
+}
+
+impl PrinterBenchPhase {
+    pub fn entering() -> Self {
+        Self::Entering {
+            elapsed: 0.0,
+            total: PRINTER_ENTER_SECS,
+        }
+    }
+
+    pub fn printing(auto_exit_after: bool) -> Self {
+        Self::Printing {
+            elapsed: 0.0,
+            audio_stage: 0,
+            stamped: false,
+            auto_exit_after,
+        }
+    }
+
+    pub fn exiting() -> Self {
+        Self::Exiting {
+            elapsed: 0.0,
+            total: PRINTER_EXIT_SECS,
+        }
+    }
+
+    pub fn workbench_progress(self) -> f32 {
+        match self {
+            Self::Entering { elapsed, total } => {
+                if total <= 0.0 {
+                    1.0
+                } else {
+                    ease_in_out_cubic(elapsed / total)
+                }
+            }
+            Self::Active | Self::Printing { .. } => 1.0,
+            Self::Exiting { elapsed, total } => {
+                if total <= 0.0 {
+                    0.0
+                } else {
+                    1.0 - ease_in_out_cubic(elapsed / total)
+                }
+            }
+        }
+    }
+
+    pub fn peel_progress(self) -> Option<f32> {
+        let Self::Printing { elapsed, .. } = self else {
+            return None;
+        };
+        if elapsed > PRINT_PEEL_END_S {
+            return None;
+        }
+        Some((elapsed / PRINT_PEEL_END_S).clamp(0.0, 1.0))
+    }
+
+    pub fn snip_flash(self) -> f32 {
+        let Self::Printing { elapsed, .. } = self else {
+            return 0.0;
+        };
+        if elapsed > PRINT_PEEL_END_S {
+            return 0.0;
+        }
+        let u = (elapsed / PRINT_PEEL_END_S).clamp(0.0, 1.0);
+        (u * std::f32::consts::PI).sin().clamp(0.0, 1.0)
+    }
+
+    pub fn apply_progress(self) -> Option<f32> {
+        let Self::Printing { elapsed, .. } = self else {
+            return None;
+        };
+        if elapsed <= PRINT_PEEL_END_S || elapsed > PRINT_APPLY_END_S {
+            return None;
+        }
+        Some(
+            ((elapsed - PRINT_PEEL_END_S) / (PRINT_APPLY_END_S - PRINT_PEEL_END_S)).clamp(0.0, 1.0),
+        )
+    }
+
+    pub fn stamp_thump_scale(self) -> f32 {
+        let Self::Printing {
+            elapsed, stamped, ..
+        } = self
+        else {
+            return 1.0;
+        };
+        if !stamped || elapsed < PRINT_APPLY_END_S {
+            return 1.0;
+        }
+        let since = elapsed - PRINT_APPLY_END_S;
+        if since >= PRINT_STAMP_BOUNCE_S {
+            return 1.0;
+        }
+        let u = since / PRINT_STAMP_BOUNCE_S;
+        1.0 + 0.055 * (u * std::f32::consts::PI).sin() * (1.0 - u * 0.4)
+    }
+
+    pub fn is_printing(self) -> bool {
+        matches!(self, Self::Printing { .. })
+    }
+
+    pub fn fast_skip_admire(&mut self) -> bool {
+        let Self::Printing {
+            stamped,
+            auto_exit_after,
+            ..
+        } = *self
+        else {
+            return false;
+        };
+        if !stamped {
+            return false;
+        }
+        *self = if auto_exit_after {
+            Self::exiting()
+        } else {
+            Self::Active
+        };
+        true
+    }
+}
+
 pub fn ease_out_cubic(t: f32) -> f32 {
     let u = 1.0 - t.clamp(0.0, 1.0);
     1.0 - u * u * u
@@ -329,5 +486,57 @@ mod tests {
         blend.step(BACKDROP_CROSSFADE_DURATION_S);
         assert_eq!(blend.progress, 1.0);
         assert_eq!(blend.prev_overlay_alpha(), 0);
+    }
+
+    #[test]
+    fn printer_bench_phase_tracks_peel_apply_and_skip() {
+        let enter = PrinterBenchPhase::Entering {
+            elapsed: PRINTER_ENTER_SECS * 0.5,
+            total: PRINTER_ENTER_SECS,
+        };
+        assert!((enter.workbench_progress() - 0.5).abs() < 0.01);
+        assert!(stepped_thermal_feed(0.0) <= 0.001);
+        assert!(stepped_thermal_feed(PRINTER_FEED_PRINT_SECS * 0.5) > 0.35);
+        assert!((stepped_thermal_feed(PRINTER_FEED_PRINT_SECS) - 1.0).abs() < 0.001);
+
+        let mid_peel = PrinterBenchPhase::Printing {
+            elapsed: PRINT_PEEL_END_S * 0.5,
+            audio_stage: 1,
+            stamped: false,
+            auto_exit_after: true,
+        };
+        let peel = mid_peel.peel_progress().unwrap();
+        assert!((peel - 0.5).abs() < 0.05);
+        assert!(mid_peel.snip_flash() > 0.9);
+        assert_eq!(mid_peel.apply_progress(), None);
+
+        let applying = PrinterBenchPhase::Printing {
+            elapsed: (PRINT_PEEL_END_S + PRINT_APPLY_END_S) * 0.5,
+            audio_stage: 1,
+            stamped: false,
+            auto_exit_after: true,
+        };
+        let ap = applying.apply_progress().unwrap();
+        assert!((ap - 0.5).abs() < 0.05);
+        assert_eq!(applying.peel_progress(), None);
+
+        let mut admire_stay = PrinterBenchPhase::Printing {
+            elapsed: PRINT_APPLY_END_S + 0.1,
+            audio_stage: 2,
+            stamped: true,
+            auto_exit_after: false,
+        };
+        assert!(admire_stay.stamp_thump_scale() > 1.0);
+        assert!(admire_stay.fast_skip_admire());
+        assert_eq!(admire_stay, PrinterBenchPhase::Active);
+
+        let mut admire_exit = PrinterBenchPhase::Printing {
+            elapsed: PRINT_APPLY_END_S + 0.1,
+            audio_stage: 2,
+            stamped: true,
+            auto_exit_after: true,
+        };
+        assert!(admire_exit.fast_skip_admire());
+        assert!(matches!(admire_exit, PrinterBenchPhase::Exiting { .. }));
     }
 }

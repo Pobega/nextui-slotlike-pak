@@ -690,6 +690,39 @@ pub fn render_cartridge_with_art_override(
     }
 }
 
+/// Returns the label's normalized `(x, y, w, h)` bounds in `0.0..=1.0` inside the rendered
+/// cartridge/case or disc texture so animated stickers land directly on the label well.
+pub fn normalized_label_target(shape: MediaShape, is_disc_face: bool) -> (f32, f32, f32, f32) {
+    if is_disc_face {
+        if shape == MediaShape::UmdCase {
+            const UMD_WIN_CX: f32 = 0.50;
+            const UMD_WIN_CY: f32 = 0.4907;
+            const UMD_WIN_R: f32 = 0.42;
+            return (
+                UMD_WIN_CX - UMD_WIN_R,
+                UMD_WIN_CY - UMD_WIN_R,
+                UMD_WIN_R * 2.0,
+                UMD_WIN_R * 2.0,
+            );
+        }
+        let diam_norm = (DISC_R_OUTER * 2.0) / DISC_TEXTURE_SIZE as f32;
+        let margin = (1.0 - diam_norm) * 0.5;
+        return (margin, margin, diam_norm, diam_norm);
+    }
+
+    let style = MediaStyle::for_shape(shape);
+    let height = BASE_CART_HEIGHT;
+    let width = ((height as f32) * style.aspect_ratio).round().max(1.0) as i32;
+    let pad = 4;
+    let label = default_label_bounds(shape, pad, pad, width - pad * 2, height - pad * 2);
+    (
+        (label.x as f32 / width as f32).clamp(0.0, 1.0),
+        (label.y as f32 / height as f32).clamp(0.0, 1.0),
+        (label.w as f32 / width as f32).clamp(0.0, 1.0),
+        (label.h as f32 / height as f32).clamp(0.0, 1.0),
+    )
+}
+
 fn resolve_cover_art_rgba(
     game: &GameEntry,
     shape: MediaShape,
@@ -1281,7 +1314,7 @@ fn strip_jewel_baked_spine(
 
 /// Premultiplied-alpha area-averaged box filter for crisp downscaling without
 /// aliasing/doubling fine text and logos on high-res cartridge artwork.
-fn sample_area_box(src: &[u8], w: u32, h: u32, cx: f32, cy: f32, step: f32) -> Color {
+pub(crate) fn sample_area_box(src: &[u8], w: u32, h: u32, cx: f32, cy: f32, step: f32) -> Color {
     let half = step * 0.5;
     let x0_f = (cx - half).clamp(0.0, w as f32);
     let x1_f = (cx + half).clamp(0.0, w as f32);
@@ -1333,7 +1366,7 @@ fn sample_area_box(src: &[u8], w: u32, h: u32, cx: f32, cy: f32, step: f32) -> C
     )
 }
 
-fn sample_bilinear(src: &[u8], w: u32, h: u32, x: f32, y: f32) -> Color {
+pub(crate) fn sample_bilinear(src: &[u8], w: u32, h: u32, x: f32, y: f32) -> Color {
     let x0 = (x.floor() as u32).min(w - 1);
     let y0 = (y.floor() as u32).min(h - 1);
     let x1 = (x0 + 1).min(w - 1);
@@ -1386,7 +1419,7 @@ pub fn shift_color(c: Color, delta: i16) -> Color {
     Color::rgba(apply(c.r), apply(c.g), apply(c.b), c.a)
 }
 
-const DISC_TEXTURE_SIZE: i32 = 196;
+pub(crate) const DISC_TEXTURE_SIZE: i32 = 196;
 const DISC_R_OUTER: f32 = 95.0;
 const DISC_R_RIM_INNER: f32 = 90.0;
 const DISC_R_CLAMP: f32 = 27.0;
@@ -1457,7 +1490,7 @@ fn circle_coverage(dist: f32, radius: f32) -> f32 {
     (radius + 0.5 - dist).clamp(0.0, 1.0)
 }
 
-fn annulus_coverage(dist: f32, r_inner: f32, r_outer: f32) -> f32 {
+pub(crate) fn annulus_coverage(dist: f32, r_inner: f32, r_outer: f32) -> f32 {
     let inner = (dist - r_inner + 0.5).clamp(0.0, 1.0);
     let outer = (r_outer + 0.5 - dist).clamp(0.0, 1.0);
     inner.min(outer)
@@ -2926,5 +2959,51 @@ mod tests {
         assert_eq!(base_disc.width, override_disc.width);
         assert_eq!(base_disc.height, override_disc.height);
         assert_ne!(base_disc.rgba, override_disc.rgba);
+    }
+
+    #[test]
+    fn normalized_label_target_is_valid_across_all_shapes() {
+        let all_shapes = [
+            MediaShape::GameBoy,
+            MediaShape::GameBoyColor,
+            MediaShape::GameBoyAdvance,
+            MediaShape::Nes,
+            MediaShape::FamicomDisk,
+            MediaShape::Snes,
+            MediaShape::N64,
+            MediaShape::Genesis,
+            MediaShape::Sega32X,
+            MediaShape::MasterSystem,
+            MediaShape::GameGear,
+            MediaShape::HuCard,
+            MediaShape::NeoGeoPocket,
+            MediaShape::WonderSwan,
+            MediaShape::AtariCart,
+            MediaShape::MsxCart,
+            MediaShape::VirtualBoy,
+            MediaShape::DsCard,
+            MediaShape::JewelCase,
+            MediaShape::DreamcastCase,
+            MediaShape::SegaCdCase,
+            MediaShape::SaturnLongbox,
+            MediaShape::UmdCase,
+            MediaShape::ArcadeMvs,
+            MediaShape::Pico8,
+            MediaShape::GenericCart,
+        ];
+        for shape in all_shapes {
+            for is_disc in [false, true] {
+                let (x, y, w, h) = normalized_label_target(shape, is_disc);
+                assert!(
+                    x >= 0.0 && y >= 0.0,
+                    "{shape:?} ({is_disc}) negative origin"
+                );
+                assert!(w > 0.2 && h > 0.2, "{shape:?} ({is_disc}) tiny label");
+                assert!(
+                    x + w <= 1.001 && y + h <= 1.001,
+                    "{shape:?} ({is_disc}) overflows unit rect"
+                );
+            }
+        }
     }
 }

@@ -3,17 +3,22 @@ use std::fs;
 use image::RgbaImage;
 
 use crate::art_cache::ArtCache;
-use crate::cart_renderer::{disc_well_layout, MediaRenderVariant, PixelCanvas};
+use crate::cart_renderer::{
+    disc_well_layout, normalized_label_target, MediaRenderVariant, PixelCanvas,
+};
 use crate::console_shapes::seated_cart_bottom_y;
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
 use crate::osd::{OsdKind, OsdView};
+use crate::printer_shapes::PrinterDeckLayout;
+use crate::scraper::logo_label::{preset_swatch_rgb, LOGO_PRESET_COUNT};
 use crate::scraper::PreviewKey;
 use crate::sdl::{Color, SdlFPoint, SdlFRect, SdlRect, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
 use crate::theme::{LayoutGeometry, LayoutMode, Theme};
 use crate::ui::anim::{
-    ease_in_cubic, ease_in_out_cubic, ease_out_cubic, BackdropBlend, InsertPhase, LaunchAnimKind,
+    ease_in_cubic, ease_in_out_cubic, ease_out_cubic, stepped_thermal_feed, BackdropBlend,
+    InsertPhase, LaunchAnimKind, PrinterBenchPhase, PRINTER_FEED_PRINT_SECS,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -2237,301 +2242,875 @@ pub fn render_wifi_icon_canvas(
     canvas
 }
 
-pub struct LabelPrinterPreviewView<'a> {
+const STICKER_PEEL_THRESHOLD: f32 = 0.72;
+const FLY_ARC_LIFT_PX: f32 = 16.0;
+const DECK_LED_BLINK_HZ: f32 = 3.2;
+
+pub struct FlyingStickerView<'a> {
+    pub preview_key: &'a PreviewKey,
+    pub image: &'a RgbaImage,
+    pub circular: bool,
+    pub tab_is_disc: bool,
+}
+
+pub struct TitlePickerSheet<'a> {
+    pub candidates: &'a [String],
+    pub selected: usize,
+}
+
+pub struct ErrorSheet<'a> {
+    pub title: &'a str,
+    pub detail: &'a str,
+}
+
+pub struct WorkbenchView<'a> {
+    pub games: &'a [GameEntry],
+    pub game_idx: usize,
+    pub scroll_pos: f32,
+    pub scroll_vel: f32,
     pub game: &'a GameEntry,
-    pub match_meta: &'a str,
-    pub option_label: &'a str,
     pub is_optical: bool,
     pub tab_is_disc: bool,
-    pub cover_ready: bool,
-    pub disc_ready: bool,
+    pub cover_printed: bool,
+    pub disc_printed: bool,
+    pub slot_empty: bool,
+    pub bench_phase: PrinterBenchPhase,
+    pub feed_bounce_elapsed: f32,
+    pub option_label: &'a str,
+    pub is_logo_option: bool,
+    pub logo_preset_idx: usize,
     pub has_options: bool,
-    pub preview_key: &'a PreviewKey,
-    pub art_override: Option<&'a RgbaImage>,
+    pub candidate_preview_key: Option<&'a PreviewKey>,
+    pub candidate_art: Option<&'a RgbaImage>,
     pub is_loading_art: bool,
-}
-
-fn draw_printer_header(
-    renderer: &SdlRenderer,
-    text: &mut TextEngine,
-    m: &UiMetrics,
-    theme: &Theme,
-    system_accent: Color,
-    tabs: Option<(bool, bool, bool)>,
-) -> i32 {
-    let g = m.layout(theme);
-    let section_y = g.header_h + 6;
-    let title_h = text.line_height(g.title_size);
-    let accent = theme.accent_override.unwrap_or(system_accent);
-
-    let tabs_w = if let Some((tab_is_disc, cover_ready, disc_ready)) = tabs {
-        let compact = g.width < 720;
-        let cover_mark = if cover_ready { " *" } else { "" };
-        let disc_mark = if disc_ready { " *" } else { "" };
-        let cover_label = if compact {
-            format!("[L1] Cover{cover_mark}")
-        } else {
-            format!("[L1] Case Cover{cover_mark}")
-        };
-        let disc_label = if compact {
-            format!("Disc{disc_mark} [R1]")
-        } else {
-            format!("Disc Face{disc_mark} [R1]")
-        };
-
-        let pill_pad_x = 12;
-        let pill_gap = 8;
-        let tab_font_size = g.hint_size;
-        let tab_line_h = text.line_height(tab_font_size);
-        let pill_h = (tab_line_h + 8).max(24);
-        let cover_w = text.measure_width(&cover_label, tab_font_size) + pill_pad_x * 2;
-        let disc_w = text.measure_width(&disc_label, tab_font_size) + pill_pad_x * 2;
-        let total_w = cover_w + pill_gap + disc_w;
-        let pill_y = section_y + (title_h - pill_h) / 2;
-        let cover_x = g.width - g.pad_x - total_w;
-        let disc_x = cover_x + cover_w + pill_gap;
-
-        for (label, px, pw, active) in [
-            (&cover_label, cover_x, cover_w, !tab_is_disc),
-            (&disc_label, disc_x, disc_w, tab_is_disc),
-        ] {
-            let bg = if active { accent } else { theme.pill_bg };
-            let fg = if active {
-                contrast_text_for(bg)
-            } else {
-                theme.pill_text
-            };
-            fill_rounded_pill_sdl(renderer, px, pill_y, pw, pill_h, 8, bg);
-            text.draw_ui_centered(
-                renderer,
-                label,
-                px + pw / 2,
-                pill_y + (pill_h - tab_line_h) / 2,
-                tab_font_size,
-                fg,
-            );
-        }
-        total_w + 16
-    } else {
-        0
-    };
-
-    let max_title_w = (g.width - g.pad_x * 2 - tabs_w).max(80);
-    let header_title = text.truncate_to_width("Label Printer", g.title_size, max_title_w);
-    text.draw_ui(
-        renderer,
-        &header_title,
-        g.pad_x,
-        section_y,
-        g.title_size,
-        theme.text_primary,
-    );
-
-    let divider_y = section_y + title_h + 10;
-    renderer.fill_rect(
-        SdlRect {
-            x: g.pad_x,
-            y: divider_y,
-            w: (g.width - g.pad_x * 2).max(0),
-            h: 1,
-        },
-        theme.rule_color,
-    );
-    divider_y
-}
-
-pub fn draw_label_printer_loading(
-    renderer: &SdlRenderer,
-    text: &mut TextEngine,
-    m: &UiMetrics,
-    theme: &Theme,
-    system_accent: Color,
-    game_title: &str,
-    status: &str,
-) {
-    let divider_y = draw_printer_header(renderer, text, m, theme, system_accent, None);
-    let g = m.layout(theme);
-    let footer_top = g.height - text.line_height(g.hint_size) - 18;
-    let body_h = (footer_top - divider_y).max(100);
-    let max_w = (g.width - g.pad_x * 4).max(160);
-
-    let title_h = text.line_height(g.title_size);
-    let sub_h = text.line_height(g.sub_size);
-    let center_y = divider_y + (body_h - (title_h + sub_h + 14)) / 2;
-
-    let clipped_title = text.truncate_to_width(game_title, g.title_size, max_w);
-    text.draw_ui_centered(
-        renderer,
-        &clipped_title,
-        g.width / 2,
-        center_y,
-        g.title_size,
-        theme.text_primary,
-    );
-
-    let clipped_status = text.truncate_to_width(status, g.sub_size, max_w);
-    text.draw_ui_centered(
-        renderer,
-        &clipped_status,
-        g.width / 2,
-        center_y + title_h + 14,
-        g.sub_size,
-        theme.text_muted,
-    );
+    pub flying_art: Option<FlyingStickerView<'a>>,
+    pub on_disk_key: &'a PreviewKey,
+    pub loading_status: Option<&'a str>,
+    pub title_picker: Option<TitlePickerSheet<'a>>,
+    pub error_card: Option<ErrorSheet<'a>>,
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn draw_label_printer_preview(
+pub fn draw_label_printer_workbench(
     renderer: &SdlRenderer,
     text: &mut TextEngine,
     cache: &mut ArtCache,
     m: &UiMetrics,
     theme: &Theme,
     system_accent: Color,
-    view: LabelPrinterPreviewView<'_>,
+    clock_secs: f32,
+    view: WorkbenchView<'_>,
 ) {
-    let tabs = view
-        .is_optical
-        .then_some((view.tab_is_disc, view.cover_ready, view.disc_ready));
-    let divider_y = draw_printer_header(renderer, text, m, theme, system_accent, tabs);
     let g = m.layout(theme);
-    let footer_top = g.height - text.line_height(g.hint_size) - 18;
+    let style = MediaStyle::for_game(view.game);
+    let bench_p = view.bench_phase.workbench_progress();
+    let move_t = ease_in_out_cubic(bench_p);
 
-    let meta_y = divider_y + 10;
-    let meta_h = text.line_height(g.hint_size);
-    let clipped_meta = text.truncate_to_width(view.match_meta, g.hint_size, g.width - g.pad_x * 2);
-    text.draw_ui_centered(
-        renderer,
-        &clipped_meta,
-        g.width / 2,
-        meta_y,
-        g.hint_size,
-        theme.text_muted,
+    let shelf_poses = compute_idle_carousel_poses(
+        &g,
+        view.games,
+        view.game_idx,
+        view.scroll_pos,
+        view.scroll_vel,
+        theme,
     );
 
-    let pill_font_size = g.sub_size.min(20.0);
-    let pill_text_h = text.line_height(pill_font_size);
-    let pill_h = (pill_text_h + 10).max(28);
-    let pill_y = footer_top - pill_h - 10;
+    draw_workbench_shelf_backdrop(
+        renderer,
+        text,
+        cache,
+        &g,
+        theme,
+        &shelf_poses,
+        view.games,
+        bench_p,
+    );
 
-    let stage_top = meta_y + meta_h + 12;
-    let stage_bottom = pill_y - 12;
-    let stage_h = (stage_bottom - stage_top).max(110);
-    let stage_w = ((g.width - g.pad_x * 2) as f32 * 0.72).round().max(120.0) as i32;
+    let active_disc_mode = view.tab_is_disc
+        && (view.bench_phase.apply_progress().is_some()
+            || !view.bench_phase.is_printing()
+            || view.flying_art.as_ref().is_some_and(|f| f.tab_is_disc));
+    let cart_aspect = if active_disc_mode {
+        1.0
+    } else {
+        style.aspect_ratio
+    };
+    let (_, _, nw, nh) = normalized_label_target(style.shape, active_disc_mode);
+    let footer_h = text.line_height(m.hint_size) + 12;
+    let layout = PrinterDeckLayout::compute(
+        m.width,
+        m.height,
+        g.header_h,
+        footer_h,
+        cart_aspect,
+        style.shape.relative_scale(),
+        nw,
+        nh,
+    );
 
-    if !view.has_options {
-        let empty = "No artwork options available for this side";
-        let clipped = text.truncate_to_width(empty, g.sub_size, g.width - g.pad_x * 2);
+    let ui_alpha = ((bench_p - 0.30) / 0.70).clamp(0.0, 1.0);
+    if ui_alpha > 0.04 {
+        draw_workbench_top_strip(renderer, text, &g, theme, system_accent, &view, ui_alpha);
+    }
+
+    let (cart_x, cart_y, cart_w, cart_h) = draw_workbench_upper_game(
+        renderer,
+        text,
+        cache,
+        &g,
+        theme,
+        &shelf_poses,
+        &style,
+        &layout,
+        &view,
+        move_t,
+    );
+
+    let deck_rise = ease_out_cubic(bench_p);
+    let deck_offset_y = ((1.0 - deck_rise) * (layout.deck_h as f32 + 44.0)).round() as i32;
+    let slot_draw_y = layout.slot_y + deck_offset_y;
+
+    draw_workbench_printer_deck(
+        renderer,
+        text,
+        cache,
+        theme,
+        system_accent,
+        clock_secs,
+        &layout,
+        &view,
+        deck_offset_y,
+    );
+
+    draw_workbench_emerging_sticker(
+        renderer,
+        cache,
+        theme,
+        &layout,
+        &view,
+        slot_draw_y,
+        deck_rise,
+    );
+
+    if view.bench_phase.snip_flash() > 0.01 {
+        let flash_a = (view.bench_phase.snip_flash() * 235.0).round() as u8;
+        renderer.fill_rect(
+            SdlRect {
+                x: layout.slot_x + 4,
+                y: slot_draw_y - 1,
+                w: (layout.slot_w - 8).max(0),
+                h: 3,
+            },
+            Color::rgba(255, 248, 220, flash_a),
+        );
+    }
+
+    draw_workbench_flying_sticker(
+        renderer,
+        cache,
+        theme,
+        style.shape,
+        &layout,
+        &view,
+        slot_draw_y,
+        (cart_x, cart_y, cart_w, cart_h),
+    );
+
+    if let Some(status) = view.loading_status {
+        draw_workbench_status_pill(renderer, text, &g, theme, &layout, status);
+    }
+    if let Some(picker) = &view.title_picker {
+        draw_workbench_title_picker_sheet(renderer, text, m, &g, theme, system_accent, picker);
+    }
+    if let Some(err) = &view.error_card {
+        draw_workbench_error_card(renderer, text, &g, theme, system_accent, err);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_workbench_shelf_backdrop(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    cache: &mut ArtCache,
+    g: &LayoutGeometry,
+    theme: &Theme,
+    poses: &[CarouselCardPose],
+    games: &[GameEntry],
+    bench_p: f32,
+) {
+    if bench_p >= 0.995 || games.is_empty() {
+        return;
+    }
+
+    let neighbor_fade = (1.0 - bench_p * 1.4).clamp(0.0, 1.0);
+    if neighbor_fade > 0.02 {
+        let slide_out = ease_in_cubic(bench_p) * 46.0;
+        for pose in poses {
+            if pose.is_focused {
+                continue;
+            }
+            let alpha_f = pose.alpha * neighbor_fade;
+            if alpha_f <= 0.02 {
+                continue;
+            }
+            let game = &games[pose.idx];
+            let dir = if pose.cx < g.width as f32 * 0.5 {
+                -1.0
+            } else {
+                1.0
+            };
+            let dst_x = pose.cx + dir * slide_out - pose.draw_w * 0.5;
+            let dst_y = pose.bottom_y - pose.draw_h;
+            if let Some(tex) = cache.get_or_render(text, game, theme, pose.variant, false) {
+                tex.set_alpha((alpha_f * 255.0).round() as u8);
+                let tint = (pose.tint * 255.0).round().clamp(0.0, 255.0) as u8;
+                tex.set_color_mod(tint, tint, tint);
+                renderer.copy_ex_f(
+                    tex,
+                    SdlFRect {
+                        x: dst_x,
+                        y: dst_y,
+                        w: pose.draw_w,
+                        h: pose.draw_h,
+                    },
+                    pose.angle_deg as f64,
+                    Some(SdlFPoint {
+                        x: pose.draw_w * 0.5,
+                        y: pose.draw_h * 0.5,
+                    }),
+                );
+            }
+        }
+    }
+}
+
+fn draw_workbench_top_strip(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    g: &LayoutGeometry,
+    theme: &Theme,
+    system_accent: Color,
+    view: &WorkbenchView<'_>,
+    ui_alpha: f32,
+) {
+    if !view.is_optical {
+        return;
+    }
+
+    let section_y = g.header_h + 4;
+    let accent = theme.accent_override.unwrap_or(system_accent);
+    let alpha_u8 = (ui_alpha * 255.0).round() as u8;
+    let compact = g.width < 720;
+    let cover_mark = if view.cover_printed { " ✓" } else { "" };
+    let disc_mark = if view.disc_printed { " ✓" } else { "" };
+    let cover_label = if compact {
+        format!("[L1] Cover{cover_mark}")
+    } else {
+        format!("[L1] Case Cover{cover_mark}")
+    };
+    let disc_label = if compact {
+        format!("Disc{disc_mark} [R1]")
+    } else {
+        format!("Disc Face{disc_mark} [R1]")
+    };
+
+    let pill_pad_x = 11;
+    let pill_gap = 8;
+    let tab_font_size = g.hint_size;
+    let tab_line_h = text.line_height(tab_font_size);
+    let pill_h = (tab_line_h + 6).max(22);
+    let cover_w = text.measure_width(&cover_label, tab_font_size) + pill_pad_x * 2;
+    let disc_w = text.measure_width(&disc_label, tab_font_size) + pill_pad_x * 2;
+    let total_w = cover_w + pill_gap + disc_w;
+    let cover_x = g.width - g.pad_x - total_w;
+    let disc_x = cover_x + cover_w + pill_gap;
+
+    for (label, px, pw, active) in [
+        (&cover_label, cover_x, cover_w, !view.tab_is_disc),
+        (&disc_label, disc_x, disc_w, view.tab_is_disc),
+    ] {
+        let bg = if active { accent } else { theme.pill_bg };
+        let fg = if active {
+            contrast_text_for(bg)
+        } else {
+            theme.pill_text
+        };
+        fill_rounded_pill_sdl(
+            renderer,
+            px,
+            section_y,
+            pw,
+            pill_h,
+            7,
+            bg.with_alpha(alpha_u8),
+        );
         text.draw_ui_centered(
             renderer,
-            &clipped,
-            g.width / 2,
-            stage_top + (stage_h - text.line_height(g.sub_size)) / 2,
-            g.sub_size,
-            theme.text_muted,
+            label,
+            px + pw / 2,
+            section_y + (pill_h - tab_line_h) / 2,
+            tab_font_size,
+            fg.with_alpha(alpha_u8),
         );
-    } else if let Some(tex) = cache.get_or_render_printer_preview(
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_workbench_upper_game(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    cache: &mut ArtCache,
+    g: &LayoutGeometry,
+    theme: &Theme,
+    poses: &[CarouselCardPose],
+    style: &MediaStyle,
+    layout: &PrinterDeckLayout,
+    view: &WorkbenchView<'_>,
+    move_t: f32,
+) -> (f32, f32, f32, f32) {
+    let focused_pose = poses.iter().find(|p| p.is_focused);
+    let (shelf_cx, shelf_cy, shelf_w, shelf_h, shelf_ang) = match focused_pose {
+        Some(fp) => (
+            fp.cx,
+            fp.bottom_y - fp.draw_h * 0.5,
+            fp.draw_w,
+            fp.draw_h,
+            fp.angle_deg,
+        ),
+        None => {
+            let h = g.hero_h as f32;
+            let w = h * style.aspect_ratio;
+            (
+                g.width as f32 * 0.5,
+                g.hero_resting_bottom - h * 0.5,
+                w,
+                h,
+                0.0,
+            )
+        }
+    };
+
+    let thump = view.bench_phase.stamp_thump_scale();
+    let target_w = layout.cart_w as f32 * thump;
+    let target_h = layout.cart_h as f32 * thump;
+
+    let cur_cx = shelf_cx + (layout.cart_cx as f32 - shelf_cx) * move_t;
+    let cur_cy = shelf_cy + (layout.cart_cy as f32 - shelf_cy) * move_t;
+    let cur_w = shelf_w + (target_w - shelf_w) * move_t;
+    let cur_h = shelf_h + (target_h - shelf_h) * move_t;
+    let cur_ang = shelf_ang * (1.0 - move_t);
+
+    let dst_x = cur_cx - cur_w * 0.5;
+    let dst_y = cur_cy - cur_h * 0.5;
+
+    let shadow_alpha = (0.55 * theme.shadow_strength) * (0.6 + 0.4 * move_t);
+    draw_contact_shadow(
+        renderer,
+        cur_cx.round() as i32,
+        (cur_cy + cur_h * 0.5 + 3.0).round() as i32,
+        (cur_w * 0.78).round() as i32,
+        shadow_alpha,
+    );
+
+    let show_disc_face = view.tab_is_disc && move_t > 0.35;
+    if let Some(tex) = cache.get_or_render_printer_preview(
         renderer,
         text,
         view.game,
         theme,
-        view.preview_key,
-        view.art_override,
-        view.tab_is_disc,
+        view.on_disk_key,
+        None,
+        show_disc_face,
     ) {
-        let tw = tex.width.max(1) as f32;
-        let th = tex.height.max(1) as f32;
-        let scale = (stage_w as f32 / tw).min(stage_h as f32 / th);
-        let draw_w = (tw * scale).round().max(1.0) as i32;
-        let draw_h = (th * scale).round().max(1.0) as i32;
-        let dst = SdlRect {
-            x: (g.width - draw_w) / 2,
-            y: stage_top + (stage_h - draw_h) / 2,
-            w: draw_w,
-            h: draw_h,
-        };
-        tex.set_alpha(if view.is_loading_art { 185 } else { 255 });
+        tex.set_alpha(255);
         tex.set_color_mod(255, 255, 255);
-        renderer.copy(tex, None, Some(dst));
-    }
-
-    if view.has_options && view.is_loading_art {
-        let msg = "Downloading preview...";
-        let tw = text.measure_width(msg, g.hint_size) + 26;
-        let th = text.line_height(g.hint_size) + 12;
-        let bx = (g.width - tw) / 2;
-        let by = stage_top + (stage_h - th) / 2;
-        fill_rounded_pill_sdl(
-            renderer,
-            bx,
-            by,
-            tw,
-            th,
-            8,
-            theme.overlay_bg.with_alpha(232),
-        );
-        text.draw_ui_centered(
-            renderer,
-            msg,
-            g.width / 2,
-            by + (th - text.line_height(g.hint_size)) / 2,
-            g.hint_size,
-            theme.text_primary,
+        renderer.copy_ex_f(
+            tex,
+            SdlFRect {
+                x: dst_x,
+                y: dst_y,
+                w: cur_w,
+                h: cur_h,
+            },
+            cur_ang as f64,
+            Some(SdlFPoint {
+                x: cur_w * 0.5,
+                y: cur_h * 0.5,
+            }),
         );
     }
 
-    let clipped_opt = text.truncate_to_width(
-        view.option_label,
-        pill_font_size,
-        g.width - g.pad_x * 2 - 28,
-    );
-    let pill_w = (text.measure_width(&clipped_opt, pill_font_size) + 28)
-        .min(g.width - g.pad_x * 2)
-        .max(60);
-    let pill_x = (g.width - pill_w) / 2;
-    fill_rounded_pill_sdl(renderer, pill_x, pill_y, pill_w, pill_h, 9, theme.pill_bg);
-    text.draw_ui_centered(
+    (dst_x, dst_y, cur_w, cur_h)
+}
+
+fn draw_workbench_emerging_sticker(
+    renderer: &SdlRenderer,
+    cache: &mut ArtCache,
+    theme: &Theme,
+    layout: &PrinterDeckLayout,
+    view: &WorkbenchView<'_>,
+    slot_draw_y: i32,
+    deck_rise: f32,
+) {
+    if deck_rise < 0.02 {
+        return;
+    }
+
+    let full_extrude_h = (layout.sticker_h as f32 * 1.04).round() as i32;
+    let (art_img, key_ref, circular, visible_h) =
+        if let Some(peel_p) = view.bench_phase.peel_progress() {
+            let Some(fly) = &view.flying_art else {
+                return;
+            };
+            let start_h = layout.browse_visible_h as f32;
+            let end_h = full_extrude_h as f32;
+            let vh = (start_h + (end_h - start_h) * ease_out_cubic(peel_p)).round() as i32;
+            (fly.image, fly.preview_key, fly.circular, vh)
+        } else if !view.slot_empty
+            && !view.bench_phase.is_printing()
+            && view.title_picker.is_none()
+            && view.error_card.is_none()
+        {
+            let (Some(art), Some(key)) = (view.candidate_art, view.candidate_preview_key) else {
+                return;
+            };
+            let feed_t = stepped_thermal_feed(view.feed_bounce_elapsed);
+            let vh = (layout.browse_visible_h as f32 * feed_t).round() as i32;
+            if vh <= 1 {
+                return;
+            }
+            (art, key, view.tab_is_disc, vh.min(layout.browse_visible_h))
+        } else {
+            return;
+        };
+
+    let is_ink = theme.layout == LayoutMode::EditorialInk;
+    let Some(tex) = cache.get_or_render_printer_sticker(
         renderer,
-        &clipped_opt,
-        g.width / 2,
-        pill_y + (pill_h - pill_text_h) / 2,
-        pill_font_size,
-        theme.pill_text,
+        &view.game.id,
+        key_ref,
+        art_img,
+        layout.sticker_w,
+        layout.sticker_h,
+        circular,
+        true,
+        is_ink,
+    ) else {
+        return;
+    };
+
+    let sx = layout.slot_x + (layout.slot_w - layout.sticker_w) / 2;
+    let sy = slot_draw_y + 2 - visible_h;
+
+    renderer.set_clip_rect(Some(SdlRect {
+        x: layout.slot_x,
+        y: 0,
+        w: layout.slot_w,
+        h: (slot_draw_y + 3).max(0),
+    }));
+    tex.set_alpha(255);
+    tex.set_color_mod(255, 255, 255);
+    renderer.copy(
+        tex,
+        None,
+        Some(SdlRect {
+            x: sx,
+            y: sy,
+            w: layout.sticker_w,
+            h: layout.sticker_h,
+        }),
+    );
+    renderer.set_clip_rect(None);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_workbench_flying_sticker(
+    renderer: &SdlRenderer,
+    cache: &mut ArtCache,
+    theme: &Theme,
+    shape: MediaShape,
+    layout: &PrinterDeckLayout,
+    view: &WorkbenchView<'_>,
+    slot_draw_y: i32,
+    cart_rect: (f32, f32, f32, f32),
+) {
+    let Some(u) = view.bench_phase.apply_progress() else {
+        return;
+    };
+    let Some(fly) = &view.flying_art else {
+        return;
+    };
+
+    let start_w = layout.sticker_w as f32;
+    let start_h = layout.sticker_h as f32;
+    let start_cx = layout.slot_x as f32 + layout.slot_w as f32 * 0.5;
+    let start_cy = slot_draw_y as f32 + 2.0 - start_h * 1.04 + start_h * 0.5;
+
+    let (nx, ny, nw, nh) = normalized_label_target(shape, fly.tab_is_disc);
+    let (cart_x, cart_y, cart_w, cart_h) = cart_rect;
+    let end_w = cart_w * nw;
+    let end_h = cart_h * nh;
+    let end_cx = cart_x + cart_w * (nx + nw * 0.5);
+    let end_cy = cart_y + cart_h * (ny + nh * 0.5);
+
+    let k = ease_in_out_cubic(u);
+    let arc_lift = (u * std::f32::consts::PI).sin() * FLY_ARC_LIFT_PX;
+    let cur_cx = start_cx + (end_cx - start_cx) * k;
+    let cur_cy = start_cy + (end_cy - start_cy) * k - arc_lift;
+    let cur_w = start_w + (end_w - start_w) * k;
+    let cur_h = start_h + (end_h - start_h) * k;
+    let peel_tilt = (u * std::f32::consts::PI).sin() * -5.0;
+
+    let with_carrier = u < STICKER_PEEL_THRESHOLD;
+    let is_ink = theme.layout == LayoutMode::EditorialInk;
+    let Some(tex) = cache.get_or_render_printer_sticker(
+        renderer,
+        &view.game.id,
+        fly.preview_key,
+        fly.image,
+        layout.sticker_w,
+        layout.sticker_h,
+        fly.circular,
+        with_carrier,
+        is_ink,
+    ) else {
+        return;
+    };
+
+    tex.set_alpha(255);
+    tex.set_color_mod(255, 255, 255);
+    renderer.copy_ex_f(
+        tex,
+        SdlFRect {
+            x: cur_cx - cur_w * 0.5,
+            y: cur_cy - cur_h * 0.5,
+            w: cur_w,
+            h: cur_h,
+        },
+        peel_tilt as f64,
+        Some(SdlFPoint {
+            x: cur_w * 0.5,
+            y: cur_h * 0.5,
+        }),
     );
 }
 
-pub fn draw_label_printer_error(
+#[allow(clippy::too_many_arguments)]
+fn draw_workbench_printer_deck(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    cache: &mut ArtCache,
+    theme: &Theme,
+    system_accent: Color,
+    clock_secs: f32,
+    layout: &PrinterDeckLayout,
+    view: &WorkbenchView<'_>,
+    deck_offset_y: i32,
+) {
+    let accent = theme.accent_override.unwrap_or(system_accent);
+    if let Some(deck_tex) = cache.get_or_render_printer_deck(renderer, layout, theme) {
+        deck_tex.set_alpha(255);
+        deck_tex.set_color_mod(255, 255, 255);
+        renderer.copy(
+            deck_tex,
+            None,
+            Some(SdlRect {
+                x: layout.deck_x,
+                y: layout.deck_y + deck_offset_y,
+                w: layout.deck_w,
+                h: layout.deck_h,
+            }),
+        );
+    }
+
+    let (led_color, status_str) = printer_status_telemetry(view, clock_secs);
+    let led_cy = layout.led_cy + deck_offset_y;
+    fill_circle_sdl(
+        renderer,
+        layout.led_cx,
+        led_cy,
+        layout.led_r + 2,
+        led_color.with_alpha(80),
+    );
+    fill_circle_sdl(renderer, layout.led_cx, led_cy, layout.led_r, led_color);
+
+    let (deck_fg, deck_muted) = if theme.layout == LayoutMode::EditorialInk {
+        (theme.console_outline, theme.console_outline.with_alpha(175))
+    } else {
+        (Color::rgb(38, 42, 50), Color::rgb(98, 102, 112))
+    };
+
+    let micro_sz = if layout.deck_h >= 82 { 13.0 } else { 11.0 };
+    let opt_sz = if layout.deck_h >= 82 { 14.0 } else { 12.0 };
+
+    text.draw_ui(
+        renderer,
+        status_str,
+        layout.status_x,
+        led_cy - text.visual_center_offset_y(status_str, micro_sz),
+        micro_sz,
+        deck_fg,
+    );
+    text.draw_ui_centered(
+        renderer,
+        "SL-80 THERMAL",
+        layout.brand_cx,
+        led_cy - text.visual_center_offset_y("SL-80 THERMAL", micro_sz),
+        micro_sz,
+        deck_muted,
+    );
+
+    if view.is_logo_option && view.title_picker.is_none() && view.error_card.is_none() {
+        draw_logo_swatch_dots(
+            renderer,
+            layout,
+            deck_offset_y,
+            view.logo_preset_idx,
+            deck_fg,
+            accent,
+        );
+    } else if view.has_options && view.title_picker.is_none() && view.error_card.is_none() {
+        let max_opt_w = (layout.deck_w - 36).max(120);
+        let clipped = text.truncate_to_width(view.option_label, opt_sz, max_opt_w);
+        text.draw_ui_centered(
+            renderer,
+            &clipped,
+            layout.swatch_cx,
+            layout.swatch_y + deck_offset_y - text.visual_center_offset_y(&clipped, opt_sz),
+            opt_sz,
+            deck_fg,
+        );
+    }
+}
+
+fn printer_status_telemetry(view: &WorkbenchView<'_>, clock_secs: f32) -> (Color, &'static str) {
+    if view.error_card.is_some() {
+        return (Color::rgb(236, 74, 82), "ERROR");
+    }
+    if view.loading_status.is_some() {
+        let blink = ((clock_secs * DECK_LED_BLINK_HZ * std::f32::consts::TAU).sin() * 0.5 + 0.5)
+            .clamp(0.35, 1.0);
+        let a = (blink * 255.0).round() as u8;
+        return (Color::rgba(246, 178, 56, a), "LOOKUP");
+    }
+    if view.title_picker.is_some() {
+        return (Color::rgb(88, 196, 245), "SELECT");
+    }
+    match view.bench_phase {
+        PrinterBenchPhase::Printing { stamped: true, .. } => (Color::rgb(82, 236, 126), "DONE!"),
+        PrinterBenchPhase::Printing { stamped: false, .. } => {
+            let pulse =
+                ((clock_secs * 6.0 * std::f32::consts::TAU).sin() * 0.5 + 0.5).clamp(0.45, 1.0);
+            (
+                Color::rgba(72, 232, 184, (pulse * 255.0).round() as u8),
+                "APPLYING",
+            )
+        }
+        _ if view.is_loading_art => (Color::rgb(240, 184, 68), "FETCH"),
+        _ if view.candidate_art.is_some() && view.feed_bounce_elapsed < PRINTER_FEED_PRINT_SECS => {
+            let pulse =
+                ((clock_secs * 6.0 * std::f32::consts::TAU).sin() * 0.5 + 0.5).clamp(0.45, 1.0);
+            (
+                Color::rgba(72, 232, 184, (pulse * 255.0).round() as u8),
+                "PRINTING",
+            )
+        }
+        _ if view.has_options => (Color::rgb(82, 224, 118), "READY"),
+        _ => (Color::rgb(138, 144, 158), "IDLE"),
+    }
+}
+
+fn draw_logo_swatch_dots(
+    renderer: &SdlRenderer,
+    layout: &PrinterDeckLayout,
+    deck_offset_y: i32,
+    selected: usize,
+    ring_col: Color,
+    accent: Color,
+) {
+    let total = LOGO_PRESET_COUNT as i32;
+    let span = (total - 1) * layout.swatch_step;
+    let start_x = layout.swatch_cx - span / 2;
+    let y = layout.swatch_y + deck_offset_y;
+    let active = selected % LOGO_PRESET_COUNT;
+
+    for i in 0..LOGO_PRESET_COUNT {
+        let cx = start_x + (i as i32) * layout.swatch_step;
+        let [r, g, b] = preset_swatch_rgb(i);
+        let col = Color::rgb(r, g, b);
+        if i == active {
+            fill_circle_sdl(renderer, cx, y, layout.swatch_r + 3, accent);
+            fill_circle_sdl(renderer, cx, y, layout.swatch_r + 1, ring_col);
+            fill_circle_sdl(renderer, cx, y, layout.swatch_r - 1, col);
+        } else {
+            fill_circle_sdl(renderer, cx, y, layout.swatch_r, ring_col.with_alpha(95));
+            fill_circle_sdl(renderer, cx, y, layout.swatch_r - 1, col);
+        }
+    }
+}
+
+fn draw_workbench_status_pill(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    g: &LayoutGeometry,
+    theme: &Theme,
+    layout: &PrinterDeckLayout,
+    status: &str,
+) {
+    let clipped = text.truncate_to_width(status, g.hint_size, (g.width - g.pad_x * 4).max(140));
+    let pill_w = text.measure_width(&clipped, g.hint_size) + 28;
+    let line_h = text.line_height(g.hint_size);
+    let pill_h = line_h + 12;
+    let px = (g.width - pill_w) / 2;
+    let py = (layout.slot_y - pill_h - 14).max(g.header_h + 40);
+    fill_rounded_pill_sdl(
+        renderer,
+        px,
+        py,
+        pill_w,
+        pill_h,
+        9,
+        theme.overlay_bg.with_alpha(230),
+    );
+    text.draw_ui_centered(
+        renderer,
+        &clipped,
+        g.width / 2,
+        py + (pill_h - line_h) / 2,
+        g.hint_size,
+        theme.text_primary,
+    );
+}
+
+fn draw_workbench_title_picker_sheet(
     renderer: &SdlRenderer,
     text: &mut TextEngine,
     m: &UiMetrics,
+    g: &LayoutGeometry,
     theme: &Theme,
     system_accent: Color,
-    title: &str,
-    detail: &str,
+    picker: &TitlePickerSheet<'_>,
 ) {
-    let divider_y = draw_printer_header(renderer, text, m, theme, system_accent, None);
-    let g = m.layout(theme);
-    let accent = theme.accent_override.unwrap_or(system_accent);
-    let footer_top = g.height - text.line_height(g.hint_size) - 18;
-    let max_w = (g.width - g.pad_x * 3).max(160);
+    renderer.fill_rect(
+        SdlRect {
+            x: 0,
+            y: 0,
+            w: m.width,
+            h: m.height,
+        },
+        Color::rgba(0, 0, 0, 148),
+    );
 
+    let sheet_w = (m.width - m.pad_x * 2).clamp(280, 560);
+    let sheet_h = (m.height - g.header_h - 80).clamp(200, 340);
+    let sheet_x = (m.width - sheet_w) / 2;
+    let sheet_y = g.header_h + (m.height - g.header_h - sheet_h) / 2 - 10;
+
+    fill_rounded_pill_sdl(
+        renderer,
+        sheet_x,
+        sheet_y,
+        sheet_w,
+        sheet_h,
+        12,
+        theme.overlay_bg.with_alpha(244),
+    );
+
+    let pad = 18;
+    let title_h = text.line_height(g.sub_size);
+    let header_title =
+        text.truncate_to_width("Select ScreenScraper Title", g.sub_size, sheet_w - pad * 2);
+    text.draw_ui(
+        renderer,
+        &header_title,
+        sheet_x + pad,
+        sheet_y + 14,
+        g.sub_size,
+        theme.text_primary,
+    );
+
+    let list_top = sheet_y + 14 + title_h + 12;
+    let list_bottom = sheet_y + sheet_h - 14;
+    let row_h = (text.line_height(g.sub_size) + 14).max(30);
+    let max_rows = ((list_bottom - list_top) / row_h).max(1) as usize;
+
+    let accent = theme.accent_override.unwrap_or(system_accent);
+    let total = picker.candidates.len();
+    let sel = picker.selected.min(total.saturating_sub(1));
+    let start = sel
+        .saturating_sub(max_rows / 2)
+        .min(total.saturating_sub(max_rows));
+    let end = (start + max_rows).min(total);
+
+    for (row_offset, idx) in (start..end).enumerate() {
+        let ry = list_top + (row_offset as i32) * row_h;
+        let is_sel = idx == sel;
+        if is_sel {
+            fill_rounded_pill_sdl(
+                renderer,
+                sheet_x + pad - 6,
+                ry,
+                sheet_w - (pad - 6) * 2,
+                row_h - 4,
+                8,
+                accent,
+            );
+        }
+        let fg = if is_sel {
+            contrast_text_for(accent)
+        } else {
+            theme.text_primary
+        };
+        let label = text.truncate_to_width(&picker.candidates[idx], g.sub_size, sheet_w - pad * 2);
+        let text_h = text.line_height(g.sub_size);
+        text.draw_ui(
+            renderer,
+            &label,
+            sheet_x + pad,
+            ry + ((row_h - 4) - text_h) / 2,
+            g.sub_size,
+            fg,
+        );
+    }
+}
+
+fn draw_workbench_error_card(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    g: &LayoutGeometry,
+    theme: &Theme,
+    system_accent: Color,
+    err: &ErrorSheet<'_>,
+) {
+    let accent = theme.accent_override.unwrap_or(system_accent);
+    let card_w = (g.width - g.pad_x * 2).clamp(260, 480);
+    let max_text_w = card_w - 36;
+    let lines = text.wrap_lines(err.detail, g.sub_size, max_text_w, 4);
     let title_h = text.line_height(g.title_size);
     let line_h = text.line_height(g.sub_size);
-    let lines = text.wrap_lines(detail, g.sub_size, max_w, 4);
-    let total_h = title_h + 14 + (lines.len() as i32 * (line_h + 4));
-    let mut y = divider_y + ((footer_top - divider_y) - total_h).max(20) / 2;
+    let card_h = 24 + title_h + 10 + (lines.len() as i32) * (line_h + 4) + 18;
+    let card_x = (g.width - card_w) / 2;
+    let card_y = g.header_h + 62;
 
-    let clipped_title = text.truncate_to_width(title, g.title_size, max_w);
+    fill_rounded_pill_sdl(
+        renderer,
+        card_x,
+        card_y,
+        card_w,
+        card_h,
+        12,
+        theme.overlay_bg.with_alpha(238),
+    );
+    let clipped_title = text.truncate_to_width(err.title, g.title_size, max_text_w);
     text.draw_ui_centered(
         renderer,
         &clipped_title,
         g.width / 2,
-        y,
+        card_y + 18,
         g.title_size,
         accent,
     );
-    y += title_h + 14;
-
+    let mut y = card_y + 18 + title_h + 10;
     for line in lines {
         text.draw_ui_centered(
             renderer,

@@ -15,6 +15,7 @@ use crate::cart_renderer::{
 use crate::console_shapes::{render_console_back_for_shape, render_console_front_for_shape};
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
+use crate::printer_shapes::{render_printer_body, render_sticker_sheet, PrinterDeckLayout};
 use crate::scraper::PreviewKey;
 use crate::sdl::{Color, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
@@ -27,6 +28,7 @@ const MAX_DISC_SLOTS: usize = 8;
 const MAX_BACKDROP_SLOTS: usize = 12;
 const MAX_CONSOLE_BACK_SLOTS: usize = 16;
 const MAX_CONSOLE_FRONT_SLOTS: usize = 32;
+const MAX_STICKER_SLOTS: usize = 12;
 const MAX_UPLOADS_PER_FRAME: usize = 2;
 const PREWARM_NEIGHBOR_OFFSETS: [isize; 4] = [1, -1, 2, -2];
 
@@ -387,6 +389,25 @@ struct PrinterPreviewKey {
     has_override: bool,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct PrinterDeckKey {
+    theme_id: String,
+    layout: LayoutMode,
+    deck_w: i32,
+    deck_h: i32,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct PrinterStickerKey {
+    game_id: String,
+    preview_key: PreviewKey,
+    width: i32,
+    height: i32,
+    circular: bool,
+    with_carrier: bool,
+    is_ink: bool,
+}
+
 pub struct ArtCache {
     slots: LruCache<CartCacheKey, SdlTexture>,
     discs: LruCache<DiscCacheKey, (SdlTexture, SdlTexture)>,
@@ -395,6 +416,8 @@ pub struct ArtCache {
     console_fronts: LruCache<ConsoleFrontKey, SdlTexture>,
     wifi_icon: Option<(WifiIconKey, SdlTexture)>,
     printer_preview: Option<(PrinterPreviewKey, SdlTexture)>,
+    printer_deck: Option<(PrinterDeckKey, SdlTexture)>,
+    printer_stickers: LruCache<PrinterStickerKey, SdlTexture>,
     clock: u64,
     generation: u64,
     job_tx: Option<Sender<RenderJob>>,
@@ -436,6 +459,8 @@ impl ArtCache {
             console_fronts: LruCache::new(MAX_CONSOLE_FRONT_SLOTS),
             wifi_icon: None,
             printer_preview: None,
+            printer_deck: None,
+            printer_stickers: LruCache::new(MAX_STICKER_SLOTS),
             clock: 0,
             generation: 1,
             job_tx: Some(job_tx),
@@ -511,10 +536,70 @@ impl ArtCache {
         self.printer_preview.as_ref().map(|(_, tex)| tex)
     }
 
+    pub fn get_or_render_printer_deck(
+        &mut self,
+        renderer: &SdlRenderer,
+        layout: &PrinterDeckLayout,
+        theme: &Theme,
+    ) -> Option<&SdlTexture> {
+        let key = PrinterDeckKey {
+            theme_id: theme.cache_key(),
+            layout: theme.layout,
+            deck_w: layout.deck_w,
+            deck_h: layout.deck_h,
+        };
+        let needs_render = !matches!(&self.printer_deck, Some((k, _)) if *k == key);
+        if needs_render {
+            let rendered = render_printer_body(layout, theme);
+            let tex = renderer
+                .create_texture_from_rgba(rendered.width, rendered.height, &rendered.rgba)
+                .ok()?;
+            self.printer_deck = Some((key, tex));
+        }
+        self.printer_deck.as_ref().map(|(_, tex)| tex)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn get_or_render_printer_sticker(
+        &mut self,
+        renderer: &SdlRenderer,
+        game_id: &str,
+        preview_key: &PreviewKey,
+        art: &RgbaImage,
+        width: i32,
+        height: i32,
+        circular: bool,
+        with_carrier: bool,
+        is_ink: bool,
+    ) -> Option<&SdlTexture> {
+        let key = PrinterStickerKey {
+            game_id: game_id.to_string(),
+            preview_key: preview_key.clone(),
+            width,
+            height,
+            circular,
+            with_carrier,
+            is_ink,
+        };
+        if !self.printer_stickers.contains_key(&key) {
+            let rendered = render_sticker_sheet(art, width, height, circular, with_carrier, is_ink);
+            let tex = renderer
+                .create_texture_from_rgba(rendered.width, rendered.height, &rendered.rgba)
+                .ok()?;
+            let stamp = self.next_stamp();
+            self.printer_stickers.insert(key.clone(), tex, stamp);
+        }
+        let stamp = self.next_stamp();
+        self.printer_stickers.touch_and_get(&key, stamp)
+    }
+
     pub fn invalidate_game(&mut self, game_id: &str) {
         self.generation = self.generation.wrapping_add(1);
         self.slots.map.retain(|k, _| k.game_id != game_id);
         self.discs.map.retain(|k, _| k.game_id != game_id);
+        self.printer_stickers
+            .map
+            .retain(|k, _| k.game_id != game_id);
         if matches!(&self.printer_preview, Some((k, _)) if k.game_id == game_id) {
             self.printer_preview = None;
         }
@@ -538,6 +623,8 @@ impl ArtCache {
         self.console_fronts.clear();
         self.wifi_icon = None;
         self.printer_preview = None;
+        self.printer_deck = None;
+        self.printer_stickers.clear();
         self.ready.clear();
         self.in_flight_carts.clear();
         self.in_flight_discs.clear();

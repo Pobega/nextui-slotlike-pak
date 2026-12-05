@@ -58,6 +58,17 @@ const CURATED_PRESETS: [LogoPreset; LOGO_PRESET_COUNT - 1] = [
     },
 ];
 
+const AUTO_SWATCH_RGB: [u8; 3] = [218, 224, 236];
+
+pub fn preset_swatch_rgb(preset_idx: usize) -> [u8; 3] {
+    let idx = preset_idx % LOGO_PRESET_COUNT;
+    if idx == 0 {
+        AUTO_SWATCH_RGB
+    } else {
+        CURATED_PRESETS[idx - 1].pale
+    }
+}
+
 pub fn logo_preset_name(preset_idx: usize) -> &'static str {
     let idx = preset_idx % LOGO_PRESET_COUNT;
     if idx == 0 {

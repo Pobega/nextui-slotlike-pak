@@ -19,7 +19,10 @@ const DISC_INSERT_MS: u32 = 265;
 const DISC_EJECT_MS: u32 = 140;
 const DISC_SNAP_IN_MS: u32 = 45;
 const DISC_CASE_CLOSE_MS: u32 = 75;
-const LABEL_PRINT_MS: u32 = 95;
+const LABEL_PRINT_MS: u32 = 110;
+const PRINTER_FEED_TICK_MS: u32 = 28;
+const PRINTER_MOTOR_MS: u32 = 480;
+const PRINTER_SNIP_MS: u32 = 135;
 
 #[derive(Clone, Copy, Debug)]
 pub enum SoundEffect {
@@ -37,6 +40,9 @@ pub enum SoundEffect {
     DiscSnapIn,
     DiscCaseClose,
     LabelPrint,
+    PrinterFeedTick,
+    PrinterMotor,
+    PrinterSnip,
 }
 
 pub struct SoundBank {
@@ -56,6 +62,9 @@ pub struct SoundBank {
     disc_snap_in: Vec<i16>,
     disc_case_close: Vec<i16>,
     label_print: Vec<i16>,
+    printer_feed_tick: Vec<i16>,
+    printer_motor: Vec<i16>,
+    printer_snip: Vec<i16>,
 }
 
 impl SoundBank {
@@ -82,6 +91,9 @@ impl SoundBank {
             disc_snap_in: synth_disc_snap_in(),
             disc_case_close: synth_disc_case_close(),
             label_print: synth_label_print(),
+            printer_feed_tick: synth_printer_feed_tick(),
+            printer_motor: synth_printer_motor(),
+            printer_snip: synth_printer_snip(),
         }
     }
 
@@ -116,6 +128,9 @@ impl SoundBank {
             SoundEffect::DiscSnapIn => &self.disc_snap_in,
             SoundEffect::DiscCaseClose => &self.disc_case_close,
             SoundEffect::LabelPrint => &self.label_print,
+            SoundEffect::PrinterFeedTick => &self.printer_feed_tick,
+            SoundEffect::PrinterMotor => &self.printer_motor,
+            SoundEffect::PrinterSnip => &self.printer_snip,
         };
         dev.queue_i16(buf);
     }
@@ -1010,43 +1025,164 @@ fn synth_label_print() -> Vec<i16> {
     let mut buf = vec![0.0f32; samples_for_ms(LABEL_PRINT_MS)];
     let mut rng = Xorshift32::new(0x57A0_9107);
 
+    // Tactile pad press + warm low thump + crisp adhesive lock-in
     add_noise_burst(
         &mut buf,
         &mut rng,
         NoiseBurstSpec {
             start_ms: 0,
-            dur_ms: 14,
-            low_hz: 2_200.0,
-            high_hz: 6_400.0,
-            attack_ms: 0.2,
-            decay_rate: 260.0,
-            gain: 0.56,
-        },
-    );
-    add_swept_thump(
-        &mut buf,
-        SweptThumpSpec {
-            start_ms: 4,
-            dur_ms: 36,
-            f_start_hz: 360.0,
-            f_end_hz: 130.0,
-            sweep_rate: 155.0,
+            dur_ms: 12,
+            low_hz: 900.0,
+            high_hz: 3_200.0,
             attack_ms: 0.3,
-            decay_rate: 150.0,
-            gain: 0.52,
+            decay_rate: 220.0,
+            gain: 0.42,
         },
     );
     add_swept_thump(
         &mut buf,
         SweptThumpSpec {
-            start_ms: 26,
-            dur_ms: 60,
-            f_start_hz: 880.0,
-            f_end_hz: 880.0,
-            sweep_rate: 0.0,
+            start_ms: 0,
+            dur_ms: 52,
+            f_start_hz: 240.0,
+            f_end_hz: 82.0,
+            sweep_rate: 120.0,
+            attack_ms: 0.4,
+            decay_rate: 95.0,
+            gain: 0.62,
+        },
+    );
+    add_swept_thump(
+        &mut buf,
+        SweptThumpSpec {
+            start_ms: 28,
+            dur_ms: 68,
+            f_start_hz: 784.0,
+            f_end_hz: 1_046.5,
+            sweep_rate: 95.0,
             attack_ms: 1.5,
-            decay_rate: 55.0,
-            gain: 0.26,
+            decay_rate: 52.0,
+            gain: 0.24,
+        },
+    );
+    finalize_i16(&buf)
+}
+
+fn synth_printer_feed_tick() -> Vec<i16> {
+    let mut buf = vec![0.0f32; samples_for_ms(PRINTER_FEED_TICK_MS)];
+    let mut rng = Xorshift32::new(0xFEED_71C5);
+
+    add_noise_burst(
+        &mut buf,
+        &mut rng,
+        NoiseBurstSpec {
+            start_ms: 0,
+            dur_ms: 10,
+            low_hz: 2_600.0,
+            high_hz: 6_200.0,
+            attack_ms: 0.2,
+            decay_rate: 310.0,
+            gain: 0.32,
+        },
+    );
+    add_swept_thump(
+        &mut buf,
+        SweptThumpSpec {
+            start_ms: 2,
+            dur_ms: 18,
+            f_start_hz: 460.0,
+            f_end_hz: 210.0,
+            sweep_rate: 220.0,
+            attack_ms: 0.2,
+            decay_rate: 230.0,
+            gain: 0.28,
+        },
+    );
+    finalize_i16(&buf)
+}
+
+fn synth_printer_motor() -> Vec<i16> {
+    const STEP_COUNT: u32 = 6;
+    const STEP_MS: u32 = PRINTER_MOTOR_MS / STEP_COUNT;
+
+    let mut buf = vec![0.0f32; samples_for_ms(PRINTER_MOTOR_MS)];
+    let mut rng = Xorshift32::new(0x0E10_7088);
+
+    for step in 0..STEP_COUNT {
+        let start_ms = step * STEP_MS;
+        let step_f = step as f32;
+        add_swept_thump(
+            &mut buf,
+            SweptThumpSpec {
+                start_ms,
+                dur_ms: STEP_MS.saturating_sub(6),
+                f_start_hz: 170.0 + step_f * 10.0,
+                f_end_hz: 145.0 + step_f * 8.0,
+                sweep_rate: 48.0,
+                attack_ms: 2.0,
+                decay_rate: 30.0,
+                gain: 0.24,
+            },
+        );
+        add_noise_burst(
+            &mut buf,
+            &mut rng,
+            NoiseBurstSpec {
+                start_ms,
+                dur_ms: 22,
+                low_hz: 1_900.0,
+                high_hz: 4_800.0,
+                attack_ms: 0.5,
+                decay_rate: 150.0,
+                gain: 0.14,
+            },
+        );
+    }
+    finalize_i16(&buf)
+}
+
+fn synth_printer_snip() -> Vec<i16> {
+    let mut buf = vec![0.0f32; samples_for_ms(PRINTER_SNIP_MS)];
+    let mut rng = Xorshift32::new(0x5C15_5089);
+
+    // Crisp perforated tear transient followed by a papery peel/slide whisper
+    add_noise_burst(
+        &mut buf,
+        &mut rng,
+        NoiseBurstSpec {
+            start_ms: 0,
+            dur_ms: 22,
+            low_hz: 2_600.0,
+            high_hz: 7_200.0,
+            attack_ms: 0.4,
+            decay_rate: 175.0,
+            gain: 0.40,
+        },
+    );
+    add_noise_burst(
+        &mut buf,
+        &mut rng,
+        NoiseBurstSpec {
+            start_ms: 14,
+            dur_ms: 112,
+            low_hz: 1_150.0,
+            high_hz: 4_200.0,
+            attack_ms: 14.0,
+            decay_rate: 28.0,
+            gain: 0.36,
+        },
+    );
+    add_noise_burst(
+        &mut buf,
+        &mut rng,
+        NoiseBurstSpec {
+            start_ms: 48,
+            dur_ms: 72,
+            low_hz: 2_200.0,
+            high_hz: 5_800.0,
+            attack_ms: 10.0,
+            decay_rate: 44.0,
+            gain: 0.22,
         },
     );
     finalize_i16(&buf)
@@ -1057,9 +1193,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn label_print_sfx_synthesizes_nonempty_waveform() {
-        let wave = synth_label_print();
-        assert_eq!(wave.len(), samples_for_ms(LABEL_PRINT_MS));
-        assert!(wave.iter().any(|&s| s != 0));
+    fn printer_sfx_synthesize_nonempty_waveforms() {
+        let cases = [
+            (synth_label_print(), LABEL_PRINT_MS),
+            (synth_printer_feed_tick(), PRINTER_FEED_TICK_MS),
+            (synth_printer_motor(), PRINTER_MOTOR_MS),
+            (synth_printer_snip(), PRINTER_SNIP_MS),
+        ];
+        for (wave, ms) in cases {
+            assert_eq!(wave.len(), samples_for_ms(ms));
+            assert!(wave.iter().any(|&s| s != 0));
+        }
     }
 }

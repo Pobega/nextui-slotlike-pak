@@ -104,6 +104,30 @@ impl TextEngine {
         }
     }
 
+    pub fn visual_center_offset_y(&self, text: &str, size_px: f32) -> i32 {
+        let baseline = self
+            .font
+            .horizontal_line_metrics(size_px)
+            .map(|lm| lm.ascent)
+            .unwrap_or(size_px * 0.8);
+        let mut min_top: Option<i32> = None;
+        let mut max_bottom: Option<i32> = None;
+        for ch in text.chars() {
+            let m = self.font.metrics(ch, size_px);
+            if m.height == 0 {
+                continue;
+            }
+            let top = 1 + (baseline - m.height as f32 - m.ymin as f32).round() as i32;
+            let bottom = top + m.height as i32;
+            min_top = Some(min_top.map_or(top, |cur| cur.min(top)));
+            max_bottom = Some(max_bottom.map_or(bottom, |cur| cur.max(bottom)));
+        }
+        match (min_top, max_bottom) {
+            (Some(top), Some(bottom)) => ((top + bottom) as f32 * 0.5).round() as i32,
+            _ => (self.line_height(size_px) + 2) / 2,
+        }
+    }
+
     pub fn truncate_to_width(&self, text: &str, size_px: f32, max_width: i32) -> String {
         if max_width <= 0 {
             return String::new();
