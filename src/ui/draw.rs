@@ -18,7 +18,7 @@ use crate::text::TextEngine;
 use crate::theme::{LayoutGeometry, LayoutMode, Theme};
 use crate::ui::anim::{
     ease_in_cubic, ease_in_out_cubic, ease_out_cubic, stepped_thermal_feed, BackdropBlend,
-    InsertPhase, LaunchAnimKind, PrinterBenchPhase, PRINTER_FEED_PRINT_SECS,
+    InsertPhase, LaunchAnimKind, PrinterBenchPhase, CASE_OPEN_HINGE_FRAC, PRINTER_FEED_PRINT_SECS,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -2271,8 +2271,6 @@ pub struct WorkbenchView<'a> {
     pub game: &'a GameEntry,
     pub is_optical: bool,
     pub tab_is_disc: bool,
-    pub cover_printed: bool,
-    pub disc_printed: bool,
     pub slot_empty: bool,
     pub bench_phase: PrinterBenchPhase,
     pub feed_bounce_elapsed: f32,
@@ -2326,10 +2324,21 @@ pub fn draw_label_printer_workbench(
         bench_p,
     );
 
-    let active_disc_mode = view.tab_is_disc
-        && (view.bench_phase.apply_progress().is_some()
-            || !view.bench_phase.is_printing()
-            || view.flying_art.as_ref().is_some_and(|f| f.tab_is_disc));
+    let case_open_t = if view.is_optical {
+        view.bench_phase.case_open_progress(view.tab_is_disc)
+    } else {
+        0.0
+    };
+    let active_disc_mode = view.is_optical
+        && view.tab_is_disc
+        && !matches!(
+            view.bench_phase,
+            PrinterBenchPhase::Exiting { .. }
+                | PrinterBenchPhase::CaseTransition {
+                    exit_after: true,
+                    ..
+                }
+        );
     let cart_aspect = if active_disc_mode {
         1.0
     } else {
@@ -2348,11 +2357,6 @@ pub fn draw_label_printer_workbench(
         nh,
     );
 
-    let ui_alpha = ((bench_p - 0.30) / 0.70).clamp(0.0, 1.0);
-    if ui_alpha > 0.04 {
-        draw_workbench_top_strip(renderer, text, &g, theme, system_accent, &view, ui_alpha);
-    }
-
     let (cart_x, cart_y, cart_w, cart_h) = draw_workbench_upper_game(
         renderer,
         text,
@@ -2364,6 +2368,7 @@ pub fn draw_label_printer_workbench(
         &layout,
         &view,
         move_t,
+        case_open_t,
     );
 
     let deck_rise = ease_out_cubic(bench_p);
@@ -2484,77 +2489,6 @@ fn draw_workbench_shelf_backdrop(
     }
 }
 
-fn draw_workbench_top_strip(
-    renderer: &SdlRenderer,
-    text: &mut TextEngine,
-    g: &LayoutGeometry,
-    theme: &Theme,
-    system_accent: Color,
-    view: &WorkbenchView<'_>,
-    ui_alpha: f32,
-) {
-    if !view.is_optical {
-        return;
-    }
-
-    let section_y = g.header_h + 4;
-    let accent = theme.accent_override.unwrap_or(system_accent);
-    let alpha_u8 = (ui_alpha * 255.0).round() as u8;
-    let compact = g.width < 720;
-    let cover_mark = if view.cover_printed { " ✓" } else { "" };
-    let disc_mark = if view.disc_printed { " ✓" } else { "" };
-    let cover_label = if compact {
-        format!("[L1] Cover{cover_mark}")
-    } else {
-        format!("[L1] Case Cover{cover_mark}")
-    };
-    let disc_label = if compact {
-        format!("Disc{disc_mark} [R1]")
-    } else {
-        format!("Disc Face{disc_mark} [R1]")
-    };
-
-    let pill_pad_x = 11;
-    let pill_gap = 8;
-    let tab_font_size = g.hint_size;
-    let tab_line_h = text.line_height(tab_font_size);
-    let pill_h = (tab_line_h + 6).max(22);
-    let cover_w = text.measure_width(&cover_label, tab_font_size) + pill_pad_x * 2;
-    let disc_w = text.measure_width(&disc_label, tab_font_size) + pill_pad_x * 2;
-    let total_w = cover_w + pill_gap + disc_w;
-    let cover_x = g.width - g.pad_x - total_w;
-    let disc_x = cover_x + cover_w + pill_gap;
-
-    for (label, px, pw, active) in [
-        (&cover_label, cover_x, cover_w, !view.tab_is_disc),
-        (&disc_label, disc_x, disc_w, view.tab_is_disc),
-    ] {
-        let bg = if active { accent } else { theme.pill_bg };
-        let fg = if active {
-            contrast_text_for(bg)
-        } else {
-            theme.pill_text
-        };
-        fill_rounded_pill_sdl(
-            renderer,
-            px,
-            section_y,
-            pw,
-            pill_h,
-            7,
-            bg.with_alpha(alpha_u8),
-        );
-        text.draw_ui_centered(
-            renderer,
-            label,
-            px + pw / 2,
-            section_y + (pill_h - tab_line_h) / 2,
-            tab_font_size,
-            fg.with_alpha(alpha_u8),
-        );
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn draw_workbench_upper_game(
     renderer: &SdlRenderer,
@@ -2567,6 +2501,7 @@ fn draw_workbench_upper_game(
     layout: &PrinterDeckLayout,
     view: &WorkbenchView<'_>,
     move_t: f32,
+    case_open_t: f32,
 ) -> (f32, f32, f32, f32) {
     let focused_pose = poses.iter().find(|p| p.is_focused);
     let (shelf_cx, shelf_cy, shelf_w, shelf_h, shelf_ang) = match focused_pose {
@@ -2600,6 +2535,23 @@ fn draw_workbench_upper_game(
     let cur_h = shelf_h + (target_h - shelf_h) * move_t;
     let cur_ang = shelf_ang * (1.0 - move_t);
 
+    if view.is_optical && case_open_t > 0.001 {
+        return draw_workbench_open_case(
+            renderer,
+            text,
+            cache,
+            g,
+            theme,
+            style,
+            layout,
+            view,
+            cur_cx,
+            cur_cy,
+            case_open_t,
+            thump,
+        );
+    }
+
     let dst_x = cur_cx - cur_w * 0.5;
     let dst_y = cur_cy - cur_h * 0.5;
 
@@ -2612,7 +2564,6 @@ fn draw_workbench_upper_game(
         shadow_alpha,
     );
 
-    let show_disc_face = view.tab_is_disc && move_t > 0.35;
     if let Some(tex) = cache.get_or_render_printer_preview(
         renderer,
         text,
@@ -2620,7 +2571,7 @@ fn draw_workbench_upper_game(
         theme,
         view.on_disk_key,
         None,
-        show_disc_face,
+        false,
     ) {
         tex.set_alpha(255);
         tex.set_color_mod(255, 255, 255);
@@ -2641,6 +2592,120 @@ fn draw_workbench_upper_game(
     }
 
     (dst_x, dst_y, cur_w, cur_h)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_workbench_open_case(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    cache: &mut ArtCache,
+    g: &LayoutGeometry,
+    theme: &Theme,
+    style: &MediaStyle,
+    layout: &PrinterDeckLayout,
+    view: &WorkbenchView<'_>,
+    cur_cx: f32,
+    cur_cy: f32,
+    case_open_t: f32,
+    thump: f32,
+) -> (f32, f32, f32, f32) {
+    let hinge_p = (case_open_t / CASE_OPEN_HINGE_FRAC).clamp(0.0, 1.0);
+    let pop_p =
+        ((case_open_t - CASE_OPEN_HINGE_FRAC) / (1.0 - CASE_OPEN_HINGE_FRAC)).clamp(0.0, 1.0);
+    let cover_angle_deg = 118.0 * ease_out_cubic(hinge_p);
+    let pop_k = ease_in_out_cubic(pop_p);
+
+    let case_h = layout.cart_h as f32;
+    let case_w = (case_h * style.aspect_ratio).min((g.width - 36) as f32);
+    let case_x = cur_cx - case_w * 0.5;
+    let case_y = cur_cy - case_h * 0.5;
+
+    let well = disc_well_layout(style);
+    let well_cx = case_x + case_w * well.cx_norm;
+    let well_cy = case_y + case_h * well.cy_norm;
+    let well_size = case_h * well.disc_size_norm;
+
+    let disc_cx = well_cx + (cur_cx - well_cx) * pop_k;
+    let disc_cy = well_cy + (cur_cy - well_cy) * pop_k;
+    let disc_size = well_size + (layout.cart_h as f32 * thump - well_size) * pop_k;
+
+    let case_alpha = 1.0 - 0.18 * pop_k;
+    let case_alpha_u8 = (case_alpha * 255.0).round() as u8;
+    draw_contact_shadow(
+        renderer,
+        cur_cx.round() as i32,
+        (cur_cy + case_h * 0.5 + 3.0).round() as i32,
+        (case_w * 0.78).round() as i32,
+        0.55 * theme.shadow_strength * case_alpha,
+    );
+
+    if let Some((tray_tex, disc_tex)) =
+        cache.get_or_render_disc_assets(renderer, text, view.game, theme)
+    {
+        tray_tex.set_alpha(case_alpha_u8);
+        tray_tex.set_color_mod(255, 255, 255);
+        renderer.copy_ex_f(
+            tray_tex,
+            SdlFRect {
+                x: case_x,
+                y: case_y,
+                w: case_w,
+                h: case_h,
+            },
+            0.0,
+            None,
+        );
+        if cover_angle_deg >= 90.0 {
+            draw_open_cover_panel(
+                renderer,
+                case_x,
+                case_y,
+                case_w,
+                case_h,
+                cover_angle_deg,
+                case_alpha,
+            );
+        }
+        draw_disc_sprite(
+            renderer,
+            disc_tex,
+            disc_cx,
+            disc_cy,
+            disc_size,
+            0.0,
+            pop_k > 0.15,
+        );
+    }
+
+    if cover_angle_deg < 90.0 {
+        if let Some(cover_tex) = cache.get_or_render_printer_preview(
+            renderer,
+            text,
+            view.game,
+            theme,
+            view.on_disk_key,
+            None,
+            false,
+        ) {
+            draw_swinging_front_cover(
+                renderer,
+                cover_tex,
+                case_x,
+                case_y,
+                case_w,
+                case_h,
+                cover_angle_deg,
+                case_alpha_u8,
+            );
+        }
+    }
+
+    (
+        disc_cx - disc_size * 0.5,
+        disc_cy - disc_size * 0.5,
+        disc_size,
+        disc_size,
+    )
 }
 
 fn draw_workbench_emerging_sticker(
@@ -2668,6 +2733,7 @@ fn draw_workbench_emerging_sticker(
             (fly.image, fly.preview_key, fly.circular, vh)
         } else if !view.slot_empty
             && !view.bench_phase.is_printing()
+            && !view.bench_phase.is_case_transition()
             && view.title_picker.is_none()
             && view.error_card.is_none()
         {
@@ -2897,6 +2963,19 @@ fn printer_status_telemetry(view: &WorkbenchView<'_>, clock_secs: f32) -> (Color
         return (Color::rgb(88, 196, 245), "SELECT");
     }
     match view.bench_phase {
+        PrinterBenchPhase::CaseTransition {
+            opening,
+            exit_after,
+            ..
+        } => {
+            if opening {
+                (Color::rgb(88, 196, 245), "DISC")
+            } else if exit_after {
+                (Color::rgb(82, 236, 126), "DONE!")
+            } else {
+                (Color::rgb(88, 196, 245), "CASE")
+            }
+        }
         PrinterBenchPhase::Printing { stamped: true, .. } => (Color::rgb(82, 236, 126), "DONE!"),
         PrinterBenchPhase::Printing { stamped: false, .. } => {
             let pulse =

@@ -35,8 +35,9 @@ use crate::sdl::{
 use crate::text::TextEngine;
 use crate::theme::{Theme, ThemeRegistry};
 use crate::ui::anim::{
-    BackdropBlend, InsertPhase, LaunchAnimKind, PrinterBenchPhase, ScreenFade, Spring, ToastState,
-    PRINTER_FEED_PRINT_SECS, PRINT_ADMIRE_END_S, PRINT_APPLY_END_S,
+    BackdropBlend, InsertPhase, LaunchAnimKind, PostPrintAction, PrinterBenchPhase, ScreenFade,
+    Spring, ToastState, CASE_OPEN_HINGE_FRAC, PRINTER_FEED_PRINT_SECS, PRINT_ADMIRE_END_S,
+    PRINT_APPLY_END_S,
 };
 use crate::ui::draw::{
     console_rise_progress, draw_backdrop, draw_carousel, draw_console_back, draw_console_front,
@@ -1179,6 +1180,7 @@ fn step_animations(app: &mut AppState, dt: f32, sfx: &SoundBank, art_cache: &mut
     let mut close_printer = false;
     let mut commit_ready: Option<PendingPrintCommit> = None;
     let mut committed_print = false;
+    let paths = app.paths.clone();
 
     if let OverlayMode::LabelPrinter(lp) = &mut app.overlay {
         lp.feed_bounce_elapsed = (lp.feed_bounce_elapsed + dt).min(PRINTER_FEED_PRINT_SECS);
@@ -1195,11 +1197,61 @@ fn step_animations(app: &mut AppState, dt: f32, sfx: &SoundBank, art_cache: &mut
                 }
             }
             PrinterBenchPhase::Active => {}
+            PrinterBenchPhase::CaseTransition {
+                opening,
+                elapsed,
+                total,
+                mut audio_stage,
+                exit_after,
+            } => {
+                let next = elapsed + dt;
+                let u = if total <= 0.0 {
+                    1.0
+                } else {
+                    (next / total).clamp(0.0, 1.0)
+                };
+                if opening && audio_stage == 0 && u >= CASE_OPEN_HINGE_FRAC * 0.90 {
+                    sfx.play(SoundEffect::DiscPop);
+                    audio_stage = 1;
+                } else if !opening && audio_stage == 0 && u >= (1.0 - CASE_OPEN_HINGE_FRAC) * 0.85 {
+                    sfx.play(SoundEffect::DiscCaseClose);
+                    audio_stage = 1;
+                }
+                if next >= total {
+                    if exit_after {
+                        if let PrinterPhase::Preview(p) = &mut lp.phase {
+                            p.active_tab = PrinterTab::Cover;
+                        }
+                        lp.bench_phase = PrinterBenchPhase::exiting();
+                    } else {
+                        lp.bench_phase = PrinterBenchPhase::Active;
+                        let active_ready = if let PrinterPhase::Preview(p) = &lp.phase {
+                            tab_preview_key(p, p.active_tab)
+                                .is_some_and(|k| p.images.contains_key(&k))
+                        } else {
+                            false
+                        };
+                        if active_ready {
+                            lp.slot_empty = false;
+                            lp.feed_bounce_elapsed = 0.0;
+                            sfx.play(SoundEffect::PrinterMotor);
+                        }
+                    }
+                } else {
+                    lp.bench_phase = PrinterBenchPhase::CaseTransition {
+                        opening,
+                        elapsed: next,
+                        total,
+                        audio_stage,
+                        exit_after,
+                    };
+                }
+            }
             PrinterBenchPhase::Printing {
                 elapsed,
                 mut audio_stage,
                 mut stamped,
-                auto_exit_after,
+                post_action,
             } => {
                 let next = elapsed + dt;
                 if audio_stage == 0 {
@@ -1213,18 +1265,13 @@ fn step_animations(app: &mut AppState, dt: f32, sfx: &SoundBank, art_cache: &mut
                     commit_ready = lp.pending_commit.take();
                 }
                 if next >= PRINT_ADMIRE_END_S {
-                    lp.flying_art = None;
-                    if auto_exit_after {
-                        lp.bench_phase = PrinterBenchPhase::exiting();
-                    } else {
-                        lp.bench_phase = PrinterBenchPhase::Active;
-                    }
+                    finish_print_admire(lp, post_action, &paths, sfx);
                 } else {
                     lp.bench_phase = PrinterBenchPhase::Printing {
                         elapsed: next,
                         audio_stage,
                         stamped,
-                        auto_exit_after,
+                        post_action,
                     };
                 }
             }
@@ -1359,12 +1406,29 @@ fn render_frame(
                             "Up/Down Select   L/R Page   A Choose   B Cancel"
                         }
                         PrinterPhase::Preview(p) => {
+                            let is_optical = lp.spec.kind == ScrapeKind::OpticalDisc;
+                            let is_disc = p.active_tab == PrinterTab::Disc;
                             let is_logo = active_option(p)
                                 .is_some_and(|o| o.kind == ArtOptionKind::LogoLabel);
-                            if is_logo {
-                                "Left/Right Art   Up/Down Color   Y Title   A Print   B Back"
-                            } else {
-                                "Left/Right Art   Y Title   A Print   B Back"
+                            match (is_optical, is_disc, is_logo) {
+                                (true, false, false) => {
+                                    "L/R Open Case   Left/Right Art   Y Title   A Print   B Back"
+                                }
+                                (true, true, false) => {
+                                    "L/R Close Case   Left/Right Art   Y Title   A Print   B Back"
+                                }
+                                (true, false, true) => {
+                                    "L/R Open Case  Left/Right Art  Up/Down Color  Y Title  A Print  B Back"
+                                }
+                                (true, true, true) => {
+                                    "L/R Close Case  Left/Right Art  Up/Down Color  Y Title  A Print  B Back"
+                                }
+                                (false, _, true) => {
+                                    "Left/Right Art   Up/Down Color   Y Title   A Print   B Back"
+                                }
+                                (false, _, false) => {
+                                    "Left/Right Art   Y Title   A Print   B Back"
+                                }
                             }
                         }
                         PrinterPhase::Error {
@@ -1593,8 +1657,6 @@ fn render_label_printer_workbench(
             game: &lp.game,
             is_optical: lp.spec.kind == ScrapeKind::OpticalDisc,
             tab_is_disc,
-            cover_printed: lp.cover_printed,
-            disc_printed: lp.disc_printed,
             slot_empty: lp.slot_empty,
             bench_phase: lp.bench_phase,
             feed_bounce_elapsed: lp.feed_bounce_elapsed,
@@ -1873,7 +1935,7 @@ fn poll_label_printer(app: &mut AppState, sfx: &mut SoundBank) {
                     active_arrived = tab_preview_key(p, p.active_tab).as_ref() == Some(&key);
                     p.images.insert(key, image);
                 }
-                if active_arrived {
+                if active_arrived && matches!(lp.bench_phase, PrinterBenchPhase::Active) {
                     lp.slot_empty = false;
                     lp.feed_bounce_elapsed = 0.0;
                     sfx.play(SoundEffect::PrinterMotor);
@@ -1898,6 +1960,37 @@ fn trigger_title_search(lp: &mut LabelPrinterState, paths: &NextUiPaths) {
         query,
         paths: paths.clone(),
     });
+}
+
+fn finish_print_admire(
+    lp: &mut LabelPrinterState,
+    post_action: PostPrintAction,
+    paths: &NextUiPaths,
+    sfx: &SoundBank,
+) {
+    lp.flying_art = None;
+    match post_action {
+        PostPrintAction::StayActive => {
+            lp.bench_phase = PrinterBenchPhase::Active;
+        }
+        PostPrintAction::ExitToShelf => {
+            lp.bench_phase = PrinterBenchPhase::exiting();
+        }
+        PostPrintAction::OpenCaseForDisc => {
+            if let PrinterPhase::Preview(p) = &mut lp.phase {
+                p.active_tab = PrinterTab::Disc;
+            }
+            lp.slot_empty = true;
+            request_preview_for(lp, PrinterTab::Disc, paths);
+            lp.bench_phase = PrinterBenchPhase::case_transition(true, false);
+            sfx.play(SoundEffect::DiscCaseOpen);
+        }
+        PostPrintAction::CloseCaseAndExit => {
+            lp.slot_empty = true;
+            lp.bench_phase = PrinterBenchPhase::case_transition(false, true);
+            sfx.play(SoundEffect::DiscSnapIn);
+        }
+    }
 }
 
 fn print_active_label(app: &mut AppState, sfx: &mut SoundBank) {
@@ -1950,12 +2043,18 @@ fn print_active_label(app: &mut AppState, sfx: &mut SoundBank) {
         lp.cover_printed = true;
     }
 
-    let auto_exit_after = if lp.spec.kind == ScrapeKind::OpticalDisc {
-        let has_cover = !p.game_match.cover_options.is_empty();
-        let has_disc = !p.game_match.disc_options.is_empty();
-        (!has_cover || lp.cover_printed) && (!has_disc || lp.disc_printed)
+    let post_action = if lp.spec.kind == ScrapeKind::OpticalDisc {
+        if !is_disc {
+            if !p.game_match.disc_options.is_empty() && !lp.disc_printed {
+                PostPrintAction::OpenCaseForDisc
+            } else {
+                PostPrintAction::ExitToShelf
+            }
+        } else {
+            PostPrintAction::CloseCaseAndExit
+        }
     } else {
-        true
+        PostPrintAction::ExitToShelf
     };
 
     lp.slot_empty = true;
@@ -1971,7 +2070,7 @@ fn print_active_label(app: &mut AppState, sfx: &mut SoundBank) {
         saved_cover: !is_disc,
         saved_disc: is_disc,
     });
-    lp.bench_phase = PrinterBenchPhase::printing(auto_exit_after);
+    lp.bench_phase = PrinterBenchPhase::printing(post_action);
 }
 
 fn handle_label_printer_input(
@@ -1980,16 +2079,26 @@ fn handle_label_printer_input(
     sfx: &mut SoundBank,
     _art_cache: &mut ArtCache,
 ) {
+    let paths = app.paths.clone();
     if let OverlayMode::LabelPrinter(lp) = &mut app.overlay {
         match lp.bench_phase {
-            PrinterBenchPhase::Printing { stamped, .. } => {
-                if stamped
-                    && (frame.just(Action::Confirm)
+            PrinterBenchPhase::Printing { .. } => {
+                if let Some(post_action) = lp.bench_phase.fast_skip_admire() {
+                    if frame.just(Action::Confirm)
                         || frame.just(Action::Back)
-                        || frame.just(Action::Menu))
-                {
-                    lp.bench_phase.fast_skip_admire();
-                    sfx.play(SoundEffect::Tick);
+                        || frame.just(Action::Menu)
+                    {
+                        sfx.play(SoundEffect::Tick);
+                        finish_print_admire(lp, post_action, &paths, sfx);
+                    }
+                }
+                return;
+            }
+            PrinterBenchPhase::CaseTransition { exit_after, .. } => {
+                if exit_after && (frame.just(Action::Back) || frame.just(Action::Menu)) {
+                    lp.worker.cancel();
+                    app.overlay = OverlayMode::None;
+                    sfx.play(SoundEffect::Back);
                 }
                 return;
             }
@@ -2001,20 +2110,27 @@ fn handle_label_printer_input(
                 }
                 return;
             }
-            _ => {}
+            PrinterBenchPhase::Entering { .. } | PrinterBenchPhase::Active => {}
         }
     }
 
     if frame.just(Action::Back) || frame.just(Action::Menu) {
         if let OverlayMode::LabelPrinter(lp) = &mut app.overlay {
             lp.worker.cancel();
-            lp.bench_phase = PrinterBenchPhase::exiting();
+            let close_open_case = lp.spec.kind == ScrapeKind::OpticalDisc
+                && matches!(&lp.phase, PrinterPhase::Preview(p) if p.active_tab == PrinterTab::Disc);
+            if close_open_case {
+                lp.slot_empty = true;
+                lp.bench_phase = PrinterBenchPhase::case_transition(false, true);
+                sfx.play(SoundEffect::DiscSnapIn);
+            } else {
+                lp.bench_phase = PrinterBenchPhase::exiting();
+                sfx.play(SoundEffect::Back);
+            }
         }
-        sfx.play(SoundEffect::Back);
         return;
     }
 
-    let paths = app.paths.clone();
     let OverlayMode::LabelPrinter(lp) = &mut app.overlay else {
         return;
     };
@@ -2023,6 +2139,7 @@ fn handle_label_printer_input(
     let mut should_print = false;
     let mut should_search = false;
     let mut print_feed_now = false;
+    let mut switch_case_tab: Option<PrinterTab> = None;
 
     match &mut lp.phase {
         PrinterPhase::Loading { .. } => {}
@@ -2051,14 +2168,7 @@ fn handle_label_printer_input(
                     PrinterTab::Cover => PrinterTab::Disc,
                     PrinterTab::Disc => PrinterTab::Cover,
                 };
-                let tab = p.active_tab;
-                let cached = tab_preview_key(p, tab).is_some_and(|k| p.images.contains_key(&k));
-                if cached {
-                    print_feed_now = true;
-                } else {
-                    sfx.play(SoundEffect::Toggle);
-                }
-                request_preview_for(lp, tab, &paths);
+                switch_case_tab = Some(p.active_tab);
             } else {
                 let (len, is_logo) = {
                     let (opts, idx, _, _) = tab_fields(p, p.active_tab);
@@ -2130,6 +2240,17 @@ fn handle_label_printer_input(
         } => {}
     }
 
+    if let Some(tab) = switch_case_tab {
+        let opening = tab == PrinterTab::Disc;
+        lp.slot_empty = true;
+        request_preview_for(lp, tab, &paths);
+        lp.bench_phase = PrinterBenchPhase::case_transition(opening, false);
+        sfx.play(if opening {
+            SoundEffect::DiscCaseOpen
+        } else {
+            SoundEffect::DiscSnapIn
+        });
+    }
     if print_feed_now {
         lp.slot_empty = false;
         lp.feed_bounce_elapsed = 0.0;

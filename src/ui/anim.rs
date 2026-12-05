@@ -262,6 +262,8 @@ pub const PRINT_PEEL_END_S: f32 = 0.14;
 pub const PRINT_APPLY_END_S: f32 = 0.56;
 pub const PRINT_STAMP_BOUNCE_S: f32 = 0.26;
 pub const PRINT_ADMIRE_END_S: f32 = 0.98;
+pub const CASE_TRANSITION_SECS: f32 = 0.46;
+pub const CASE_OPEN_HINGE_FRAC: f32 = 0.56;
 
 const FEED_PRINT_STEP_COUNT: f32 = 6.0;
 
@@ -273,6 +275,14 @@ pub fn stepped_thermal_feed(elapsed: f32) -> f32 {
     ((step_idx + step_frac) / FEED_PRINT_STEP_COUNT).clamp(0.0, 1.0)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PostPrintAction {
+    StayActive,
+    OpenCaseForDisc,
+    CloseCaseAndExit,
+    ExitToShelf,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PrinterBenchPhase {
     Entering {
@@ -280,11 +290,18 @@ pub enum PrinterBenchPhase {
         total: f32,
     },
     Active,
+    CaseTransition {
+        opening: bool,
+        elapsed: f32,
+        total: f32,
+        audio_stage: u8,
+        exit_after: bool,
+    },
     Printing {
         elapsed: f32,
         audio_stage: u8,
         stamped: bool,
-        auto_exit_after: bool,
+        post_action: PostPrintAction,
     },
     Exiting {
         elapsed: f32,
@@ -300,12 +317,22 @@ impl PrinterBenchPhase {
         }
     }
 
-    pub fn printing(auto_exit_after: bool) -> Self {
+    pub fn case_transition(opening: bool, exit_after: bool) -> Self {
+        Self::CaseTransition {
+            opening,
+            elapsed: 0.0,
+            total: CASE_TRANSITION_SECS,
+            audio_stage: 0,
+            exit_after,
+        }
+    }
+
+    pub fn printing(post_action: PostPrintAction) -> Self {
         Self::Printing {
             elapsed: 0.0,
             audio_stage: 0,
             stamped: false,
-            auto_exit_after,
+            post_action,
         }
     }
 
@@ -325,12 +352,46 @@ impl PrinterBenchPhase {
                     ease_in_out_cubic(elapsed / total)
                 }
             }
-            Self::Active | Self::Printing { .. } => 1.0,
+            Self::Active | Self::CaseTransition { .. } | Self::Printing { .. } => 1.0,
             Self::Exiting { elapsed, total } => {
                 if total <= 0.0 {
                     0.0
                 } else {
                     1.0 - ease_in_out_cubic(elapsed / total)
+                }
+            }
+        }
+    }
+
+    pub fn is_case_transition(self) -> bool {
+        matches!(self, Self::CaseTransition { .. })
+    }
+
+    pub fn case_open_progress(self, tab_is_disc: bool) -> f32 {
+        match self {
+            Self::CaseTransition {
+                opening,
+                elapsed,
+                total,
+                ..
+            } => {
+                let u = if total <= 0.0 {
+                    1.0
+                } else {
+                    (elapsed / total).clamp(0.0, 1.0)
+                };
+                if opening {
+                    u
+                } else {
+                    1.0 - u
+                }
+            }
+            Self::Entering { .. } | Self::Exiting { .. } => 0.0,
+            Self::Active | Self::Printing { .. } => {
+                if tab_is_disc {
+                    1.0
+                } else {
+                    0.0
                 }
             }
         }
@@ -391,24 +452,16 @@ impl PrinterBenchPhase {
         matches!(self, Self::Printing { .. })
     }
 
-    pub fn fast_skip_admire(&mut self) -> bool {
+    pub fn fast_skip_admire(self) -> Option<PostPrintAction> {
         let Self::Printing {
             stamped,
-            auto_exit_after,
+            post_action,
             ..
-        } = *self
+        } = self
         else {
-            return false;
+            return None;
         };
-        if !stamped {
-            return false;
-        }
-        *self = if auto_exit_after {
-            Self::exiting()
-        } else {
-            Self::Active
-        };
-        true
+        stamped.then_some(post_action)
     }
 }
 
@@ -503,7 +556,7 @@ mod tests {
             elapsed: PRINT_PEEL_END_S * 0.5,
             audio_stage: 1,
             stamped: false,
-            auto_exit_after: true,
+            post_action: PostPrintAction::ExitToShelf,
         };
         let peel = mid_peel.peel_progress().unwrap();
         assert!((peel - 0.5).abs() < 0.05);
@@ -514,29 +567,75 @@ mod tests {
             elapsed: (PRINT_PEEL_END_S + PRINT_APPLY_END_S) * 0.5,
             audio_stage: 1,
             stamped: false,
-            auto_exit_after: true,
+            post_action: PostPrintAction::ExitToShelf,
         };
         let ap = applying.apply_progress().unwrap();
         assert!((ap - 0.5).abs() < 0.05);
         assert_eq!(applying.peel_progress(), None);
+        assert_eq!(applying.fast_skip_admire(), None);
 
-        let mut admire_stay = PrinterBenchPhase::Printing {
+        let admire_open = PrinterBenchPhase::Printing {
             elapsed: PRINT_APPLY_END_S + 0.1,
             audio_stage: 2,
             stamped: true,
-            auto_exit_after: false,
+            post_action: PostPrintAction::OpenCaseForDisc,
         };
-        assert!(admire_stay.stamp_thump_scale() > 1.0);
-        assert!(admire_stay.fast_skip_admire());
-        assert_eq!(admire_stay, PrinterBenchPhase::Active);
+        assert!(admire_open.stamp_thump_scale() > 1.0);
+        assert_eq!(
+            admire_open.fast_skip_admire(),
+            Some(PostPrintAction::OpenCaseForDisc)
+        );
 
-        let mut admire_exit = PrinterBenchPhase::Printing {
+        let admire_exit = PrinterBenchPhase::Printing {
             elapsed: PRINT_APPLY_END_S + 0.1,
             audio_stage: 2,
             stamped: true,
-            auto_exit_after: true,
+            post_action: PostPrintAction::ExitToShelf,
         };
-        assert!(admire_exit.fast_skip_admire());
-        assert!(matches!(admire_exit, PrinterBenchPhase::Exiting { .. }));
+        assert_eq!(
+            admire_exit.fast_skip_admire(),
+            Some(PostPrintAction::ExitToShelf)
+        );
+    }
+
+    #[test]
+    fn case_transition_progress_tracks_open_and_close() {
+        let open_start = PrinterBenchPhase::CaseTransition {
+            opening: true,
+            elapsed: 0.0,
+            total: CASE_TRANSITION_SECS,
+            audio_stage: 0,
+            exit_after: false,
+        };
+        assert!(open_start.is_case_transition());
+        assert_eq!(open_start.workbench_progress(), 1.0);
+        assert!((open_start.case_open_progress(true) - 0.0).abs() < 0.001);
+
+        let open_mid = PrinterBenchPhase::CaseTransition {
+            opening: true,
+            elapsed: CASE_TRANSITION_SECS * 0.5,
+            total: CASE_TRANSITION_SECS,
+            audio_stage: 0,
+            exit_after: false,
+        };
+        assert!((open_mid.case_open_progress(true) - 0.5).abs() < 0.01);
+
+        let close_quarter = PrinterBenchPhase::CaseTransition {
+            opening: false,
+            elapsed: CASE_TRANSITION_SECS * 0.25,
+            total: CASE_TRANSITION_SECS,
+            audio_stage: 0,
+            exit_after: true,
+        };
+        assert!((close_quarter.case_open_progress(false) - 0.75).abs() < 0.01);
+
+        let close_end = PrinterBenchPhase::CaseTransition {
+            opening: false,
+            elapsed: CASE_TRANSITION_SECS,
+            total: CASE_TRANSITION_SECS,
+            audio_stage: 1,
+            exit_after: true,
+        };
+        assert!((close_end.case_open_progress(false) - 0.0).abs() < 0.001);
     }
 }
