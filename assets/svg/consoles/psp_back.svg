@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <path d="M 16 62 C 16 24, 48 12, 108 10 L 122 20 L 278 20 L 292 10 C 352 12, 384 24, 384 62 L 384 114 L 16 114 Z"
+        fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 38 114 L 38 36 C 38 14, 72 8, 130 8 L 270 8 C 328 8, 362 14, 362 36 L 362 114 Z"
+        fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <rect x="106" y="23" width="188" height="25" rx="6" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+</svg>

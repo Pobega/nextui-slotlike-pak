@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="gbaBackGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="55%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+  <path d="M 14 58 C 14 26, 38 14, 98 12 L 106 24 L 294 24 L 302 12 C 362 14, 386 26, 386 58 L 386 114 L 14 114 Z"
+        fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 32 114 L 32 34 C 32 16 58 8 106 8 L 294 8 C 342 8 368 16 368 34 L 368 114 Z"
+        fill="url(#gbaBackGrad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <rect x="64" y="22" width="272" height="26" rx="4" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="snesBackGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="60%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+  <path d="M 32 18 Q 32 8 48 8 L 352 8 Q 368 8 368 18 L 382 114 L 18 114 Z"
+        fill="url(#snesBackGrad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <rect x="44" y="13" width="312" height="24" rx="8" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="56" y="25" width="288" height="26" rx="5" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="76" y="15" width="76" height="4" rx="2" fill="{{DETAIL}}" opacity="0.55"/>
+  <rect x="248" y="15" width="76" height="4" rx="2" fill="{{DETAIL}}" opacity="0.55"/>
+</svg>

@@ -4,6 +4,7 @@ use crate::cart_renderer::{
 };
 use crate::media_style::MediaShape;
 use crate::sdl::Color;
+use crate::svg_assets::{apply_tokens, color_hex, render_svg_to_rgba};
 use crate::theme::{LayoutGeometry, LayoutMode, Theme};
 
 const GB_DECK_TOP_Y: i32 = 4;
@@ -42,7 +43,6 @@ const SMS_CRIMSON: Color = Color::rgb(204, 38, 46);
 const ATARI_BLACK: Color = Color::rgb(30, 32, 36);
 const ATARI_GOLD_TRIM: Color = Color::rgb(214, 122, 40);
 const ATARI_WALNUT: Color = Color::rgb(123, 74, 38);
-const ATARI_WOOD_STREAK: Color = Color::rgb(93, 53, 24);
 const ATARI_SILVER_TOGGLE: Color = Color::rgb(200, 204, 210);
 const MSX_CHARCOAL: Color = Color::rgb(38, 41, 48);
 const MSX_CYAN_TRIM: Color = Color::rgb(52, 148, 212);
@@ -69,100 +69,329 @@ const PSP_SILVER_TRIM: Color = Color::rgb(194, 198, 206);
 const TG16_CHARCOAL: Color = Color::rgb(37, 39, 45);
 const TG16_ORANGE: Color = Color::rgb(224, 100, 36);
 const GG_CHARCOAL: Color = Color::rgb(44, 46, 52);
+const GG_CYAN: Color = Color::rgb(43, 124, 233);
+const GG_CRIMSON: Color = Color::rgb(217, 56, 41);
 const NGPC_COBALT: Color = Color::rgb(54, 75, 110);
 const NGPC_SILVER: Color = Color::rgb(188, 196, 208);
 const WS_PEARL_BLUE: Color = Color::rgb(76, 124, 168);
 const MVS_BLACK: Color = Color::rgb(28, 30, 34);
 const MVS_GOLD: Color = Color::rgb(201, 164, 76);
 const PICO_SLATE_NAVY: Color = Color::rgb(40, 44, 62);
+const PICO_CORAL: Color = Color::rgb(255, 0, 77);
+const PICO_CYAN: Color = Color::rgb(41, 173, 255);
 const PICO_MINT_LED: Color = Color::rgb(41, 232, 168);
 
 const LED_RED: Color = Color::rgb(224, 46, 42);
 const LED_GREEN: Color = Color::rgb(56, 216, 96);
-const LED_AMBER_RED: Color = Color::rgb(240, 88, 40);
+const SLOT_CAVITY_DARK: Color = Color::rgb(15, 17, 21);
 
-const GG_RGB_PIPS: [Color; 3] = [
-    Color::rgb(217, 56, 41),
-    Color::rgb(46, 184, 92),
-    Color::rgb(43, 124, 233),
-];
+const SNES_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/snes_back.svg"),
+    include_str!("../assets/svg/consoles/snes_front.svg"),
+);
+const N64_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/n64_back.svg"),
+    include_str!("../assets/svg/consoles/n64_front.svg"),
+);
+const NES_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/nes_back.svg"),
+    include_str!("../assets/svg/consoles/nes_front.svg"),
+);
+const GENESIS_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/genesis_back.svg"),
+    include_str!("../assets/svg/consoles/genesis_front.svg"),
+);
+const SMS_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/sms_back.svg"),
+    include_str!("../assets/svg/consoles/sms_front.svg"),
+);
+const GB_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/gb_back.svg"),
+    include_str!("../assets/svg/consoles/gb_front.svg"),
+);
+const GBA_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/gba_back.svg"),
+    include_str!("../assets/svg/consoles/gba_front.svg"),
+);
+const PS1_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/ps1_back.svg"),
+    include_str!("../assets/svg/consoles/ps1_front.svg"),
+);
+const DREAMCAST_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/dreamcast_back.svg"),
+    include_str!("../assets/svg/consoles/dreamcast_front.svg"),
+);
+const SEGACD_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/segacd_back.svg"),
+    include_str!("../assets/svg/consoles/segacd_front.svg"),
+);
+const FDS_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/fds_back.svg"),
+    include_str!("../assets/svg/consoles/fds_front.svg"),
+);
+const PSP_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/psp_back.svg"),
+    include_str!("../assets/svg/consoles/psp_front.svg"),
+);
+const HUCARD_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/hucard_back.svg"),
+    include_str!("../assets/svg/consoles/hucard_front.svg"),
+);
+const HANDHELD_RETRO_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/handheld_retro_back.svg"),
+    include_str!("../assets/svg/consoles/handheld_retro_front.svg"),
+);
+const CLASSIC_TOP_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/classic_top_back.svg"),
+    include_str!("../assets/svg/consoles/classic_top_front.svg"),
+);
 
-const PICO_RAINBOW: [Color; 5] = [
-    Color::rgb(255, 0, 77),
-    Color::rgb(255, 163, 0),
-    Color::rgb(255, 236, 39),
-    Color::rgb(0, 228, 54),
-    Color::rgb(41, 173, 255),
-];
-
-struct ConsolePalette {
-    is_ink: bool,
+struct SystemSpec {
     body: Color,
-    slot: Color,
-    outline: Color,
-    recess: Color,
-    rim_highlight: Color,
-    stroke_w: f32,
-    theme_led: Color,
+    trim: Color,
+    detail: Color,
+    accent: Color,
+    accent2: Color,
+    led: Color,
+    svgs: (&'static str, &'static str),
 }
 
-impl ConsolePalette {
-    fn for_shape(theme: &Theme, shape: MediaShape) -> Self {
-        if theme.layout == LayoutMode::EditorialInk {
-            return Self {
-                is_ink: true,
-                body: theme.console_body,
-                slot: theme.console_slot,
-                outline: theme.console_outline,
-                recess: theme.console_outline.with_alpha(52),
-                rim_highlight: theme.console_outline.with_alpha(130),
-                stroke_w: 2.0,
-                theme_led: theme.led_color,
-            };
-        }
-
-        let body = authentic_shell_color(shape, theme);
-        let outline = resolve_shell_outline(body, theme);
-        let is_dark_shell = color_luma(body) < 110;
-        let rim_highlight = if is_dark_shell {
-            Color::rgba(255, 255, 255, 42)
-        } else {
-            Color::rgba(255, 255, 255, 84)
-        };
-        Self {
-            is_ink: false,
-            body,
-            slot: Color::rgb(15, 17, 21),
-            outline,
-            recess: Color::rgba(0, 0, 0, if is_dark_shell { 105 } else { 72 }),
-            rim_highlight,
-            stroke_w: 1.5,
-            theme_led: theme.led_color,
-        }
-    }
-
-    fn tint(&self, shaded: Color) -> Color {
-        if self.is_ink {
-            self.body
-        } else {
-            shaded
-        }
-    }
-
-    fn detail_stroke(&self, shaded: Color) -> Color {
-        if self.is_ink {
-            self.outline
-        } else {
-            shaded
-        }
-    }
-
-    fn resolve_led(&self, hardware_led: Color) -> Color {
-        if self.is_ink {
-            self.theme_led
-        } else {
-            hardware_led
-        }
+fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
+    match shape {
+        MediaShape::Snes => SystemSpec {
+            body: SNES_SHELL_GREY,
+            trim: SNES_CENTER_FACEPLATE,
+            detail: shift_color(SNES_CENTER_FACEPLATE, -34),
+            accent: SNES_LAVENDER,
+            accent2: SNES_DEEP_PURPLE,
+            led: LED_RED,
+            svgs: SNES_SVG,
+        },
+        MediaShape::N64 => SystemSpec {
+            body: N64_CHARCOAL,
+            trim: N64_RECESS,
+            detail: shift_color(N64_CHARCOAL, 28),
+            accent: shift_color(N64_CHARCOAL, 18),
+            accent2: shift_color(N64_RECESS, -8),
+            led: LED_RED,
+            svgs: N64_SVG,
+        },
+        MediaShape::Nes => SystemSpec {
+            body: NES_UPPER_GREY,
+            trim: NES_LOWER_GREY,
+            detail: shift_color(NES_LOWER_GREY, -30),
+            accent: NES_JET_BLACK,
+            accent2: NES_JET_BLACK,
+            led: LED_RED,
+            svgs: NES_SVG,
+        },
+        MediaShape::Genesis => SystemSpec {
+            body: GENESIS_BLACK,
+            trim: shift_color(GENESIS_BLACK, 12),
+            detail: GENESIS_METALLIC_RING,
+            accent: GENESIS_METALLIC_RING,
+            accent2: GENESIS_GOLD,
+            led: LED_RED,
+            svgs: GENESIS_SVG,
+        },
+        MediaShape::Sega32X => SystemSpec {
+            body: SEGA32X_BLACK,
+            trim: shift_color(SEGA32X_BLACK, 14),
+            detail: SEGA32X_GOLD,
+            accent: SEGA32X_RED_STRIPE,
+            accent2: SEGA32X_GOLD,
+            led: LED_RED,
+            svgs: GENESIS_SVG,
+        },
+        MediaShape::MasterSystem => SystemSpec {
+            body: SMS_BLACK,
+            trim: shift_color(SMS_BLACK, 12),
+            detail: shift_color(SMS_BLACK, 38),
+            accent: SMS_CRIMSON,
+            accent2: shift_color(SMS_CRIMSON, -24),
+            led: LED_RED,
+            svgs: SMS_SVG,
+        },
+        MediaShape::GameBoy => SystemSpec {
+            body: GB_PUTTY,
+            trim: shift_color(GB_PUTTY, -16),
+            detail: shift_color(GB_PUTTY, -44),
+            accent: shift_color(GB_PUTTY, -22),
+            accent2: shift_color(GB_PUTTY, -16),
+            led: LED_RED,
+            svgs: GB_SVG,
+        },
+        MediaShape::GameBoyColor => SystemSpec {
+            body: GBC_TEAL,
+            trim: shift_color(GBC_TEAL, -18),
+            detail: shift_color(GBC_TEAL, 30),
+            accent: shift_color(GBC_TEAL, -26),
+            accent2: GBC_IR_WINDOW,
+            led: LED_RED,
+            svgs: GB_SVG,
+        },
+        MediaShape::GameBoyAdvance => SystemSpec {
+            body: GBA_INDIGO,
+            trim: shift_color(GBA_INDIGO, -18),
+            detail: GBA_TRIGGER_GREY,
+            accent: GBA_TRIGGER_GREY,
+            accent2: shift_color(GBA_INDIGO, 22),
+            led: LED_GREEN,
+            svgs: GBA_SVG,
+        },
+        MediaShape::DsCard => SystemSpec {
+            body: DS_POLAR_WHITE,
+            trim: DS_TRIGGER_GREY,
+            detail: shift_color(DS_TRIGGER_GREY, -36),
+            accent: DS_TRIGGER_GREY,
+            accent2: shift_color(DS_POLAR_WHITE, -12),
+            led: LED_GREEN,
+            svgs: GBA_SVG,
+        },
+        MediaShape::JewelCase => SystemSpec {
+            body: PS1_GREY,
+            trim: shift_color(PS1_GREY, -16),
+            detail: shift_color(PS1_GREY, -38),
+            accent: shift_color(PS1_GREY, -26),
+            accent2: shift_color(PS1_GREY, 12),
+            led: LED_GREEN,
+            svgs: PS1_SVG,
+        },
+        MediaShape::SaturnLongbox => SystemSpec {
+            body: SATURN_CHARCOAL,
+            trim: shift_color(SATURN_CHARCOAL, -10),
+            detail: shift_color(SATURN_CHARCOAL, 28),
+            accent: shift_color(SATURN_CHARCOAL, 18),
+            accent2: shift_color(SATURN_CHARCOAL, 36),
+            led: LED_GREEN,
+            svgs: PS1_SVG,
+        },
+        MediaShape::DreamcastCase => SystemSpec {
+            body: DC_ALABASTER,
+            trim: shift_color(DC_ALABASTER, -14),
+            detail: shift_color(DC_ALABASTER, -38),
+            accent: DC_ORANGE_LED,
+            accent2: shift_color(DC_ALABASTER, -22),
+            led: DC_ORANGE_LED,
+            svgs: DREAMCAST_SVG,
+        },
+        MediaShape::SegaCdCase => SystemSpec {
+            body: SEGACD_BLACK,
+            trim: shift_color(SEGACD_BLACK, 12),
+            detail: SEGACD_SILVER_TRIM,
+            accent: SEGACD_BLUE_TRIM,
+            accent2: SEGACD_SILVER_TRIM,
+            led: LED_GREEN,
+            svgs: SEGACD_SVG,
+        },
+        MediaShape::FamicomDisk => SystemSpec {
+            body: FDS_CRIMSON,
+            trim: FDS_CREAM,
+            detail: shift_color(FDS_CREAM, -38),
+            accent: shift_color(FDS_CRIMSON, -24),
+            accent2: FDS_CREAM,
+            led: LED_RED,
+            svgs: FDS_SVG,
+        },
+        MediaShape::UmdCase => SystemSpec {
+            body: PSP_BLACK,
+            trim: shift_color(PSP_BLACK, 14),
+            detail: PSP_SILVER_TRIM,
+            accent: PSP_TRIGGER_SMOKE,
+            accent2: PSP_SILVER_TRIM,
+            led: LED_GREEN,
+            svgs: PSP_SVG,
+        },
+        MediaShape::HuCard => SystemSpec {
+            body: TG16_CHARCOAL,
+            trim: shift_color(TG16_CHARCOAL, -10),
+            detail: shift_color(TG16_CHARCOAL, 28),
+            accent: TG16_ORANGE,
+            accent2: shift_color(TG16_CHARCOAL, 18),
+            led: LED_GREEN,
+            svgs: HUCARD_SVG,
+        },
+        MediaShape::GameGear => SystemSpec {
+            body: GG_CHARCOAL,
+            trim: shift_color(GG_CHARCOAL, -12),
+            detail: shift_color(GG_CHARCOAL, 30),
+            accent: GG_CRIMSON,
+            accent2: GG_CYAN,
+            led: LED_RED,
+            svgs: HANDHELD_RETRO_SVG,
+        },
+        MediaShape::NeoGeoPocket => SystemSpec {
+            body: NGPC_COBALT,
+            trim: shift_color(NGPC_COBALT, -16),
+            detail: NGPC_SILVER,
+            accent: NGPC_SILVER,
+            accent2: shift_color(NGPC_COBALT, 24),
+            led: LED_RED,
+            svgs: HANDHELD_RETRO_SVG,
+        },
+        MediaShape::WonderSwan => SystemSpec {
+            body: WS_PEARL_BLUE,
+            trim: shift_color(WS_PEARL_BLUE, -16),
+            detail: shift_color(WS_PEARL_BLUE, 34),
+            accent: shift_color(WS_PEARL_BLUE, 28),
+            accent2: shift_color(WS_PEARL_BLUE, -28),
+            led: LED_RED,
+            svgs: HANDHELD_RETRO_SVG,
+        },
+        MediaShape::VirtualBoy => SystemSpec {
+            body: VB_CRIMSON_RED,
+            trim: VB_VISOR_BLACK,
+            detail: shift_color(VB_CRIMSON_RED, -34),
+            accent: VB_VISOR_BLACK,
+            accent2: shift_color(VB_CRIMSON_RED, 20),
+            led: LED_RED,
+            svgs: HANDHELD_RETRO_SVG,
+        },
+        MediaShape::Pico8 => SystemSpec {
+            body: PICO_SLATE_NAVY,
+            trim: shift_color(PICO_SLATE_NAVY, -12),
+            detail: shift_color(PICO_SLATE_NAVY, 32),
+            accent: PICO_CORAL,
+            accent2: PICO_CYAN,
+            led: PICO_MINT_LED,
+            svgs: HANDHELD_RETRO_SVG,
+        },
+        MediaShape::AtariCart => SystemSpec {
+            body: ATARI_BLACK,
+            trim: ATARI_WALNUT,
+            detail: ATARI_SILVER_TOGGLE,
+            accent: ATARI_GOLD_TRIM,
+            accent2: ATARI_SILVER_TOGGLE,
+            led: LED_RED,
+            svgs: CLASSIC_TOP_SVG,
+        },
+        MediaShape::MsxCart => SystemSpec {
+            body: MSX_CHARCOAL,
+            trim: shift_color(MSX_CHARCOAL, -10),
+            detail: MSX_SILVER_TRIM,
+            accent: MSX_CYAN_TRIM,
+            accent2: MSX_SILVER_TRIM,
+            led: LED_GREEN,
+            svgs: CLASSIC_TOP_SVG,
+        },
+        MediaShape::ArcadeMvs => SystemSpec {
+            body: MVS_BLACK,
+            trim: shift_color(MVS_BLACK, 12),
+            detail: MVS_GOLD,
+            accent: MVS_GOLD,
+            accent2: shift_color(MVS_BLACK, 32),
+            led: LED_RED,
+            svgs: CLASSIC_TOP_SVG,
+        },
+        MediaShape::GenericCart => SystemSpec {
+            body: theme.console_body,
+            trim: shift_color(theme.console_body, -14),
+            detail: shift_color(theme.console_body, 28),
+            accent: theme.console_outline,
+            accent2: shift_color(theme.console_body, 20),
+            led: theme.led_color,
+            svgs: CLASSIC_TOP_SVG,
+        },
     }
 }
 
@@ -178,37 +407,6 @@ fn resolve_shell_outline(shell: Color, theme: &Theme) -> Color {
         Color::rgb(12, 13, 16)
     } else {
         shift_color(shell, -46)
-    }
-}
-
-fn authentic_shell_color(shape: MediaShape, theme: &Theme) -> Color {
-    match shape {
-        MediaShape::Snes => SNES_SHELL_GREY,
-        MediaShape::N64 => N64_CHARCOAL,
-        MediaShape::Nes => NES_UPPER_GREY,
-        MediaShape::Genesis => GENESIS_BLACK,
-        MediaShape::Sega32X => SEGA32X_BLACK,
-        MediaShape::MasterSystem => SMS_BLACK,
-        MediaShape::AtariCart => ATARI_BLACK,
-        MediaShape::MsxCart => MSX_CHARCOAL,
-        MediaShape::VirtualBoy => VB_CRIMSON_RED,
-        MediaShape::GameBoy => GB_PUTTY,
-        MediaShape::GameBoyColor => GBC_TEAL,
-        MediaShape::GameBoyAdvance => GBA_INDIGO,
-        MediaShape::DsCard => DS_POLAR_WHITE,
-        MediaShape::JewelCase => PS1_GREY,
-        MediaShape::SaturnLongbox => SATURN_CHARCOAL,
-        MediaShape::DreamcastCase => DC_ALABASTER,
-        MediaShape::SegaCdCase => SEGACD_BLACK,
-        MediaShape::FamicomDisk => FDS_CRIMSON,
-        MediaShape::UmdCase => PSP_BLACK,
-        MediaShape::HuCard => TG16_CHARCOAL,
-        MediaShape::GameGear => GG_CHARCOAL,
-        MediaShape::NeoGeoPocket => NGPC_COBALT,
-        MediaShape::WonderSwan => WS_PEARL_BLUE,
-        MediaShape::ArcadeMvs => MVS_BLACK,
-        MediaShape::Pico8 => PICO_SLATE_NAVY,
-        MediaShape::GenericCart => theme.console_body,
     }
 }
 
@@ -301,54 +499,7 @@ pub fn render_console_back_for_shape(
     theme: &Theme,
     shape: MediaShape,
 ) -> PixelCanvas {
-    let g = LayoutGeometry::new(width, height, theme.layout);
-    let mut canvas = PixelCanvas::new(g.width, g.console_h);
-
-    if let Some(back_path) = theme.console_back_path() {
-        if let Some((rgba, sw, sh)) = load_image_rgba(&back_path) {
-            canvas.blit_stretch(&rgba, sw, sh, 0, 0, g.width, g.console_h);
-            return canvas;
-        }
-    }
-
-    let pal = ConsolePalette::for_shape(theme, shape);
-    let slot_y = g.console_slot_y - g.console_y;
-    let (cx, cw, mx, mw) = deck_and_slot_bounds(&g, theme, shape);
-    let ch = g.console_h;
-
-    match shape {
-        MediaShape::Snes => draw_snes_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::N64 => draw_n64_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::Nes => draw_nes_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::Genesis => draw_genesis_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::Sega32X => draw_32x_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::MasterSystem => draw_sms_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::AtariCart => draw_atari_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::MsxCart => draw_msx_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::VirtualBoy => draw_vb_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::GameBoy => draw_gb_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::GameBoyColor => draw_gbc_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::GameBoyAdvance => draw_gba_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::DsCard => draw_ds_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::JewelCase | MediaShape::SaturnLongbox => {
-            draw_ps1_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal)
-        }
-        MediaShape::DreamcastCase => {
-            draw_dreamcast_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal)
-        }
-        MediaShape::SegaCdCase => draw_segacd_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::FamicomDisk => draw_fds_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::UmdCase => draw_psp_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::HuCard => draw_tg16_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::GameGear => draw_gg_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::NeoGeoPocket => draw_ngpc_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::WonderSwan => draw_ws_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::ArcadeMvs => draw_mvs_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::Pico8 => draw_pico_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-        MediaShape::GenericCart => draw_generic_back(&mut canvas, cx, cw, ch, slot_y, mx, mw, &pal),
-    }
-
-    canvas
+    render_console_layer(width, height, theme, shape, false, false)
 }
 
 pub fn render_console_front_for_shape(
@@ -358,2756 +509,125 @@ pub fn render_console_front_for_shape(
     shape: MediaShape,
     led_active: bool,
 ) -> PixelCanvas {
+    render_console_layer(width, height, theme, shape, true, led_active)
+}
+
+fn render_console_layer(
+    width: i32,
+    height: i32,
+    theme: &Theme,
+    shape: MediaShape,
+    is_front: bool,
+    led_active: bool,
+) -> PixelCanvas {
     let g = LayoutGeometry::new(width, height, theme.layout);
     let mut canvas = PixelCanvas::new(g.width, g.console_h);
 
-    if let Some(front_path) = theme.console_front_path() {
-        if let Some((rgba, sw, sh)) = load_image_rgba(&front_path) {
+    let override_path = if is_front {
+        theme.console_front_path()
+    } else {
+        theme.console_back_path()
+    };
+    if let Some(path) = override_path {
+        if let Some((rgba, sw, sh)) = load_image_rgba(&path) {
             canvas.blit_stretch(&rgba, sw, sh, 0, 0, g.width, g.console_h);
             return canvas;
         }
     }
 
-    let pal = ConsolePalette::for_shape(theme, shape);
-    let slot_y = g.console_slot_y - g.console_y;
-    let (cx, cw, mx, mw) = deck_and_slot_bounds(&g, theme, shape);
-    let front_y = slot_y + 2;
-    let front_h = g.console_h - front_y + 12;
+    let (cx, cw, _, _) = deck_and_slot_bounds(&g, theme, shape);
+    let ch = g.console_h.max(1);
+    let cw_pos = cw.max(1);
 
-    match shape {
-        MediaShape::Snes => draw_snes_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::N64 => draw_n64_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::Nes => draw_nes_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::Genesis => draw_genesis_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::Sega32X => draw_32x_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::MasterSystem => draw_sms_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::AtariCart => draw_atari_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::MsxCart => draw_msx_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::VirtualBoy => draw_vb_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::GameBoy => draw_gb_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, &pal),
-        MediaShape::GameBoyColor => {
-            draw_gbc_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, &pal)
-        }
-        MediaShape::GameBoyAdvance => {
-            draw_gba_front(&mut canvas, cx, front_y, cw, front_h, mx, mw, &pal)
-        }
-        MediaShape::DsCard => draw_ds_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::JewelCase | MediaShape::SaturnLongbox => draw_ps1_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::DreamcastCase => draw_dreamcast_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::SegaCdCase => draw_segacd_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::FamicomDisk => draw_fds_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::UmdCase => draw_psp_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::HuCard => draw_tg16_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::GameGear => draw_gg_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::NeoGeoPocket => draw_ngpc_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::WonderSwan => draw_ws_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::ArcadeMvs => draw_mvs_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::Pico8 => draw_pico_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
-        MediaShape::GenericCart => draw_generic_front(
-            &mut canvas,
-            cx,
-            front_y,
-            cw,
-            front_h,
-            mx,
-            mw,
-            led_active,
-            &pal,
-        ),
+    let spec = system_spec(shape, theme);
+    let is_ink = theme.layout == LayoutMode::EditorialInk;
+    let hw_led = if is_ink { theme.led_color } else { spec.led };
+
+    let (body_col, body_hi, body_lo, trim, detail, accent, accent2, slot, outline, outline_w) =
+        if is_ink {
+            let ink_accent2 = if shape == MediaShape::GameBoyColor {
+                theme.console_outline
+            } else {
+                theme.console_body
+            };
+            (
+                theme.console_body,
+                theme.console_body,
+                theme.console_body,
+                theme.console_body,
+                theme.console_outline,
+                theme.console_body,
+                ink_accent2,
+                theme.console_slot,
+                theme.console_outline,
+                "2.2",
+            )
+        } else {
+            (
+                spec.body,
+                shift_color(spec.body, 14),
+                shift_color(spec.body, -14),
+                spec.trim,
+                spec.detail,
+                spec.accent,
+                spec.accent2,
+                SLOT_CAVITY_DARK,
+                resolve_shell_outline(spec.body, theme),
+                "1.5",
+            )
+        };
+
+    let led_col = if led_active {
+        hw_led
+    } else if is_ink {
+        shift_color(theme.console_body, -28)
+    } else {
+        hw_led.lerp(outline, 0.72)
+    };
+    let led_glow_a = if led_active { "0.420" } else { "0.000" };
+
+    let body_hex = color_hex(body_col);
+    let body_hi_hex = color_hex(body_hi);
+    let body_lo_hex = color_hex(body_lo);
+    let trim_hex = color_hex(trim);
+    let detail_hex = color_hex(detail);
+    let accent_hex = color_hex(accent);
+    let accent2_hex = color_hex(accent2);
+    let slot_hex = color_hex(slot);
+    let outline_hex = color_hex(outline);
+    let led_hex = color_hex(led_col);
+    let led_glow_hex = color_hex(hw_led);
+
+    let template = if is_front { spec.svgs.1 } else { spec.svgs.0 };
+    let svg = apply_tokens(
+        template,
+        &[
+            ("BODY", &body_hex),
+            ("BODY_HI", &body_hi_hex),
+            ("BODY_LO", &body_lo_hex),
+            ("TRIM", &trim_hex),
+            ("DETAIL", &detail_hex),
+            ("ACCENT", &accent_hex),
+            ("ACCENT2", &accent2_hex),
+            ("SLOT", &slot_hex),
+            ("OUTLINE", &outline_hex),
+            ("OUTLINE_W", outline_w),
+            ("LED", &led_hex),
+            ("LED_GLOW", &led_glow_hex),
+            ("LED_GLOW_A", led_glow_a),
+        ],
+    );
+
+    if let Some(rgba) = render_svg_to_rgba(&svg, cw_pos as u32, ch as u32, false) {
+        let deck_canvas = PixelCanvas {
+            width: cw_pos,
+            height: ch,
+            data: rgba,
+        };
+        canvas.blit_canvas(&deck_canvas, cx, 0);
     }
 
     canvas
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_deck_back_box(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    y: i32,
-    cw: i32,
-    ch: i32,
-    radius: f32,
-    pal: &ConsolePalette,
-) {
-    canvas.fill_stroke_rounded_rect(
-        cx,
-        y,
-        cw,
-        ch + 12,
-        radius,
-        pal.stroke_w,
-        pal.body,
-        pal.outline,
-    );
-    if !pal.is_ink {
-        canvas.fill_rect_blend(cx + 8, y + 2, cw - 16, 1, pal.rim_highlight);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_flush_top_bay(
-    canvas: &mut PixelCanvas,
-    mx: i32,
-    top_y: i32,
-    slot_y: i32,
-    mw: i32,
-    bezel_pad: i32,
-    pal: &ConsolePalette,
-) {
-    let bay_h = (slot_y + 8 - top_y).max(10);
-    if pal.is_ink {
-        for py in top_y.max(0)..(top_y + bay_h).min(canvas.height) {
-            for px in mx.max(0)..(mx + mw).min(canvas.width) {
-                let idx = ((py * canvas.width + px) * 4) as usize;
-                canvas.data[idx] = pal.body.r;
-                canvas.data[idx + 1] = pal.body.g;
-                canvas.data[idx + 2] = pal.body.b;
-                canvas.data[idx + 3] = pal.body.a;
-            }
-        }
-        canvas.fill_rect_blend(mx, slot_y - 4, mw, 12, pal.slot);
-        canvas.fill_rect_blend(mx - 1, top_y, 2, bay_h, pal.outline);
-        canvas.fill_rect_blend(mx + mw - 1, top_y, 2, bay_h, pal.outline);
-        canvas.fill_rect_blend(
-            mx - bezel_pad,
-            top_y + 1,
-            1,
-            bay_h - 1,
-            pal.outline.with_alpha(120),
-        );
-        canvas.fill_rect_blend(
-            mx + mw + bezel_pad - 1,
-            top_y + 1,
-            1,
-            bay_h - 1,
-            pal.outline.with_alpha(120),
-        );
-    } else {
-        let bay_well = pal.body.lerp(pal.slot, 0.72);
-        canvas.fill_rect_blend(mx - bezel_pad, top_y + 1, bezel_pad, bay_h - 1, pal.recess);
-        canvas.fill_rect_blend(mx + mw, top_y + 1, bezel_pad, bay_h - 1, pal.recess);
-        canvas.fill_rect_blend(mx, top_y, mw, bay_h, bay_well);
-        canvas.fill_rect_blend(mx, slot_y - 4, mw, 12, pal.slot);
-        canvas.fill_rect_blend(mx, top_y, 1, bay_h, pal.outline);
-        canvas.fill_rect_blend(mx + mw - 1, top_y, 1, bay_h, pal.outline);
-    }
-}
-
-fn draw_screw_well(canvas: &mut PixelCanvas, cx: f32, cy: f32, pal: &ConsolePalette) {
-    if pal.is_ink {
-        canvas.stroke_circle(cx, cy, 3.4, 1.2, pal.outline.with_alpha(175));
-        canvas.fill_circle(cx, cy, 1.0, pal.outline.with_alpha(160));
-    } else {
-        canvas.fill_circle(cx, cy, 3.6, shift_color(pal.body, -48));
-        canvas.fill_circle(cx, cy, 1.7, shift_color(pal.body, -82));
-        canvas.fill_circle(cx - 0.8, cy - 0.8, 0.8, pal.rim_highlight);
-    }
-}
-
-fn draw_rear_model_sticker(
-    canvas: &mut PixelCanvas,
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-    header_col: Color,
-    pal: &ConsolePalette,
-) {
-    let paper = if pal.is_ink {
-        pal.body
-    } else {
-        Color::rgb(230, 232, 236)
-    };
-    let border = if pal.is_ink {
-        pal.outline
-    } else {
-        shift_color(pal.body, -58)
-    };
-    canvas.fill_stroke_rounded_rect(x, y, w, h, 2.5, 1.2, paper, border);
-
-    let band_h = (h * 28 / 100).max(6);
-    if pal.is_ink {
-        canvas.fill_rect_blend(x + 2, y + band_h, w - 4, 1, pal.outline);
-        canvas.fill_rect_blend(
-            x + 8,
-            y + band_h / 2,
-            w - 16,
-            1,
-            pal.outline.with_alpha(150),
-        );
-    } else {
-        canvas.fill_rounded_rect(x + 1, y + 1, w - 2, band_h, 1.5, header_col);
-    }
-
-    let text_col = if pal.is_ink {
-        pal.outline.with_alpha(145)
-    } else {
-        Color::rgb(98, 102, 110)
-    };
-    let line_y = y + band_h + 4;
-    canvas.fill_rect_blend(x + 6, line_y, w - 12, 1, text_col);
-    canvas.fill_rect_blend(x + 6, line_y + 3, (w - 12) * 2 / 3, 1, text_col);
-
-    let bar_y = y + h - (h * 30 / 100).max(7) - 2;
-    let bar_h = (y + h - 3 - bar_y).max(3);
-    let bar_col = if pal.is_ink {
-        pal.outline.with_alpha(180)
-    } else {
-        Color::rgb(38, 40, 46)
-    };
-    let mut bx = x + 8;
-    let max_x = x + w - 8;
-    let mut idx = 0;
-    while bx < max_x {
-        let bw = if idx % 3 == 0 { 2 } else { 1 };
-        if bx + bw <= max_x {
-            canvas.fill_rect_blend(bx, bar_y, bw, bar_h, bar_col);
-        }
-        bx += bw + if idx % 2 == 0 { 2 } else { 3 };
-        idx += 1;
-    }
-}
-
-fn draw_thumb_notch(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    y: i32,
-    w: i32,
-    depth: i32,
-    pal: &ConsolePalette,
-) {
-    let x = cx - w / 2;
-    if pal.is_ink {
-        canvas.fill_stroke_rounded_rect(x, y - 1, w, depth + 2, 3.0, 1.2, pal.body, pal.outline);
-    } else {
-        canvas.fill_rounded_rect(x, y, w, depth, 3.0, pal.recess);
-        canvas.fill_rect_blend(x + 3, y + depth, w - 6, 1, pal.rim_highlight);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_slot_cavity(
-    canvas: &mut PixelCanvas,
-    mx: i32,
-    slot_y: i32,
-    mw: i32,
-    bezel_pad: i32,
-    radius: f32,
-    pal: &ConsolePalette,
-) {
-    canvas.fill_rounded_rect(
-        mx - bezel_pad,
-        slot_y - 11,
-        mw + bezel_pad * 2,
-        19,
-        radius + 1.0,
-        pal.recess,
-    );
-    if pal.is_ink {
-        canvas.fill_stroke_rounded_rect(mx, slot_y - 7, mw, 15, radius, 1.4, pal.slot, pal.outline);
-    } else {
-        canvas.fill_rounded_rect(mx, slot_y - 7, mw, 15, radius, pal.slot);
-        canvas.fill_rect_blend(mx + 4, slot_y - 2, mw - 8, 1, pal.rim_highlight);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_front_lip_shell(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    radius: f32,
-    mouth_x: i32,
-    mouth_w: i32,
-    pal: &ConsolePalette,
-) {
-    canvas.fill_stroke_rounded_rect(
-        cx,
-        front_y,
-        cw,
-        front_h,
-        radius,
-        pal.stroke_w,
-        pal.body,
-        pal.outline,
-    );
-    canvas.fill_rect_blend(mouth_x, front_y, mouth_w, 1, pal.rim_highlight);
-}
-
-fn draw_led_dot(
-    canvas: &mut PixelCanvas,
-    cx: f32,
-    cy: f32,
-    radius: f32,
-    hardware_led: Color,
-    active: bool,
-    pal: &ConsolePalette,
-) {
-    let led = pal.resolve_led(hardware_led);
-    if pal.is_ink {
-        if active {
-            canvas.fill_circle(cx, cy, radius, led);
-            canvas.stroke_circle(cx, cy, radius + 0.5, 1.0, pal.outline);
-        } else {
-            canvas.stroke_circle(cx, cy, radius, 1.2, pal.outline.with_alpha(150));
-        }
-        return;
-    }
-
-    let glow_r = if active { radius * 4.4 } else { radius * 2.0 };
-    let glow_a = if active { 145 } else { 36 };
-    canvas.draw_radial_glow(cx, cy, glow_r, led, glow_a);
-    let body_col = if active {
-        led
-    } else {
-        led.lerp(pal.slot, 0.55)
-    };
-    canvas.fill_circle(cx, cy, radius, body_col);
-    canvas.fill_circle(
-        cx - radius * 0.28,
-        cy - radius * 0.28,
-        (radius * 0.34).max(0.8),
-        Color::rgba(255, 255, 255, if active { 220 } else { 95 }),
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_led_triangle(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    top_y: i32,
-    half_w: i32,
-    height: i32,
-    hardware_led: Color,
-    active: bool,
-    pal: &ConsolePalette,
-) {
-    let led = pal.resolve_led(hardware_led);
-    let cy = top_y as f32 + height as f32 * 0.45;
-    if !pal.is_ink {
-        let glow_r = if active { 20.0 } else { 8.0 };
-        let glow_a = if active { 155 } else { 40 };
-        canvas.draw_radial_glow(cx as f32, cy, glow_r, led, glow_a);
-    }
-
-    let col = if pal.is_ink {
-        if active {
-            led
-        } else {
-            pal.outline.with_alpha(160)
-        }
-    } else if active {
-        led
-    } else {
-        led.lerp(pal.body, 0.45)
-    };
-
-    let h = height.max(3);
-    for row in 0..h {
-        let t = row as f32 / (h - 1).max(1) as f32;
-        let span = ((1.0 - t) * half_w as f32).round() as i32;
-        if span <= 0 {
-            canvas.blend_px(cx, top_y + row, col);
-        } else {
-            canvas.fill_rect_blend(cx - span, top_y + row, span * 2 + 1, 1, col);
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_shoulder_triggers(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    trig_w: i32,
-    trig_h: i32,
-    radius: f32,
-    trig_col: Color,
-    pal: &ConsolePalette,
-) {
-    let col = pal.tint(trig_col);
-    canvas.fill_stroke_rounded_rect(
-        cx + 6,
-        2,
-        trig_w,
-        trig_h,
-        radius,
-        pal.stroke_w,
-        col,
-        pal.outline,
-    );
-    canvas.fill_stroke_rounded_rect(
-        cx + cw - trig_w - 6,
-        2,
-        trig_w,
-        trig_h,
-        radius,
-        pal.stroke_w,
-        col,
-        pal.outline,
-    );
-    if !pal.is_ink {
-        canvas.fill_rect_blend(cx + 12, 4, trig_w - 12, 1, pal.rim_highlight);
-        canvas.fill_rect_blend(cx + cw - trig_w, 4, trig_w - 12, 1, pal.rim_highlight);
-    }
-}
-
-fn draw_vent_louvers(
-    canvas: &mut PixelCanvas,
-    x: i32,
-    y: i32,
-    w: i32,
-    count: i32,
-    pitch: i32,
-    pal: &ConsolePalette,
-) {
-    for i in 0..count {
-        let gy = y + i * pitch;
-        if pal.is_ink {
-            canvas.fill_rect_blend(x, gy, w, 1, pal.outline.with_alpha(155));
-        } else {
-            canvas.fill_rect_blend(x, gy, w, 2, pal.recess);
-            canvas.fill_rect_blend(x, gy + 2, w, 1, pal.rim_highlight);
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_slider_switch(
-    canvas: &mut PixelCanvas,
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-    knob_top: bool,
-    switch_col: Color,
-    pal: &ConsolePalette,
-) {
-    canvas.fill_stroke_rounded_rect(
-        x,
-        y,
-        w,
-        h,
-        2.5,
-        1.1,
-        if pal.is_ink { pal.body } else { pal.recess },
-        pal.detail_stroke(pal.outline),
-    );
-    let knob_h = (h * 45 / 100).max(6);
-    let knob_y = if knob_top { y + 2 } else { y + h - knob_h - 2 };
-    canvas.fill_stroke_rounded_rect(
-        x + 2,
-        knob_y,
-        w - 4,
-        knob_h,
-        2.0,
-        1.0,
-        pal.tint(switch_col),
-        pal.outline,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_snes_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 4, cw, ch, 8.0, pal);
-
-    let bay_pad = ((mx - cx) - 18).clamp(6, 18);
-    let bay_x = mx - bay_pad;
-    let bay_w = mw + bay_pad * 2;
-    canvas.fill_stroke_rounded_rect(
-        bay_x,
-        7,
-        bay_w,
-        ch,
-        5.0,
-        1.2,
-        pal.tint(SNES_CENTER_FACEPLATE),
-        pal.detail_stroke(shift_color(SNES_CENTER_FACEPLATE, -34)),
-    );
-
-    let strip_w = 8;
-    let strip_col = pal.tint(SNES_LAVENDER);
-    canvas.fill_stroke_rounded_rect(
-        bay_x - strip_w - 4,
-        10,
-        strip_w,
-        ch - 4,
-        2.0,
-        1.0,
-        strip_col,
-        pal.outline.with_alpha(150),
-    );
-    canvas.fill_stroke_rounded_rect(
-        bay_x + bay_w + 4,
-        10,
-        strip_w,
-        ch - 4,
-        2.0,
-        1.0,
-        strip_col,
-        pal.outline.with_alpha(150),
-    );
-
-    draw_slot_cavity(canvas, mx, slot_y, mw, 6, 3.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_snes_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 6.0, mx, mw, pal);
-
-    let bay_pad = ((mx - cx) - 18).clamp(6, 18);
-    let bay_x = mx - bay_pad;
-    let bay_w = mw + bay_pad * 2;
-    canvas.fill_stroke_rounded_rect(
-        bay_x,
-        front_y + 2,
-        bay_w,
-        front_h - 4,
-        4.0,
-        1.2,
-        pal.tint(SNES_CENTER_FACEPLATE),
-        pal.detail_stroke(shift_color(SNES_CENTER_FACEPLATE, -32)),
-    );
-
-    let strip_w = 8;
-    let strip_col = pal.tint(SNES_LAVENDER);
-    canvas.fill_stroke_rounded_rect(
-        bay_x - strip_w - 4,
-        front_y + 4,
-        strip_w,
-        front_h - 14,
-        2.0,
-        1.0,
-        strip_col,
-        pal.outline.with_alpha(150),
-    );
-    canvas.fill_stroke_rounded_rect(
-        bay_x + bay_w + 4,
-        front_y + 4,
-        strip_w,
-        front_h - 14,
-        2.0,
-        1.0,
-        strip_col,
-        pal.outline.with_alpha(150),
-    );
-
-    let power_x = bay_x + 14;
-    draw_led_dot(
-        canvas,
-        (power_x - 7) as f32,
-        (front_y + 18) as f32,
-        2.8,
-        LED_RED,
-        led_active,
-        pal,
-    );
-    draw_slider_switch(
-        canvas,
-        power_x,
-        front_y + 8,
-        14,
-        24,
-        led_active,
-        SNES_DEEP_PURPLE,
-        pal,
-    );
-
-    let eject_w = (mw * 38 / 100).min((bay_w - 68).max(40)).max(44);
-    let eject_x = cx + (cw - eject_w) / 2;
-    canvas.fill_stroke_rounded_rect(
-        eject_x,
-        front_y + 9,
-        eject_w,
-        14,
-        2.5,
-        1.2,
-        pal.tint(SNES_SHELL_GREY),
-        pal.outline,
-    );
-
-    let reset_x = bay_x + bay_w - 28;
-    draw_slider_switch(
-        canvas,
-        reset_x,
-        front_y + 8,
-        14,
-        24,
-        true,
-        SNES_DEEP_PURPLE,
-        pal,
-    );
-
-    let port_w = (cw * 18 / 100).max(46);
-    let port_y = front_y + 42;
-    for px in [cx + cw / 4 - port_w / 2, cx + (cw * 3) / 4 - port_w / 2] {
-        canvas.fill_stroke_rounded_rect(
-            px,
-            port_y,
-            port_w,
-            16,
-            3.0,
-            1.1,
-            if pal.is_ink {
-                pal.body
-            } else {
-                Color::rgb(68, 70, 78)
-            },
-            pal.outline,
-        );
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_n64_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    let hump_w = (cw * 22 / 100).max(48);
-    canvas.fill_stroke_rounded_rect(
-        cx + 8,
-        2,
-        hump_w,
-        22,
-        11.0,
-        pal.stroke_w,
-        pal.body,
-        pal.outline,
-    );
-    canvas.fill_stroke_rounded_rect(
-        cx + cw - hump_w - 8,
-        2,
-        hump_w,
-        22,
-        11.0,
-        pal.stroke_w,
-        pal.body,
-        pal.outline,
-    );
-
-    draw_deck_back_box(canvas, cx, 7, cw, ch, 14.0, pal);
-
-    let recess_pad = ((mx - cx) - 4).clamp(4, 12);
-    canvas.fill_stroke_rounded_rect(
-        mx - recess_pad,
-        slot_y - 12,
-        mw + recess_pad * 2,
-        21,
-        5.0,
-        1.2,
-        pal.tint(N64_RECESS),
-        pal.detail_stroke(pal.outline),
-    );
-    draw_slot_cavity(canvas, mx, slot_y, mw, 4, 3.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_n64_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 12.0, mx, mw, pal);
-
-    let nose_w = (cw * 24 / 100).max(68);
-    let nose_x = cx + (cw - nose_w) / 2;
-    canvas.fill_stroke_rounded_rect(
-        nose_x,
-        front_y + 4,
-        nose_w,
-        front_h - 8,
-        10.0,
-        1.2,
-        pal.tint(shift_color(N64_CHARCOAL, -6)),
-        pal.detail_stroke(pal.outline),
-    );
-
-    canvas.fill_stroke_rounded_rect(
-        cx + 34,
-        front_y + 12,
-        28,
-        13,
-        6.5,
-        1.1,
-        pal.tint(N64_RECESS),
-        pal.outline,
-    );
-    canvas.fill_stroke_rounded_rect(
-        cx + cw - 62,
-        front_y + 12,
-        28,
-        13,
-        6.5,
-        1.1,
-        pal.tint(N64_RECESS),
-        pal.outline,
-    );
-
-    let mid_x = cx + cw / 2;
-    canvas.fill_stroke_rounded_rect(
-        mid_x - 16,
-        front_y + 10,
-        32,
-        11,
-        3.0,
-        1.0,
-        pal.tint(Color::rgb(32, 34, 40)),
-        pal.outline,
-    );
-    draw_led_dot(
-        canvas,
-        mid_x as f32,
-        (front_y + 30) as f32,
-        4.0,
-        LED_RED,
-        led_active,
-        pal,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_nes_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 4, cw, ch, 3.0, pal);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 6, 2.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_nes_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    let lower_col = pal.tint(NES_LOWER_GREY);
-    canvas.fill_stroke_rounded_rect(
-        cx,
-        front_y,
-        cw,
-        front_h,
-        3.0,
-        pal.stroke_w,
-        lower_col,
-        pal.outline,
-    );
-
-    let upper_h = 19;
-    canvas.fill_stroke_rounded_rect(
-        cx,
-        front_y,
-        cw,
-        upper_h,
-        2.0,
-        1.2,
-        pal.tint(NES_UPPER_GREY),
-        pal.outline,
-    );
-    canvas.fill_rect_blend(mx, front_y, mw, 1, pal.rim_highlight);
-
-    canvas.fill_stroke_rounded_rect(
-        mx - 4,
-        front_y + 4,
-        mw + 8,
-        12,
-        2.0,
-        1.1,
-        pal.tint(shift_color(NES_UPPER_GREY, -18)),
-        pal.outline,
-    );
-    canvas.fill_rect_blend(cx + cw / 2 - 14, front_y + 13, 28, 3, pal.recess);
-
-    let stripe_x = cx + (cw * 46 / 100);
-    let stripe_w = cw - (stripe_x - cx) - 10;
-    let stripe_y = front_y + 22;
-    let stripe_h = 26;
-    canvas.fill_stroke_rounded_rect(
-        stripe_x,
-        stripe_y,
-        stripe_w,
-        stripe_h,
-        2.0,
-        1.2,
-        if pal.is_ink { pal.slot } else { NES_JET_BLACK },
-        pal.outline,
-    );
-
-    let port_w = (stripe_w * 32 / 100).max(26);
-    for px in [stripe_x + 14, stripe_x + stripe_w - port_w - 14] {
-        canvas.fill_stroke_rounded_rect(
-            px,
-            stripe_y + 5,
-            port_w,
-            16,
-            2.0,
-            1.0,
-            if pal.is_ink {
-                pal.body
-            } else {
-                Color::rgb(52, 54, 60)
-            },
-            pal.outline,
-        );
-    }
-
-    let led_x = cx + 18;
-    let led_y = front_y + 32;
-    let led = pal.resolve_led(LED_RED);
-    if !pal.is_ink && led_active {
-        canvas.draw_radial_glow((led_x + 5) as f32, (led_y + 3) as f32, 13.0, led, 140);
-    }
-    let led_fill = if pal.is_ink && !led_active {
-        pal.body
-    } else {
-        led
-    };
-    canvas.fill_stroke_rounded_rect(led_x, led_y, 10, 6, 1.0, 1.0, led_fill, pal.outline);
-
-    for bx in [cx + 36, cx + 66] {
-        canvas.fill_stroke_rounded_rect(
-            bx,
-            front_y + 26,
-            22,
-            16,
-            2.0,
-            1.1,
-            pal.tint(NES_UPPER_GREY),
-            pal.outline,
-        );
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_fds_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 5, cw, ch, 7.0, pal);
-
-    let trim_col = if pal.is_ink {
-        pal.outline.with_alpha(150)
-    } else {
-        FDS_CREAM
-    };
-    canvas.fill_rect_blend(cx + 10, 9, cw - 20, 3, trim_col);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 6, 2.5, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_fds_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 6.0, mx, mw, pal);
-
-    let apron_y = front_y + 18;
-    let apron_h = (front_h - 24).max(16);
-    canvas.fill_stroke_rounded_rect(
-        cx + 8,
-        apron_y,
-        cw - 16,
-        apron_h,
-        4.0,
-        1.1,
-        pal.tint(FDS_CREAM),
-        pal.outline,
-    );
-
-    canvas.fill_stroke_rounded_rect(
-        mx - 4,
-        front_y + 3,
-        mw + 8,
-        8,
-        2.0,
-        1.0,
-        pal.slot,
-        pal.outline,
-    );
-
-    let led_x = cx + 24;
-    let led_y = apron_y + 10;
-    let led = pal.resolve_led(LED_AMBER_RED);
-    if !pal.is_ink && led_active {
-        canvas.draw_radial_glow((led_x + 5) as f32, (led_y + 3) as f32, 13.0, led, 145);
-    }
-    let led_fill = if pal.is_ink && !led_active {
-        pal.body
-    } else {
-        led
-    };
-    canvas.fill_stroke_rounded_rect(led_x, led_y, 11, 6, 1.5, 1.0, led_fill, pal.outline);
-
-    let eject_w = 28;
-    let eject_h = 14;
-    let eject_x = cx + cw - eject_w - 20;
-    let eject_y = apron_y + 6;
-    canvas.fill_stroke_rounded_rect(
-        eject_x,
-        eject_y,
-        eject_w,
-        eject_h,
-        2.0,
-        1.1,
-        pal.tint(shift_color(FDS_CREAM, -14)),
-        pal.outline,
-    );
-    canvas.fill_rect_blend(
-        eject_x + 4,
-        eject_y + eject_h / 2,
-        eject_w - 8,
-        2,
-        pal.recess,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_genesis_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 5, cw, ch, 10.0, pal);
-
-    let ring_cx = cx as f32 + cw as f32 * 0.5;
-    let ring_cy = slot_y as f32 + 12.0;
-    let ring_r = (mw as f32 * 0.48).min(88.0);
-    canvas.stroke_circle(
-        ring_cx,
-        ring_cy,
-        ring_r,
-        2.0,
-        pal.detail_stroke(GENESIS_METALLIC_RING),
-    );
-    draw_slot_cavity(canvas, mx, slot_y, mw, 6, 3.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_genesis_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 8.0, mx, mw, pal);
-
-    let mid_x = cx + cw / 2;
-    canvas.fill_rounded_rect(
-        mid_x - 36,
-        front_y + 8,
-        72,
-        4,
-        1.5,
-        if pal.is_ink {
-            pal.outline.with_alpha(175)
-        } else {
-            GENESIS_GOLD
-        },
-    );
-
-    let vol_x = cx + 22;
-    draw_vent_louvers(canvas, vol_x - 6, front_y + 10, 5, 4, 5, pal);
-    draw_slider_switch(
-        canvas,
-        vol_x,
-        front_y + 8,
-        10,
-        24,
-        false,
-        Color::rgb(96, 102, 114),
-        pal,
-    );
-    draw_slider_switch(
-        canvas,
-        vol_x + 18,
-        front_y + 8,
-        14,
-        24,
-        led_active,
-        Color::rgb(198, 52, 48),
-        pal,
-    );
-    draw_led_dot(
-        canvas,
-        (vol_x + 42) as f32,
-        (front_y + 20) as f32,
-        3.4,
-        LED_RED,
-        led_active,
-        pal,
-    );
-
-    canvas.fill_stroke_rounded_rect(
-        cx + cw - 42,
-        front_y + 12,
-        18,
-        13,
-        2.5,
-        1.1,
-        pal.tint(Color::rgb(78, 82, 92)),
-        pal.outline,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_32x_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 4, cw, ch, 22.0, pal);
-
-    let side_w = ((mx - cx) - 24).max(16);
-    draw_vent_louvers(canvas, cx + 14, 12, side_w, 3, 4, pal);
-    draw_vent_louvers(canvas, mx + mw + 10, 12, side_w, 3, 4, pal);
-    canvas.fill_rect_blend(cx + 28, 8, cw - 56, 2, pal.rim_highlight);
-
-    draw_slot_cavity(canvas, mx, slot_y, mw, 6, 3.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_32x_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 16.0, mx, mw, pal);
-
-    let side_w = ((mx - cx) - 24).max(16);
-    draw_vent_louvers(canvas, cx + 14, front_y + 8, side_w, 3, 5, pal);
-    draw_vent_louvers(canvas, mx + mw + 10, front_y + 8, side_w, 3, 5, pal);
-
-    draw_led_dot(
-        canvas,
-        (cx + 24) as f32,
-        (front_y + 30) as f32,
-        3.2,
-        LED_RED,
-        led_active,
-        pal,
-    );
-
-    let badge_w = 92;
-    let badge_h = 16;
-    let badge_x = cx + (cw - badge_w) / 2;
-    let badge_y = front_y + 12;
-    canvas.fill_stroke_rounded_rect(
-        badge_x,
-        badge_y,
-        badge_w,
-        badge_h,
-        3.0,
-        1.1,
-        pal.tint(shift_color(SEGA32X_BLACK, -10)),
-        pal.outline,
-    );
-
-    let gold_col = if pal.is_ink {
-        pal.outline
-    } else {
-        SEGA32X_GOLD
-    };
-    let red_col = if pal.is_ink {
-        pal.outline.with_alpha(150)
-    } else {
-        SEGA32X_RED_STRIPE
-    };
-    canvas.fill_rounded_rect(badge_x + 8, badge_y + 4, badge_w - 16, 3, 1.0, gold_col);
-    canvas.fill_rounded_rect(badge_x + 14, badge_y + 9, badge_w - 28, 3, 1.0, red_col);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_sms_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 4, cw, ch, 3.0, pal);
-    canvas.fill_rect_blend(
-        cx + 8,
-        8,
-        cw - 16,
-        3,
-        if pal.is_ink { pal.outline } else { SMS_CRIMSON },
-    );
-    draw_slot_cavity(canvas, mx, slot_y, mw, 6, 2.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_sms_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 3.0, mx, mw, pal);
-
-    let stripe_col = if pal.is_ink { pal.outline } else { SMS_CRIMSON };
-    canvas.fill_rect_blend(cx + 6, front_y + 5, cw - 12, 3, stripe_col);
-
-    let grid_col = if pal.is_ink {
-        pal.outline.with_alpha(95)
-    } else {
-        Color::rgba(220, 224, 232, 130)
-    };
-    let gx = cx + 14;
-    let gy = front_y + 12;
-    for i in 0..4 {
-        canvas.fill_rect_blend(gx + i * 11, gy, 1, 28, grid_col);
-    }
-    for j in 0..3 {
-        canvas.fill_rect_blend(gx, gy + j * 10, 34, 1, grid_col);
-    }
-
-    draw_led_dot(
-        canvas,
-        (cx + 62) as f32,
-        (front_y + 20) as f32,
-        3.2,
-        LED_RED,
-        led_active,
-        pal,
-    );
-    for bx in [cx + 78, cx + 106] {
-        canvas.fill_stroke_rounded_rect(
-            bx,
-            front_y + 13,
-            20,
-            13,
-            2.0,
-            1.1,
-            pal.tint(Color::rgb(138, 142, 150)),
-            pal.outline,
-        );
-    }
-
-    let card_w = (cw * 16 / 100).max(46);
-    canvas.fill_stroke_rounded_rect(
-        cx + cw - card_w - 16,
-        front_y + 28,
-        card_w,
-        7,
-        1.5,
-        1.0,
-        pal.slot,
-        pal.outline,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_atari_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 4, cw, ch, 5.0, pal);
-
-    let side_w = ((mx - cx) - 18).max(16);
-    draw_vent_louvers(canvas, cx + 10, 9, side_w, 4, 4, pal);
-    draw_vent_louvers(canvas, mx + mw + 8, 9, side_w, 4, 4, pal);
-
-    let trim_col = if pal.is_ink {
-        pal.outline.with_alpha(150)
-    } else {
-        ATARI_GOLD_TRIM
-    };
-    canvas.fill_rect_blend(cx + 8, slot_y + 1, cw - 16, 2, trim_col);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 5, 2.5, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_atari_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 5.0, mx, mw, pal);
-
-    let trim_col = if pal.is_ink {
-        pal.outline.with_alpha(160)
-    } else {
-        ATARI_GOLD_TRIM
-    };
-    canvas.fill_rect_blend(cx + 8, front_y + 3, cw - 16, 2, trim_col);
-
-    let switch_span = cw - 72;
-    for i in 0..4 {
-        let sx = cx + 36 + (i * switch_span) / 3 - 4;
-        canvas.fill_stroke_rounded_rect(
-            sx,
-            front_y + 8,
-            8,
-            13,
-            2.0,
-            1.0,
-            pal.tint(ATARI_SILVER_TOGGLE),
-            pal.outline,
-        );
-    }
-
-    draw_led_dot(
-        canvas,
-        (cx + 18) as f32,
-        (front_y + 15) as f32,
-        2.8,
-        LED_RED,
-        led_active,
-        pal,
-    );
-
-    let wood_y = front_y + 25;
-    let wood_h = (front_h - 32).max(16);
-    canvas.fill_stroke_rounded_rect(
-        cx + 8,
-        wood_y,
-        cw - 16,
-        wood_h,
-        3.0,
-        1.1,
-        pal.tint(ATARI_WALNUT),
-        pal.outline,
-    );
-    let streak_col = if pal.is_ink {
-        pal.outline.with_alpha(75)
-    } else {
-        ATARI_WOOD_STREAK
-    };
-    for i in 0..4 {
-        canvas.fill_rect_blend(cx + 12, wood_y + 4 + i * 6, cw - 24, 1, streak_col);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_msx_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 4, cw, ch, 5.0, pal);
-
-    let right_w = ((cx + cw) - (mx + mw) - 18).max(16);
-    draw_vent_louvers(canvas, mx + mw + 8, 9, right_w, 4, 4, pal);
-
-    let trim_col = if pal.is_ink {
-        pal.outline.with_alpha(145)
-    } else {
-        MSX_SILVER_TRIM
-    };
-    canvas.fill_rect_blend(cx + 10, slot_y + 1, (mx - cx - 18).max(12), 2, trim_col);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 6, 2.5, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_msx_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 5.0, mx, mw, pal);
-
-    let silver_col = if pal.is_ink {
-        pal.outline.with_alpha(150)
-    } else {
-        MSX_SILVER_TRIM
-    };
-    let cyan_col = if pal.is_ink {
-        pal.outline
-    } else {
-        MSX_CYAN_TRIM
-    };
-    canvas.fill_rect_blend(cx + 10, front_y + 6, cw - 20, 2, silver_col);
-    canvas.fill_rect_blend(cx + 10, front_y + 9, cw - 20, 2, cyan_col);
-
-    draw_led_dot(
-        canvas,
-        (cx + 22) as f32,
-        (front_y + 24) as f32,
-        3.0,
-        LED_GREEN,
-        led_active,
-        pal,
-    );
-    draw_led_dot(
-        canvas,
-        (cx + 36) as f32,
-        (front_y + 24) as f32,
-        3.0,
-        LED_RED,
-        led_active,
-        pal,
-    );
-
-    let right_vent_x = cx + cw - 72;
-    draw_vent_louvers(canvas, right_vent_x, front_y + 18, 56, 3, 5, pal);
-
-    let key_y = front_y + 24;
-    let key_span = (right_vent_x - (cx + 58)).max(64);
-    for i in 0..4 {
-        let kx = cx + 52 + (i * key_span) / 4;
-        canvas.fill_stroke_rounded_rect(
-            kx,
-            key_y,
-            12,
-            10,
-            1.5,
-            1.0,
-            pal.tint(shift_color(MSX_CHARCOAL, 18)),
-            pal.outline,
-        );
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_vb_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, VB_DECK_TOP_Y, cw, ch, 8.0, pal);
-    draw_flush_top_bay(canvas, mx, VB_DECK_TOP_Y, slot_y, mw, 4, pal);
-
-    let side_w = ((mx - cx) - 18).max(16);
-    draw_vent_louvers(canvas, cx + 10, 10, side_w, 3, 4, pal);
-    draw_vent_louvers(canvas, mx + mw + 8, 10, side_w, 3, 4, pal);
-
-    let visor_trim = if pal.is_ink {
-        pal.outline.with_alpha(150)
-    } else {
-        VB_VISOR_BLACK
-    };
-    canvas.fill_rect_blend(cx + 8, slot_y + 1, cw - 16, 2, visor_trim);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 5, 2.5, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_vb_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 7.0, mx, mw, pal);
-
-    let side_w = ((mx - cx) - 18).max(18);
-    draw_vent_louvers(canvas, cx + 10, front_y + 6, side_w, 2, 4, pal);
-    draw_vent_louvers(canvas, mx + mw + 8, front_y + 6, side_w, 2, 4, pal);
-
-    draw_led_dot(
-        canvas,
-        (cx + 18) as f32,
-        (front_y + 18) as f32,
-        2.8,
-        LED_RED,
-        led_active,
-        pal,
-    );
-
-    let visor_y = front_y + 24;
-    let visor_h = (front_h - 30).max(18);
-    let visor_fill = if pal.is_ink { pal.slot } else { VB_VISOR_BLACK };
-    canvas.fill_stroke_rounded_rect(
-        cx + 8,
-        visor_y,
-        cw - 16,
-        visor_h,
-        6.0,
-        1.2,
-        visor_fill,
-        pal.outline,
-    );
-
-    let eye_w = ((cw - 44) / 2).max(24);
-    let eye_h = (visor_h - 10).max(10);
-    let eye_y = visor_y + 5;
-    let eye_fill = if pal.is_ink {
-        pal.body
-    } else {
-        shift_color(VB_VISOR_BLACK, 12)
-    };
-    let eye_border = if pal.is_ink {
-        pal.outline
-    } else {
-        shift_color(VB_VISOR_BLACK, 32)
-    };
-    canvas.fill_stroke_rounded_rect(cx + 16, eye_y, eye_w, eye_h, 4.0, 1.0, eye_fill, eye_border);
-    canvas.fill_stroke_rounded_rect(
-        cx + cw - 16 - eye_w,
-        eye_y,
-        eye_w,
-        eye_h,
-        4.0,
-        1.0,
-        eye_fill,
-        eye_border,
-    );
-
-    let slider_w = 14;
-    canvas.fill_stroke_rounded_rect(
-        cx + (cw - slider_w) / 2,
-        visor_y - 3,
-        slider_w,
-        7,
-        2.0,
-        1.0,
-        pal.tint(shift_color(VB_CRIMSON_RED, -24)),
-        pal.outline,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_gb_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, GB_DECK_TOP_Y, cw, ch, 14.0, pal);
-    draw_flush_top_bay(canvas, mx, GB_DECK_TOP_Y, slot_y, mw, 4, pal);
-
-    canvas.fill_stroke_rounded_rect(
-        cx + cw - 34,
-        GB_DECK_TOP_Y - 2,
-        18,
-        6,
-        2.5,
-        1.0,
-        pal.tint(shift_color(GB_PUTTY, -24)),
-        pal.outline,
-    );
-
-    let left_w = ((mx - cx) - 18).max(10);
-    let right_x = mx + mw + 8;
-    let right_w = ((cx + cw - 10) - right_x).max(10);
-    draw_vent_louvers(canvas, cx + 10, 14, left_w, 3, 5, pal);
-    draw_vent_louvers(canvas, right_x, 14, right_w, 3, 5, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_gb_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 4.0, mx, mw, pal);
-    draw_thumb_notch(canvas, mx + mw / 2, front_y, 42, 6, pal);
-
-    draw_screw_well(canvas, (cx + 20) as f32, (front_y + 14) as f32, pal);
-    draw_screw_well(canvas, (cx + cw - 20) as f32, (front_y + 14) as f32, pal);
-
-    let sticker_w = (cw * 46 / 100).max(96);
-    let sticker_x = cx + (cw - sticker_w) / 2;
-    draw_rear_model_sticker(
-        canvas,
-        sticker_x,
-        front_y + 11,
-        sticker_w,
-        30,
-        Color::rgb(64, 68, 76),
-        pal,
-    );
-
-    let door_w = (cw * 58 / 100).max(116);
-    let door_x = cx + (cw - door_w) / 2;
-    let door_y = front_y + 46;
-    let door_h = (front_h - 48).max(18);
-    canvas.fill_stroke_rounded_rect(
-        door_x,
-        door_y,
-        door_w,
-        door_h,
-        4.0,
-        1.2,
-        pal.tint(shift_color(GB_PUTTY, -10)),
-        pal.detail_stroke(shift_color(GB_PUTTY, -44)),
-    );
-    let rib_col = if pal.is_ink {
-        pal.outline.with_alpha(130)
-    } else {
-        pal.recess
-    };
-    let rib_start = cx + cw / 2 - 18;
-    for i in 0..7 {
-        canvas.fill_rect_blend(rib_start + i * 6, door_y + 4, 2, 10, rib_col);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_gbc_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, GB_DECK_TOP_Y, cw, ch, 18.0, pal);
-    draw_flush_top_bay(canvas, mx, GB_DECK_TOP_Y, slot_y, mw, 4, pal);
-    canvas.fill_stroke_rounded_rect(
-        cx + cw - 40,
-        6,
-        20,
-        8,
-        3.0,
-        1.1,
-        if pal.is_ink { pal.slot } else { GBC_IR_WINDOW },
-        pal.outline,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_gbc_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 6.0, mx, mw, pal);
-    draw_thumb_notch(canvas, mx + mw / 2, front_y, 38, 5, pal);
-    canvas.fill_rect_blend(
-        cx + 12,
-        front_y + 7,
-        cw - 24,
-        1,
-        pal.detail_stroke(shift_color(GBC_TEAL, -28)),
-    );
-
-    draw_screw_well(canvas, (cx + 22) as f32, (front_y + 15) as f32, pal);
-    draw_screw_well(canvas, (cx + cw - 22) as f32, (front_y + 15) as f32, pal);
-
-    let pill_w = 40;
-    canvas.fill_stroke_rounded_rect(
-        cx + (cw - pill_w) / 2,
-        front_y + 9,
-        pill_w,
-        9,
-        4.5,
-        1.0,
-        pal.tint(shift_color(GBC_TEAL, -12)),
-        pal.detail_stroke(shift_color(GBC_TEAL, -38)),
-    );
-
-    let sticker_w = (cw * 44 / 100).max(92);
-    let sticker_x = cx + (cw - sticker_w) / 2;
-    draw_rear_model_sticker(
-        canvas,
-        sticker_x,
-        front_y + 22,
-        sticker_w,
-        26,
-        Color::rgb(52, 58, 66),
-        pal,
-    );
-
-    let door_w = (cw * 54 / 100).max(108);
-    let door_x = cx + (cw - door_w) / 2;
-    let door_y = front_y + 52;
-    let door_h = (front_h - 54).max(14);
-    canvas.fill_stroke_rounded_rect(
-        door_x,
-        door_y,
-        door_w,
-        door_h,
-        5.0,
-        1.2,
-        pal.tint(shift_color(GBC_TEAL, -10)),
-        pal.detail_stroke(shift_color(GBC_TEAL, -40)),
-    );
-    canvas.fill_stroke_rounded_rect(
-        cx + cw / 2 - 12,
-        door_y - 3,
-        24,
-        6,
-        2.0,
-        1.0,
-        pal.tint(shift_color(GBC_TEAL, -18)),
-        pal.outline,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_gba_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    let trig_w = (cw * 15 / 100).max(40);
-    draw_shoulder_triggers(canvas, cx, cw, trig_w, 18, 9.0, GBA_TRIGGER_GREY, pal);
-    draw_deck_back_box(canvas, cx, GBA_DECK_TOP_Y, cw, ch, 20.0, pal);
-    draw_flush_top_bay(canvas, mx, GBA_DECK_TOP_Y, slot_y, mw, 3, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_gba_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 12.0, mx, mw, pal);
-
-    let contour_col = pal.detail_stroke(shift_color(GBA_INDIGO, -32));
-    canvas.fill_stroke_rounded_rect(
-        cx + 12,
-        front_y + 10,
-        (cw * 20 / 100).max(52),
-        front_h - 14,
-        14.0,
-        1.1,
-        pal.tint(shift_color(GBA_INDIGO, -6)),
-        contour_col,
-    );
-    canvas.fill_stroke_rounded_rect(
-        cx + cw - (cw * 20 / 100).max(52) - 12,
-        front_y + 10,
-        (cw * 20 / 100).max(52),
-        front_h - 14,
-        14.0,
-        1.1,
-        pal.tint(shift_color(GBA_INDIGO, -6)),
-        contour_col,
-    );
-
-    draw_screw_well(canvas, (cx + 22) as f32, (front_y + 14) as f32, pal);
-    draw_screw_well(canvas, (cx + cw - 22) as f32, (front_y + 14) as f32, pal);
-    draw_screw_well(canvas, (cx + 42) as f32, (front_y + 46) as f32, pal);
-    draw_screw_well(canvas, (cx + cw - 42) as f32, (front_y + 46) as f32, pal);
-
-    let door_w = (cw * 38 / 100).max(110);
-    let door_x = cx + (cw - door_w) / 2;
-    let door_y = front_y + 10;
-    let door_h = (front_h - 14).max(36);
-    canvas.fill_stroke_rounded_rect(
-        door_x,
-        door_y,
-        door_w,
-        door_h,
-        5.0,
-        1.3,
-        pal.tint(shift_color(GBA_INDIGO, -10)),
-        pal.outline,
-    );
-    canvas.fill_stroke_rounded_rect(
-        cx + cw / 2 - 12,
-        front_y + 6,
-        24,
-        6,
-        2.0,
-        1.0,
-        pal.tint(shift_color(GBA_INDIGO, -20)),
-        pal.outline,
-    );
-
-    let sticker_w = (door_w - 24).max(76);
-    let sticker_x = cx + (cw - sticker_w) / 2;
-    draw_rear_model_sticker(
-        canvas,
-        sticker_x,
-        front_y + 18,
-        sticker_w,
-        28,
-        Color::rgb(62, 56, 118),
-        pal,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_ds_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    let trig_w = (cw * 16 / 100).max(42);
-    draw_shoulder_triggers(canvas, cx, cw, trig_w, 15, 7.0, DS_TRIGGER_GREY, pal);
-    draw_deck_back_box(canvas, cx, 6, cw, ch, 14.0, pal);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 3, 2.5, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_ds_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 10.0, mx, mw, pal);
-
-    let hinge_y = front_y + 18;
-    canvas.fill_rect_blend(
-        cx + 12,
-        hinge_y,
-        cw - 24,
-        2,
-        pal.detail_stroke(Color::rgb(192, 196, 204)),
-    );
-    canvas.fill_stroke_rounded_rect(
-        cx + cw / 2 - 42,
-        hinge_y - 4,
-        84,
-        9,
-        4.5,
-        1.0,
-        pal.body,
-        pal.detail_stroke(Color::rgb(176, 180, 190)),
-    );
-
-    draw_led_dot(
-        canvas,
-        (cx + cw - 22) as f32,
-        (front_y + 12) as f32,
-        2.6,
-        LED_GREEN,
-        led_active,
-        pal,
-    );
-    draw_led_dot(
-        canvas,
-        (cx + cw - 32) as f32,
-        (front_y + 12) as f32,
-        2.6,
-        LED_GREEN,
-        false,
-        pal,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_ps1_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 5, cw, ch, 6.0, pal);
-
-    let lid_r = (mw as f32 * 0.44).min(86.0);
-    let lid_stroke = if color_luma(pal.body) < 110 {
-        shift_color(pal.body, 22)
-    } else {
-        shift_color(pal.body, -46)
-    };
-    canvas.stroke_circle(
-        cx as f32 + cw as f32 * 0.5,
-        slot_y as f32 + 12.0,
-        lid_r,
-        1.5,
-        pal.detail_stroke(lid_stroke),
-    );
-    draw_slot_cavity(canvas, mx, slot_y, mw, 4, 2.5, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_ps1_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 5.0, mx, mw, pal);
-
-    let btn_y = (front_y + 22) as f32;
-    let btn_fill = pal.tint(if color_luma(pal.body) < 110 {
-        shift_color(pal.body, 16)
-    } else {
-        shift_color(pal.body, -18)
-    });
-    canvas.fill_circle((cx + 30) as f32, btn_y, 11.0, btn_fill);
-    canvas.stroke_circle((cx + 30) as f32, btn_y, 11.0, 1.3, pal.outline);
-
-    canvas.fill_circle((cx + 54) as f32, btn_y + 3.0, 6.5, btn_fill);
-    canvas.stroke_circle((cx + 54) as f32, btn_y + 3.0, 6.5, 1.2, pal.outline);
-
-    draw_led_dot(
-        canvas,
-        (cx + 72) as f32,
-        btn_y - 4.0,
-        3.0,
-        LED_GREEN,
-        led_active,
-        pal,
-    );
-
-    let open_x = (cx + cw - 30) as f32;
-    canvas.fill_circle(open_x, btn_y, 11.0, btn_fill);
-    canvas.stroke_circle(open_x, btn_y, 11.0, 1.3, pal.outline);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_dreamcast_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 5, cw, ch, 14.0, pal);
-
-    let lid_r = (mw as f32 * 0.44).min(86.0);
-    canvas.stroke_circle(
-        cx as f32 + cw as f32 * 0.5,
-        slot_y as f32 + 12.0,
-        lid_r,
-        1.5,
-        pal.detail_stroke(shift_color(DC_ALABASTER, -44)),
-    );
-
-    let vent_w = ((mx - cx) - 18).max(14);
-    draw_vent_louvers(canvas, cx + 10, 11, vent_w, 3, 5, pal);
-    draw_vent_louvers(canvas, cx + cw - 10 - vent_w, 11, vent_w, 3, 5, pal);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 4, 3.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_dreamcast_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 12.0, mx, mw, pal);
-
-    canvas.fill_stroke_rounded_rect(
-        cx + 22,
-        front_y + 12,
-        24,
-        14,
-        6.0,
-        1.2,
-        pal.tint(shift_color(DC_ALABASTER, -14)),
-        pal.outline,
-    );
-    canvas.fill_stroke_rounded_rect(
-        cx + cw - 46,
-        front_y + 12,
-        24,
-        14,
-        6.0,
-        1.2,
-        pal.tint(shift_color(DC_ALABASTER, -14)),
-        pal.outline,
-    );
-
-    draw_led_triangle(
-        canvas,
-        cx + cw / 2,
-        front_y + 14,
-        7,
-        10,
-        DC_ORANGE_LED,
-        led_active,
-        pal,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_segacd_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 5, cw, ch, 8.0, pal);
-
-    let lid_r = (mw as f32 * 0.44).min(86.0);
-    let lid_stroke = if pal.is_ink {
-        pal.outline
-    } else {
-        shift_color(SEGACD_BLACK, 24)
-    };
-    canvas.stroke_circle(
-        cx as f32 + cw as f32 * 0.5,
-        slot_y as f32 + 12.0,
-        lid_r,
-        1.5,
-        lid_stroke,
-    );
-
-    let side_w = ((mx - cx) - 18).max(14);
-    draw_vent_louvers(canvas, cx + 10, 11, side_w, 3, 5, pal);
-    draw_vent_louvers(canvas, mx + mw + 8, 11, side_w, 3, 5, pal);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 5, 2.5, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_segacd_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 6.0, mx, mw, pal);
-
-    draw_led_dot(
-        canvas,
-        (cx + 24) as f32,
-        (front_y + 18) as f32,
-        3.2,
-        LED_GREEN,
-        led_active,
-        pal,
-    );
-    draw_led_dot(
-        canvas,
-        (cx + 38) as f32,
-        (front_y + 18) as f32,
-        3.2,
-        LED_RED,
-        led_active,
-        pal,
-    );
-
-    let trim_w = (cw * 46 / 100).max(96);
-    let trim_x = cx + (cw - trim_w) / 2;
-    let trim_y = front_y + 14;
-    let blue_col = if pal.is_ink {
-        pal.outline
-    } else {
-        SEGACD_BLUE_TRIM
-    };
-    let silver_col = if pal.is_ink {
-        pal.outline.with_alpha(150)
-    } else {
-        SEGACD_SILVER_TRIM
-    };
-    canvas.fill_rounded_rect(trim_x, trim_y, trim_w, 4, 1.5, blue_col);
-    canvas.fill_rounded_rect(trim_x + 10, trim_y + 6, trim_w - 20, 2, 1.0, silver_col);
-
-    canvas.fill_stroke_rounded_rect(
-        cx + cw - 42,
-        front_y + 12,
-        20,
-        12,
-        3.0,
-        1.1,
-        pal.tint(shift_color(SEGACD_BLACK, 18)),
-        pal.outline,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_psp_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    let trig_w = (cw * 18 / 100).max(46);
-    draw_shoulder_triggers(canvas, cx, cw, trig_w, 16, 8.0, PSP_TRIGGER_SMOKE, pal);
-    draw_deck_back_box(canvas, cx, 6, cw, ch, 20.0, pal);
-
-    let trim_col = if pal.is_ink {
-        pal.outline
-    } else {
-        PSP_SILVER_TRIM
-    };
-    canvas.fill_rect_blend(cx + 22, 10, cw - 44, 2, trim_col);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 4, 3.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_psp_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 14.0, mx, mw, pal);
-    let trim_col = if pal.is_ink {
-        pal.outline
-    } else {
-        PSP_SILVER_TRIM
-    };
-    canvas.fill_rect_blend(cx + 24, front_y + 6, cw - 48, 2, trim_col);
-    canvas.fill_stroke_rounded_rect(
-        cx + 36,
-        front_y + 16,
-        cw - 72,
-        front_h - 18,
-        8.0,
-        1.1,
-        pal.tint(Color::rgb(18, 20, 24)),
-        pal.outline,
-    );
-    draw_led_dot(
-        canvas,
-        (cx + cw - 24) as f32,
-        (front_y + 24) as f32,
-        3.2,
-        LED_GREEN,
-        led_active,
-        pal,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_tg16_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 5, cw, ch, 7.0, pal);
-    let vent_w = ((mx - cx) - 18).max(16);
-    draw_vent_louvers(canvas, cx + 10, 10, vent_w, 4, 4, pal);
-    draw_vent_louvers(canvas, mx + mw + 8, 10, vent_w, 4, 4, pal);
-    canvas.fill_rect_blend(
-        cx + 10,
-        slot_y - 10,
-        cw - 20,
-        3,
-        if pal.is_ink { pal.outline } else { TG16_ORANGE },
-    );
-    draw_slot_cavity(canvas, mx, slot_y, mw, 4, 2.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_tg16_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 6.0, mx, mw, pal);
-    canvas.fill_rect_blend(
-        cx + 10,
-        front_y + 7,
-        cw - 20,
-        4,
-        if pal.is_ink { pal.outline } else { TG16_ORANGE },
-    );
-    draw_slider_switch(
-        canvas,
-        cx + 22,
-        front_y + 16,
-        22,
-        11,
-        led_active,
-        Color::rgb(68, 72, 82),
-        pal,
-    );
-    draw_led_dot(
-        canvas,
-        (cx + 54) as f32,
-        (front_y + 22) as f32,
-        3.2,
-        LED_AMBER_RED,
-        led_active,
-        pal,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_gg_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 5, cw, ch, 22.0, pal);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 5, 3.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_gg_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 14.0, mx, mw, pal);
-    draw_led_dot(
-        canvas,
-        (cx + 26) as f32,
-        (front_y + 20) as f32,
-        3.2,
-        LED_RED,
-        led_active,
-        pal,
-    );
-
-    let pip_start = cx + cw / 2 - 18;
-    for (idx, col) in GG_RGB_PIPS.iter().enumerate() {
-        let px = pip_start + idx as i32 * 14;
-        let pip_col = if pal.is_ink { pal.outline } else { *col };
-        canvas.fill_stroke_rounded_rect(px, front_y + 16, 10, 6, 2.0, 0.9, pip_col, pal.outline);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_ngpc_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 5, cw, ch, 18.0, pal);
-    canvas.fill_rect_blend(
-        cx + 18,
-        9,
-        cw - 36,
-        2,
-        if pal.is_ink { pal.outline } else { NGPC_SILVER },
-    );
-    canvas.stroke_circle((cx + 22) as f32, 16.0, 4.0, 1.3, pal.outline);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 4, 3.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_ngpc_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 10.0, mx, mw, pal);
-    canvas.fill_rect_blend(
-        cx + 20,
-        front_y + 6,
-        cw - 40,
-        2,
-        if pal.is_ink { pal.outline } else { NGPC_SILVER },
-    );
-    draw_led_dot(
-        canvas,
-        (cx + cw - 24) as f32,
-        (front_y + 22) as f32,
-        3.2,
-        LED_GREEN,
-        led_active,
-        pal,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_ws_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 5, cw, ch, 14.0, pal);
-    canvas.fill_stroke_rounded_rect(
-        cx + 12,
-        3,
-        18,
-        6,
-        2.0,
-        1.0,
-        pal.tint(shift_color(WS_PEARL_BLUE, -28)),
-        pal.outline,
-    );
-    draw_slot_cavity(canvas, mx, slot_y, mw, 3, 2.5, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_ws_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 10.0, mx, mw, pal);
-    draw_slider_switch(
-        canvas,
-        cx + 22,
-        front_y + 12,
-        18,
-        9,
-        true,
-        shift_color(WS_PEARL_BLUE, -24),
-        pal,
-    );
-    draw_led_dot(
-        canvas,
-        (cx + cw - 24) as f32,
-        (front_y + 20) as f32,
-        3.2,
-        LED_GREEN,
-        led_active,
-        pal,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_mvs_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 4, cw, ch, 6.0, pal);
-    canvas.fill_rect_blend(
-        cx + 14,
-        10,
-        cw - 28,
-        2,
-        if pal.is_ink { pal.outline } else { MVS_GOLD },
-    );
-    draw_slot_cavity(canvas, mx, slot_y, mw, 8, 3.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_mvs_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 5.0, mx, mw, pal);
-    canvas.fill_rect_blend(
-        cx + 14,
-        front_y + 7,
-        cw - 28,
-        3,
-        if pal.is_ink { pal.outline } else { MVS_GOLD },
-    );
-    draw_slider_switch(
-        canvas,
-        cx + 24,
-        front_y + 16,
-        10,
-        22,
-        true,
-        Color::rgb(78, 82, 92),
-        pal,
-    );
-    draw_led_dot(
-        canvas,
-        (cx + cw - 26) as f32,
-        (front_y + 22) as f32,
-        3.6,
-        LED_RED,
-        led_active,
-        pal,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_pico_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 4, cw, ch, 12.0, pal);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 4, 3.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_pico_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 8.0, mx, mw, pal);
-    let dot_start = cx + 24;
-    for (idx, col) in PICO_RAINBOW.iter().enumerate() {
-        let px = dot_start + idx as i32 * 14;
-        let dot_col = if pal.is_ink { pal.outline } else { *col };
-        canvas.fill_circle((px + 4) as f32, (front_y + 20) as f32, 3.8, dot_col);
-    }
-    draw_led_dot(
-        canvas,
-        (cx + cw - 24) as f32,
-        (front_y + 20) as f32,
-        3.6,
-        PICO_MINT_LED,
-        led_active,
-        pal,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_generic_back(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    cw: i32,
-    ch: i32,
-    slot_y: i32,
-    mx: i32,
-    mw: i32,
-    pal: &ConsolePalette,
-) {
-    draw_deck_back_box(canvas, cx, 4, cw, ch, 10.0, pal);
-    draw_slot_cavity(canvas, mx, slot_y, mw, 5, 3.0, pal);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_generic_front(
-    canvas: &mut PixelCanvas,
-    cx: i32,
-    front_y: i32,
-    cw: i32,
-    front_h: i32,
-    mx: i32,
-    mw: i32,
-    led_active: bool,
-    pal: &ConsolePalette,
-) {
-    draw_front_lip_shell(canvas, cx, front_y, cw, front_h, 6.0, mx, mw, pal);
-    draw_vent_louvers(canvas, cx + 18, front_y + 13, 34, 4, 5, pal);
-    draw_led_dot(
-        canvas,
-        (cx + cw - 24) as f32,
-        (front_y + 20) as f32,
-        3.5,
-        pal.theme_led,
-        led_active,
-        pal,
-    );
 }
 
 #[cfg(test)]
@@ -3215,6 +735,26 @@ mod tests {
                     deck_x + deck_w
                 );
             }
+        }
+    }
+
+    #[test]
+    fn front_console_layers_stay_transparent_above_slot_line() {
+        let registry = ThemeRegistry::builtin_only();
+        let theme = registry
+            .get(registry.find_index("single-zen"))
+            .resolved_for_appearance(AppearanceMode::Dark);
+        let g = LayoutGeometry::new(720, 480, theme.layout);
+        let slot_local_y = (g.console_slot_y - g.console_y).max(1) as usize;
+
+        for shape in ALL_SHAPES {
+            let front = render_console_front_for_shape(720, 480, &theme, shape, true);
+            let upper_bytes = slot_local_y * front.width as usize * 4;
+            let (upper_px, _) = front.data[..upper_bytes].as_chunks::<4>();
+            assert!(
+                upper_px.iter().all(|px| px[3] == 0),
+                "{shape:?} front SVG drew non-transparent pixels above slot_y={slot_local_y}"
+            );
         }
     }
 }

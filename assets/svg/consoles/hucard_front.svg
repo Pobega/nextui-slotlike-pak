@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <rect x="22" y="39" width="356" height="79" rx="8" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <rect x="34" y="44" width="332" height="7" rx="2" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <rect x="108" y="55" width="184" height="10" rx="2" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <rect x="42" y="72" width="144" height="32" rx="4" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="200" y="72" width="158" height="32" rx="4" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="60" y="82" width="44" height="12" rx="3" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <circle cx="332" cy="88" r="9" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <circle cx="332" cy="88" r="4" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+</svg>

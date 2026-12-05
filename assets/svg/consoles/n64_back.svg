@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="n64BackGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="55%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+  <path d="M 18 114 C 24 44, 52 10, 118 8 L 282 8 C 348 10, 376 44, 382 114 Z"
+        fill="url(#n64BackGrad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 68 20 Q 200 10 332 20 L 342 46 L 58 46 Z" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="64" y="25" width="272" height="24" rx="5" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="88" y="13" width="60" height="4" rx="2" fill="{{DETAIL}}" opacity="0.5"/>
+  <rect x="252" y="13" width="60" height="4" rx="2" fill="{{DETAIL}}" opacity="0.5"/>
+</svg>

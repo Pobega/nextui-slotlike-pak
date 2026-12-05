@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <rect x="16" y="10" width="368" height="104" rx="10" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <circle cx="200" cy="48" r="94" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.4"/>
+  <rect x="28" y="18" width="48" height="10" rx="3" fill="{{DETAIL}}" opacity="0.5"/>
+  <rect x="324" y="18" width="48" height="10" rx="3" fill="{{DETAIL}}" opacity="0.5"/>
+  <rect x="86" y="25" width="228" height="24" rx="5" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+</svg>

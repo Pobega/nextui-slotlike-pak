@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="genFrontGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="35%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+  <rect x="14" y="39" width="372" height="79" rx="10" fill="url(#genFrontGrad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <rect x="28" y="45" width="344" height="8" rx="3" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <rect x="34" y="61" width="118" height="28" rx="6" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="52" y="72" width="56" height="5" rx="2.5" fill="{{DETAIL}}"/>
+  <rect x="74" y="68" width="12" height="13" rx="2" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <rect x="176" y="65" width="110" height="20" rx="4" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="186" y="72" width="90" height="5" rx="2" fill="{{ACCENT2}}"/>
+  <circle cx="332" cy="75" r="10" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <circle cx="332" cy="75" r="4.5" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+</svg>

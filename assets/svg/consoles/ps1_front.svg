@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <rect x="14" y="39" width="372" height="79" rx="10" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <path d="M 102 39 A 104 44 0 0 0 298 39 Z" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.4"/>
+  <circle cx="52" cy="74" r="16" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <circle cx="92" cy="76" r="10" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <circle cx="342" cy="74" r="18" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="136" y="92" width="128" height="8" rx="4" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <circle cx="52" cy="50" r="8" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <circle cx="52" cy="50" r="3.5" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+</svg>

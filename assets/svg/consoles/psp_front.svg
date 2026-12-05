@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <path d="M 12 46 C 12 40, 26 39, 44 39 L 356 39 C 374 39, 388 40, 388 46 L 388 118 L 12 118 Z"
+        fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <rect x="24" y="42" width="58" height="12" rx="6" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <rect x="318" y="42" width="58" height="12" rx="6" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <path d="M 102 39 A 104 38 0 0 0 298 39 Z" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="150" y="43" width="100" height="6" rx="3" fill="{{ACCENT2}}"/>
+  <rect x="78" y="76" width="244" height="30" rx="10" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <circle cx="352" cy="82" r="9" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <circle cx="352" cy="82" r="4" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+</svg>

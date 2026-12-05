@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="n64FrontGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="35%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+  <path d="M 14 118 C 20 56, 32 41, 64 39 L 336 39 C 368 41, 380 56, 386 118 Z"
+        fill="url(#n64FrontGrad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 48 64 C 48 49, 108 49, 108 64 L 108 112 L 48 112 Z" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <path d="M 292 64 C 292 49, 352 49, 352 64 L 352 112 L 292 112 Z" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="138" y="45" width="124" height="58" rx="12" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="164" y="54" width="72" height="14" rx="7" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <circle cx="200" cy="85" r="10" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <circle cx="200" cy="85" r="4.5" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+</svg>
