@@ -1,3 +1,4 @@
+pub mod cache;
 pub mod client;
 pub mod hasher;
 pub mod logo_label;
@@ -13,11 +14,15 @@ use image::RgbaImage;
 
 use crate::config::NextUiPaths;
 use crate::library::{resolve_launch_rom_path, GameEntry};
-use crate::scraper::client::{
-    clean_rom_title, ensure_config_template, ArtOptionKind, GameMatch, ScrapeError,
-    ScraperCredentials, ScreenScraperClient,
+use crate::scraper::cache::{
+    encode_cached_artwork, meta_hash_key, meta_search_key, ScraperCache, META_TTL_SECS,
+    SEARCH_TTL_SECS,
 };
-use crate::scraper::hasher::hash_rom_cached;
+use crate::scraper::client::{
+    clean_rom_title, ensure_config_template, load_regions_preference, ArtOptionKind,
+    CachedGameRecord, GameMatch, ScrapeError, ScraperCredentials, ScreenScraperClient,
+};
+use crate::scraper::hasher::{hash_rom_cached, lookup_cached_hashes};
 use crate::scraper::logo_label::synthesize_logo_label;
 use crate::scraper::systems::{ScrapeKind, SystemSpec};
 
@@ -97,7 +102,6 @@ impl PrinterWorker {
         let worker_cancelled = Arc::clone(&cancelled);
 
         let handle = thread::spawn(move || worker_loop(cmd_rx, evt_tx, worker_cancelled));
-
         Self {
             cmd_tx: Some(cmd_tx),
             evt_rx,
@@ -124,11 +128,46 @@ impl PrinterWorker {
     }
 }
 
+pub fn has_cached_lookup(game: &GameEntry, spec: SystemSpec, paths: &NextUiPaths) -> bool {
+    let db_path = paths.scraper_cache_db_path();
+    if !db_path.is_file() {
+        return false;
+    }
+    let Some(cache) = ScraperCache::open(&db_path) else {
+        return false;
+    };
+
+    let target_rom = resolve_launch_rom_path(&game.rom_path);
+    if let Some(hashes) = lookup_cached_hashes(&target_rom, &paths.sdcard, &paths.hash_cache_path())
+    {
+        if let Some(crc) = hashes.crc32.as_deref() {
+            let hash_key = meta_hash_key(spec.system_id, crc, hashes.md5.as_deref());
+            if cache.has_meta_key(&hash_key, META_TTL_SECS) {
+                return true;
+            }
+        }
+    }
+
+    let query = clean_rom_title(&game.raw_name);
+    let search_key = meta_search_key(spec.system_id, &query);
+    cache.has_meta_key(&search_key, SEARCH_TTL_SECS)
+}
+
 fn load_client(paths: &NextUiPaths) -> Result<ScreenScraperClient, ScrapeError> {
     let cfg_path = paths.scraper_config_path();
     let _ = ensure_config_template(&cfg_path);
     let creds = ScraperCredentials::load(&cfg_path)?;
     Ok(ScreenScraperClient::new(creds))
+}
+
+fn ensure_disk_cache<'a>(
+    slot: &'a mut Option<ScraperCache>,
+    paths: &NextUiPaths,
+) -> Option<&'a mut ScraperCache> {
+    if slot.is_none() {
+        *slot = ScraperCache::open(&paths.scraper_cache_db_path());
+    }
+    slot.as_mut()
 }
 
 fn worker_loop(
@@ -137,12 +176,13 @@ fn worker_loop(
     cancelled: Arc<AtomicBool>,
 ) {
     let mut download_cache: HashMap<String, Vec<u8>> = HashMap::new();
+    let mut disk_cache: Option<ScraperCache> = None;
 
     while let Ok(cmd) = cmd_rx.recv() {
         match cmd {
             PrinterCommand::Shutdown => break,
             PrinterCommand::LookupGame { game, spec, paths } => {
-                handle_lookup_game(&game, spec, &paths, &evt_tx, &cancelled);
+                handle_lookup_game(&game, spec, &paths, &mut disk_cache, &evt_tx, &cancelled);
             }
             PrinterCommand::SearchTitle {
                 system_id,
@@ -150,7 +190,15 @@ fn worker_loop(
                 query,
                 paths,
             } => {
-                handle_search_title(system_id, kind, &query, &paths, &evt_tx, &cancelled);
+                handle_search_title(
+                    system_id,
+                    kind,
+                    &query,
+                    &paths,
+                    &mut disk_cache,
+                    &evt_tx,
+                    &cancelled,
+                );
             }
             PrinterCommand::FetchPreview {
                 key,
@@ -173,7 +221,14 @@ fn worker_loop(
                     canvas_h,
                     circular,
                 };
-                handle_fetch_preview(req, &paths, &mut download_cache, &evt_tx, &cancelled);
+                handle_fetch_preview(
+                    req,
+                    &paths,
+                    &mut download_cache,
+                    &mut disk_cache,
+                    &evt_tx,
+                    &cancelled,
+                );
             }
         }
     }
@@ -183,17 +238,10 @@ fn handle_lookup_game(
     game: &GameEntry,
     spec: SystemSpec,
     paths: &NextUiPaths,
+    disk_cache: &mut Option<ScraperCache>,
     evt_tx: &Sender<PrinterEvent>,
     cancelled: &AtomicBool,
 ) {
-    let client = match load_client(paths) {
-        Ok(c) => c,
-        Err(e) => {
-            let _ = evt_tx.send(PrinterEvent::Error(e));
-            return;
-        }
-    };
-
     if cancelled.load(Ordering::Relaxed) {
         return;
     }
@@ -213,20 +261,90 @@ fn handle_lookup_game(
     if cancelled.load(Ordering::Relaxed) {
         return;
     }
-    let _ = evt_tx.send(PrinterEvent::Status(
-        "Searching ScreenScraper...".to_string(),
-    ));
 
-    if hashes.crc32.is_some() {
-        match client.lookup_by_hash(spec.system_id, spec.kind, &hashes) {
-            Ok(Some(matched)) => {
+    let regions = load_regions_preference(&paths.scraper_config_path());
+    let hash_key = hashes
+        .crc32
+        .as_deref()
+        .map(|crc| meta_hash_key(spec.system_id, crc, hashes.md5.as_deref()));
+
+    if let Some(key) = &hash_key {
+        if let Some(cache) = ensure_disk_cache(disk_cache, paths) {
+            if let Some(rec) = cache.get_json::<CachedGameRecord>(key, META_TTL_SECS) {
                 if !cancelled.load(Ordering::Relaxed) {
-                    let _ = evt_tx.send(PrinterEvent::Matched(matched));
+                    let _ = evt_tx.send(PrinterEvent::Matched(
+                        rec.into_game_match(spec.kind, &regions),
+                    ));
                 }
                 return;
             }
-            Ok(None) => {}
+        }
+    }
+
+    let query = clean_rom_title(&game.raw_name);
+    let search_key = meta_search_key(spec.system_id, &query);
+    let mut client_opt: Option<ScreenScraperClient> = None;
+
+    if hashes.crc32.is_some() {
+        match load_client(paths) {
+            Ok(client) => {
+                let _ = evt_tx.send(PrinterEvent::Status(
+                    "Searching ScreenScraper...".to_string(),
+                ));
+                match client.lookup_record_by_hash(spec.system_id, &hashes) {
+                    Ok(Some(rec)) => {
+                        if let Some(key) = &hash_key {
+                            if let Some(cache) = ensure_disk_cache(disk_cache, paths) {
+                                cache.put_json(key, &rec);
+                            }
+                        }
+                        if !cancelled.load(Ordering::Relaxed) {
+                            let _ = evt_tx.send(PrinterEvent::Matched(
+                                rec.into_game_match(spec.kind, &regions),
+                            ));
+                        }
+                        return;
+                    }
+                    Ok(None) => {
+                        client_opt = Some(client);
+                    }
+                    Err(e) => {
+                        if let Some(cache) = ensure_disk_cache(disk_cache, paths) {
+                            if let Some(recs) = cache
+                                .get_json::<Vec<CachedGameRecord>>(&search_key, SEARCH_TTL_SECS)
+                            {
+                                let matches: Vec<GameMatch> = recs
+                                    .into_iter()
+                                    .map(|r| r.into_game_match(spec.kind, &regions))
+                                    .collect();
+                                if !cancelled.load(Ordering::Relaxed) {
+                                    let _ = evt_tx.send(PrinterEvent::Candidates(matches));
+                                }
+                                return;
+                            }
+                        }
+                        if !cancelled.load(Ordering::Relaxed) {
+                            let _ = evt_tx.send(PrinterEvent::Error(e));
+                        }
+                        return;
+                    }
+                }
+            }
             Err(e) => {
+                if let Some(cache) = ensure_disk_cache(disk_cache, paths) {
+                    if let Some(recs) =
+                        cache.get_json::<Vec<CachedGameRecord>>(&search_key, SEARCH_TTL_SECS)
+                    {
+                        let matches: Vec<GameMatch> = recs
+                            .into_iter()
+                            .map(|r| r.into_game_match(spec.kind, &regions))
+                            .collect();
+                        if !cancelled.load(Ordering::Relaxed) {
+                            let _ = evt_tx.send(PrinterEvent::Candidates(matches));
+                        }
+                        return;
+                    }
+                }
                 if !cancelled.load(Ordering::Relaxed) {
                     let _ = evt_tx.send(PrinterEvent::Error(e));
                 }
@@ -238,11 +356,50 @@ fn handle_lookup_game(
     if cancelled.load(Ordering::Relaxed) {
         return;
     }
-    let query = clean_rom_title(&game.raw_name);
-    match client.search_by_title(spec.system_id, spec.kind, &query) {
-        Ok(candidates) => {
+
+    if let Some(cache) = ensure_disk_cache(disk_cache, paths) {
+        if let Some(recs) = cache.get_json::<Vec<CachedGameRecord>>(&search_key, SEARCH_TTL_SECS) {
+            let matches: Vec<GameMatch> = recs
+                .into_iter()
+                .map(|r| r.into_game_match(spec.kind, &regions))
+                .collect();
             if !cancelled.load(Ordering::Relaxed) {
-                let _ = evt_tx.send(PrinterEvent::Candidates(candidates));
+                let _ = evt_tx.send(PrinterEvent::Candidates(matches));
+            }
+            return;
+        }
+    }
+
+    let client = match client_opt {
+        Some(c) => c,
+        None => match load_client(paths) {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = evt_tx.send(PrinterEvent::Error(e));
+                return;
+            }
+        },
+    };
+
+    if cancelled.load(Ordering::Relaxed) {
+        return;
+    }
+    let _ = evt_tx.send(PrinterEvent::Status(
+        "Searching ScreenScraper...".to_string(),
+    ));
+    match client.search_records_by_title(spec.system_id, spec.kind, &query) {
+        Ok(recs) => {
+            if !recs.is_empty() {
+                if let Some(cache) = ensure_disk_cache(disk_cache, paths) {
+                    cache.put_json(&search_key, &recs);
+                }
+            }
+            let matches: Vec<GameMatch> = recs
+                .into_iter()
+                .map(|r| r.into_game_match(spec.kind, &regions))
+                .collect();
+            if !cancelled.load(Ordering::Relaxed) {
+                let _ = evt_tx.send(PrinterEvent::Candidates(matches));
             }
         }
         Err(e) => {
@@ -258,6 +415,7 @@ fn handle_search_title(
     kind: ScrapeKind,
     query: &str,
     paths: &NextUiPaths,
+    disk_cache: &mut Option<ScraperCache>,
     evt_tx: &Sender<PrinterEvent>,
     cancelled: &AtomicBool,
 ) {
@@ -274,10 +432,21 @@ fn handle_search_title(
     let _ = evt_tx.send(PrinterEvent::Status(
         "Searching ScreenScraper...".to_string(),
     ));
-    match client.search_by_title(system_id, kind, query) {
-        Ok(candidates) => {
+    let regions = load_regions_preference(&paths.scraper_config_path());
+    match client.search_records_by_title(system_id, kind, query) {
+        Ok(recs) => {
+            if !recs.is_empty() {
+                if let Some(cache) = ensure_disk_cache(disk_cache, paths) {
+                    let search_key = meta_search_key(system_id, &clean_rom_title(query));
+                    cache.put_json(&search_key, &recs);
+                }
+            }
+            let matches: Vec<GameMatch> = recs
+                .into_iter()
+                .map(|r| r.into_game_match(kind, &regions))
+                .collect();
             if !cancelled.load(Ordering::Relaxed) {
-                let _ = evt_tx.send(PrinterEvent::Candidates(candidates));
+                let _ = evt_tx.send(PrinterEvent::Candidates(matches));
             }
         }
         Err(e) => {
@@ -303,6 +472,7 @@ fn handle_fetch_preview(
     req: PreviewRequest,
     paths: &NextUiPaths,
     download_cache: &mut HashMap<String, Vec<u8>>,
+    disk_cache: &mut Option<ScraperCache>,
     evt_tx: &Sender<PrinterEvent>,
     cancelled: &AtomicBool,
 ) {
@@ -310,8 +480,29 @@ fn handle_fetch_preview(
         return;
     }
 
-    let raw_bytes = if let Some(cached) = download_cache.get(&req.url) {
-        cached.clone()
+    let decoded = if let Some(cached) = download_cache.get(&req.url) {
+        match image::load_from_memory(cached) {
+            Ok(img) => img.to_rgba8(),
+            Err(e) => {
+                let _ = evt_tx.send(PrinterEvent::Error(ScrapeError::Network(format!(
+                    "invalid cached artwork: {e}"
+                ))));
+                return;
+            }
+        }
+    } else if let Some(disk_bytes) =
+        ensure_disk_cache(disk_cache, paths).and_then(|c| c.get_art(&req.url))
+    {
+        download_cache.insert(req.url.clone(), disk_bytes.clone());
+        match image::load_from_memory(&disk_bytes) {
+            Ok(img) => img.to_rgba8(),
+            Err(e) => {
+                let _ = evt_tx.send(PrinterEvent::Error(ScrapeError::Network(format!(
+                    "invalid disk cached artwork: {e}"
+                ))));
+                return;
+            }
+        }
     } else {
         let client = match load_client(paths) {
             Ok(c) => c,
@@ -321,33 +512,38 @@ fn handle_fetch_preview(
             }
         };
         let _ = evt_tx.send(PrinterEvent::Status("Downloading artwork...".to_string()));
-        match client.download_image(&req.url) {
-            Ok(bytes) => {
-                download_cache.insert(req.url.clone(), bytes.clone());
-                bytes
-            }
+        let raw_bytes = match client.download_image(&req.url) {
+            Ok(bytes) => bytes,
             Err(e) => {
                 if !cancelled.load(Ordering::Relaxed) {
                     let _ = evt_tx.send(PrinterEvent::Error(e));
                 }
                 return;
             }
+        };
+        let decoded = match image::load_from_memory(&raw_bytes) {
+            Ok(img) => img.to_rgba8(),
+            Err(e) => {
+                let _ = evt_tx.send(PrinterEvent::Error(ScrapeError::Network(format!(
+                    "invalid artwork image: {e}"
+                ))));
+                return;
+            }
+        };
+        if let Ok(compact) = encode_cached_artwork(&decoded) {
+            if let Some(cache) = ensure_disk_cache(disk_cache, paths) {
+                cache.put_art(&req.url, &compact);
+            }
+            download_cache.insert(req.url.clone(), compact);
+        } else {
+            download_cache.insert(req.url.clone(), raw_bytes);
         }
+        decoded
     };
 
     if cancelled.load(Ordering::Relaxed) {
         return;
     }
-
-    let decoded = match image::load_from_memory(&raw_bytes) {
-        Ok(img) => img.to_rgba8(),
-        Err(e) => {
-            let _ = evt_tx.send(PrinterEvent::Error(ScrapeError::Network(format!(
-                "invalid artwork image: {e}"
-            ))));
-            return;
-        }
-    };
 
     let image = if req.kind == ArtOptionKind::LogoLabel {
         synthesize_logo_label(

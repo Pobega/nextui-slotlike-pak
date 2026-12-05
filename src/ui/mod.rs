@@ -21,25 +21,29 @@ use crate::media_style::MediaStyle;
 use crate::osd::HardwareOsd;
 use crate::power::{enter_sleep_and_wait_for_wake, PowerEvent, PowerMonitor};
 use crate::preview;
+use crate::scraper::cache::ScraperCache;
 use crate::scraper::client::{
     clean_rom_title, save_printed_png, ArtOption, ArtOptionKind, GameMatch, ScrapeError,
 };
 use crate::scraper::logo_label::{logo_preset_name, LOGO_PRESET_COUNT};
 use crate::scraper::systems::{resolve_system, ScrapeKind, SystemSpec};
-use crate::scraper::{PreviewKey, PrinterCommand, PrinterEvent, PrinterWorker};
+use crate::scraper::{has_cached_lookup, PreviewKey, PrinterCommand, PrinterEvent, PrinterWorker};
 use crate::sdl::{
     self, Color, SdlContext, SdlRect, SdlRenderer, SdlWindow, SDL_INIT_AUDIO, SDL_INIT_JOYSTICK,
     SDL_INIT_VIDEO,
 };
 use crate::text::TextEngine;
 use crate::theme::{Theme, ThemeRegistry};
-use crate::ui::anim::{BackdropBlend, InsertPhase, LaunchAnimKind, ScreenFade, Spring, ToastState};
+use crate::ui::anim::{
+    BackdropBlend, InsertPhase, LaunchAnimKind, PrinterBenchPhase, ScreenFade, Spring, ToastState,
+    PRINTER_FEED_PRINT_SECS, PRINT_ADMIRE_END_S, PRINT_APPLY_END_S,
+};
 use crate::ui::draw::{
     console_rise_progress, draw_backdrop, draw_carousel, draw_console_back, draw_console_front,
-    draw_empty_state, draw_focus_caption, draw_hardware_osd, draw_header, draw_label_printer_error,
-    draw_label_printer_loading, draw_label_printer_preview, draw_menu_overlay,
-    draw_overlay_footer_hints, draw_picker_overlay, draw_toast, LabelPrinterPreviewView,
-    SystemStatus, UiMetrics, WifiStatus,
+    draw_empty_state, draw_focus_caption, draw_hardware_osd, draw_header,
+    draw_label_printer_workbench, draw_menu_overlay, draw_overlay_footer_hints,
+    draw_picker_overlay, draw_toast, ErrorSheet, FlyingStickerView, SystemStatus, TitlePickerSheet,
+    UiMetrics, WifiStatus, WorkbenchView,
 };
 
 const FRAME_BUDGET_MS: u32 = 16;
@@ -146,6 +150,7 @@ enum MenuAction {
     AddGame,
     OpenLabelPrinter,
     RemoveGame,
+    ClearLabelCache,
     CycleTheme,
     CycleAppearance,
     ToggleBootHook,
@@ -658,6 +663,16 @@ fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBa
             remove_current_from_shelf(app, sfx);
             app.overlay = OverlayMode::None;
         }
+        MenuAction::ClearLabelCache => {
+            let db_path = app.paths.scraper_cache_db_path();
+            if let Err(err) = ScraperCache::clear(&db_path) {
+                sfx.play(SoundEffect::Back);
+                app.toast.show(format!("Failed to clear cache: {err}"));
+            } else {
+                sfx.play(SoundEffect::Toggle);
+                app.toast.show("Cleared label cache");
+            }
+        }
         MenuAction::CycleTheme => {
             cycle_theme(app, 1, sfx);
         }
@@ -778,6 +793,11 @@ fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction
                 items.push(("Label Printer".to_string(), MenuAction::OpenLabelPrinter));
                 items.push(("Remove Game".to_string(), MenuAction::RemoveGame));
             }
+            let db_bytes = ScraperCache::db_size_bytes(&app.paths.scraper_cache_db_path());
+            items.push((
+                format!("Clear Label Cache ({})", format_bytes_human(db_bytes)),
+                MenuAction::ClearLabelCache,
+            ));
         }
         MenuPage::Settings => {
             items.push((
@@ -1474,6 +1494,18 @@ fn format_option_pill(
     }
 }
 
+fn format_bytes_human(bytes: u64) -> String {
+    const KB: u64 = 1024;
+    const MB: u64 = 1024 * 1024;
+    if bytes < KB {
+        format!("{bytes} B")
+    } else if bytes < MB {
+        format!("{} KB", (bytes + KB / 2) / KB)
+    } else {
+        format!("{:.1} MB", bytes as f64 / MB as f64)
+    }
+}
+
 fn open_label_printer(app: &mut AppState, sfx: &mut SoundBank) {
     let Some(game) = app.current_game().cloned() else {
         return;
@@ -1483,19 +1515,21 @@ fn open_label_printer(app: &mut AppState, sfx: &mut SoundBank) {
         app.toast.show("Label Printer unavailable in preview mode");
         return;
     }
-    if !matches!(app.status.wifi, WifiStatus::Connected(_)) {
-        app.status = SystemStatus::read_live();
-    }
-    if !matches!(app.status.wifi, WifiStatus::Connected(_)) {
-        sfx.play(SoundEffect::Back);
-        app.toast.show("Connect to WiFi to open Label Printer");
-        return;
-    }
     let Some(spec) = resolve_system(&game) else {
         sfx.play(SoundEffect::Back);
         app.toast.show("Unsupported system for Label Printer");
         return;
     };
+    if !matches!(app.status.wifi, WifiStatus::Connected(_)) {
+        app.status = SystemStatus::read_live();
+    }
+    if !matches!(app.status.wifi, WifiStatus::Connected(_))
+        && !has_cached_lookup(&game, spec, &app.paths)
+    {
+        sfx.play(SoundEffect::Back);
+        app.toast.show("Connect to WiFi to open Label Printer");
+        return;
+    }
 
     let worker = PrinterWorker::new();
     worker.send(PrinterCommand::LookupGame {

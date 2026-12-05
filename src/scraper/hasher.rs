@@ -188,6 +188,28 @@ fn hash_single_zip_entry(rom_path: &Path) -> io::Result<Option<RomHashes>> {
     }))
 }
 
+pub fn lookup_cached_hashes(
+    rom_path: &Path,
+    sdcard_root: &Path,
+    cache_path: &Path,
+) -> Option<RomHashes> {
+    let rel_path = sanitize_tsv_field(
+        &rom_path
+            .strip_prefix(sdcard_root)
+            .unwrap_or(rom_path)
+            .to_string_lossy(),
+    );
+    let cache = load_hash_cache(cache_path);
+    let hit = cache.get(&rel_path)?;
+    Some(RomHashes {
+        rom_nom: hit.rom_nom.clone(),
+        size: hit.size,
+        crc32: Some(hit.crc32.clone()),
+        md5: Some(hit.md5.clone()),
+        sha1: Some(hit.sha1.clone()),
+    })
+}
+
 pub fn hash_rom_cached(
     rom_path: &Path,
     sdcard_root: &Path,

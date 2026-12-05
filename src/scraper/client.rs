@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use image::imageops::{resize, FilterType};
 use image::{ImageFormat, RgbaImage};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::cart_renderer::trim_transparent_rgba;
@@ -20,7 +21,7 @@ const SS_BASE_URL: &str = "https://api.screenscraper.fr/api2";
 const SOFT_NAME: &str = "slotlike";
 const HTTP_TIMEOUT_SECS: u64 = 20;
 const BACKOFF_DELAYS_MS: [u64; 3] = [600, 1400, 3000];
-const MAX_PRINTED_DIM: u32 = 500;
+pub(crate) const MAX_PRINTED_DIM: u32 = 500;
 const DEFAULT_REGIONS: [&str; 4] = ["us", "wor", "eu", "jp"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,6 +59,36 @@ pub struct ScraperCredentials {
     pub regions: Vec<String>,
 }
 
+fn parse_regions_csv(val: &str) -> Option<Vec<String>> {
+    let parsed: Vec<String> = val
+        .split(',')
+        .map(|r| r.trim().to_ascii_lowercase())
+        .filter(|r| !r.is_empty())
+        .collect();
+    (!parsed.is_empty()).then_some(parsed)
+}
+
+pub fn load_regions_preference(config_path: &Path) -> Vec<String> {
+    let mut regions: Vec<String> = DEFAULT_REGIONS.iter().map(|s| (*s).to_string()).collect();
+    if let Ok(raw) = fs::read_to_string(config_path) {
+        for line in raw.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
+            }
+            let Some((key, val)) = trimmed.split_once('=') else {
+                continue;
+            };
+            if key.trim().eq_ignore_ascii_case("regions") {
+                if let Some(parsed) = parse_regions_csv(val.trim()) {
+                    regions = parsed;
+                }
+            }
+        }
+    }
+    regions
+}
+
 impl ScraperCredentials {
     pub fn load(config_path: &Path) -> Result<Self, ScrapeError> {
         let (mut dev_id, mut dev_password) = baked_dev_credentials().unwrap_or_default();
@@ -84,12 +115,7 @@ impl ScraperCredentials {
                     "ssid" => ssid = v.to_string(),
                     "sspassword" => sspassword = v.to_string(),
                     "regions" => {
-                        let parsed: Vec<String> = v
-                            .split(',')
-                            .map(|r| r.trim().to_ascii_lowercase())
-                            .filter(|r| !r.is_empty())
-                            .collect();
-                        if !parsed.is_empty() {
+                        if let Some(parsed) = parse_regions_csv(v) {
                             regions = parsed;
                         }
                     }
@@ -251,14 +277,41 @@ fn pick_regional_text(entries: Option<&Value>, preferred: &[String]) -> (String,
     })
 }
 
-#[derive(Clone, Debug)]
-struct RawMedia {
-    media_type: String,
-    region: String,
-    url: String,
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CachedMedia {
+    pub media_type: String,
+    pub region: String,
+    pub url: String,
 }
 
-fn extract_medias(jeu: &Value) -> Vec<RawMedia> {
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CachedGameRecord {
+    pub id: String,
+    pub title: String,
+    pub region: String,
+    pub year: String,
+    pub medias: Vec<CachedMedia>,
+}
+
+impl CachedGameRecord {
+    pub fn into_game_match(&self, kind: ScrapeKind, regions: &[String]) -> GameMatch {
+        GameMatch {
+            id: self.id.clone(),
+            title: self.title.clone(),
+            region: self.region.clone(),
+            year: self.year.clone(),
+            cover_options: build_cover_options(&self.medias, kind, regions),
+            disc_options: build_disc_options(&self.medias, kind, regions),
+        }
+    }
+
+    pub fn has_art_for(&self, kind: ScrapeKind, regions: &[String]) -> bool {
+        let gm = self.into_game_match(kind, regions);
+        !gm.cover_options.is_empty() || !gm.disc_options.is_empty()
+    }
+}
+
+fn extract_medias(jeu: &Value) -> Vec<CachedMedia> {
     let Some(list) = jeu.get("medias").and_then(Value::as_array) else {
         return Vec::new();
     };
@@ -280,7 +333,7 @@ fn extract_medias(jeu: &Value) -> Vec<RawMedia> {
             .unwrap_or("")
             .trim()
             .to_ascii_lowercase();
-        out.push(RawMedia {
+        out.push(CachedMedia {
             media_type: media_type.trim().to_string(),
             region,
             url: url.to_string(),
@@ -290,7 +343,7 @@ fn extract_medias(jeu: &Value) -> Vec<RawMedia> {
 }
 
 fn collect_sorted_options(
-    medias: &[RawMedia],
+    medias: &[CachedMedia],
     media_type: &str,
     kind: ArtOptionKind,
     label: &str,
@@ -298,7 +351,7 @@ fn collect_sorted_options(
     seen_urls: &mut HashSet<String>,
     out: &mut Vec<ArtOption>,
 ) {
-    let mut matching: Vec<(usize, usize, &RawMedia)> = medias
+    let mut matching: Vec<(usize, usize, &CachedMedia)> = medias
         .iter()
         .enumerate()
         .filter(|(_, m)| m.media_type.eq_ignore_ascii_case(media_type))
@@ -325,7 +378,7 @@ fn collect_sorted_options(
 }
 
 fn build_cover_options(
-    medias: &[RawMedia],
+    medias: &[CachedMedia],
     kind: ScrapeKind,
     regions: &[String],
 ) -> Vec<ArtOption> {
@@ -376,7 +429,11 @@ fn build_cover_options(
     out
 }
 
-fn build_disc_options(medias: &[RawMedia], kind: ScrapeKind, regions: &[String]) -> Vec<ArtOption> {
+fn build_disc_options(
+    medias: &[CachedMedia],
+    kind: ScrapeKind,
+    regions: &[String],
+) -> Vec<ArtOption> {
     if kind != ScrapeKind::OpticalDisc {
         return Vec::new();
     }
@@ -403,7 +460,7 @@ fn build_disc_options(medias: &[RawMedia], kind: ScrapeKind, regions: &[String])
     out
 }
 
-fn parse_jeu_value(jeu: &Value, kind: ScrapeKind, regions: &[String]) -> Option<GameMatch> {
+fn parse_jeu_record(jeu: &Value, regions: &[String]) -> Option<CachedGameRecord> {
     let id = jeu.get("id").and_then(value_as_string)?;
     let (title, title_region) = pick_regional_text(jeu.get("noms"), regions);
     if title.is_empty() {
@@ -417,11 +474,7 @@ fn parse_jeu_value(jeu: &Value, kind: ScrapeKind, regions: &[String]) -> Option<
         .unwrap_or("")
         .to_string();
 
-    let medias = extract_medias(jeu);
-    let cover_options = build_cover_options(&medias, kind, regions);
-    let disc_options = build_disc_options(&medias, kind, regions);
-
-    Some(GameMatch {
+    Some(CachedGameRecord {
         id,
         title,
         region: if title_region.is_empty() {
@@ -430,15 +483,18 @@ fn parse_jeu_value(jeu: &Value, kind: ScrapeKind, regions: &[String]) -> Option<
             title_region.to_ascii_uppercase()
         },
         year,
-        cover_options,
-        disc_options,
+        medias: extract_medias(jeu),
     })
 }
 
-pub fn parse_game_info_json(json: &str, kind: ScrapeKind, regions: &[String]) -> Option<GameMatch> {
+pub fn parse_game_info_record(json: &str, regions: &[String]) -> Option<CachedGameRecord> {
     let root: Value = serde_json::from_str(json).ok()?;
     let jeu = root.get("response")?.get("jeu")?;
-    parse_jeu_value(jeu, kind, regions)
+    parse_jeu_record(jeu, regions)
+}
+
+pub fn parse_game_info_json(json: &str, kind: ScrapeKind, regions: &[String]) -> Option<GameMatch> {
+    parse_game_info_record(json, regions).map(|rec| rec.into_game_match(kind, regions))
 }
 
 fn normalize_tokens(text: &str) -> Vec<String> {
@@ -477,12 +533,12 @@ fn title_similarity_score(query: &str, candidate: &str) -> u32 {
     score
 }
 
-pub fn parse_search_results_json(
+pub fn parse_search_records(
     json: &str,
     query: &str,
     kind: ScrapeKind,
     regions: &[String],
-) -> Vec<GameMatch> {
+) -> Vec<CachedGameRecord> {
     let Ok(root) = serde_json::from_str::<Value>(json) else {
         return Vec::new();
     };
@@ -494,14 +550,14 @@ pub fn parse_search_results_json(
         return Vec::new();
     };
 
-    let mut ranked: Vec<(bool, u32, usize, GameMatch)> = jeux
+    let mut ranked: Vec<(bool, u32, usize, CachedGameRecord)> = jeux
         .iter()
         .enumerate()
         .filter_map(|(idx, jeu)| {
-            let candidate = parse_jeu_value(jeu, kind, regions)?;
-            let has_art = !candidate.cover_options.is_empty() || !candidate.disc_options.is_empty();
-            let sim = title_similarity_score(query, &candidate.title);
-            Some((has_art, sim, idx, candidate))
+            let rec = parse_jeu_record(jeu, regions)?;
+            let has_art = rec.has_art_for(kind, regions);
+            let sim = title_similarity_score(query, &rec.title);
+            Some((has_art, sim, idx, rec))
         })
         .collect();
 
@@ -510,7 +566,19 @@ pub fn parse_search_results_json(
             .then_with(|| b.1.cmp(&a.1))
             .then(a.2.cmp(&b.2))
     });
-    ranked.into_iter().map(|(_, _, _, m)| m).collect()
+    ranked.into_iter().map(|(_, _, _, rec)| rec).collect()
+}
+
+pub fn parse_search_results_json(
+    json: &str,
+    query: &str,
+    kind: ScrapeKind,
+    regions: &[String],
+) -> Vec<GameMatch> {
+    parse_search_records(json, query, kind, regions)
+        .into_iter()
+        .map(|rec| rec.into_game_match(kind, regions))
+        .collect()
 }
 
 fn url_encode(raw: &str) -> String {
@@ -615,12 +683,11 @@ impl ScreenScraperClient {
         Err(ScrapeError::RateLimited)
     }
 
-    pub fn lookup_by_hash(
+    pub fn lookup_record_by_hash(
         &self,
         system_id: u32,
-        kind: ScrapeKind,
         hashes: &RomHashes,
-    ) -> Result<Option<GameMatch>, ScrapeError> {
+    ) -> Result<Option<CachedGameRecord>, ScrapeError> {
         let mut url = format!(
             "{SS_BASE_URL}/jeuInfos.php?{}&systemeid={system_id}&romnom={}&romtaille={}",
             self.base_query_params(),
@@ -641,15 +708,26 @@ impl ScreenScraperClient {
             return Ok(None);
         };
         let text = String::from_utf8_lossy(&bytes);
-        Ok(parse_game_info_json(&text, kind, &self.creds.regions))
+        Ok(parse_game_info_record(&text, &self.creds.regions))
     }
 
-    pub fn search_by_title(
+    pub fn lookup_by_hash(
+        &self,
+        system_id: u32,
+        kind: ScrapeKind,
+        hashes: &RomHashes,
+    ) -> Result<Option<GameMatch>, ScrapeError> {
+        Ok(self
+            .lookup_record_by_hash(system_id, hashes)?
+            .map(|rec| rec.into_game_match(kind, &self.creds.regions)))
+    }
+
+    pub fn search_records_by_title(
         &self,
         system_id: u32,
         kind: ScrapeKind,
         query: &str,
-    ) -> Result<Vec<GameMatch>, ScrapeError> {
+    ) -> Result<Vec<CachedGameRecord>, ScrapeError> {
         let url = format!(
             "{SS_BASE_URL}/jeuRecherche.php?{}&systemeid={system_id}&recherche={}",
             self.base_query_params(),
@@ -659,12 +737,25 @@ impl ScreenScraperClient {
             return Ok(Vec::new());
         };
         let text = String::from_utf8_lossy(&bytes);
-        Ok(parse_search_results_json(
+        Ok(parse_search_records(
             &text,
             query,
             kind,
             &self.creds.regions,
         ))
+    }
+
+    pub fn search_by_title(
+        &self,
+        system_id: u32,
+        kind: ScrapeKind,
+        query: &str,
+    ) -> Result<Vec<GameMatch>, ScrapeError> {
+        Ok(self
+            .search_records_by_title(system_id, kind, query)?
+            .into_iter()
+            .map(|rec| rec.into_game_match(kind, &self.creds.regions))
+            .collect())
     }
 
     pub fn download_image(&self, url: &str) -> Result<Vec<u8>, ScrapeError> {
@@ -899,5 +990,46 @@ mod tests {
         assert_eq!(decoded.height(), 500);
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cached_game_record_roundtrips_json_and_reranks_regions() {
+        let rec = CachedGameRecord {
+            id: "42".to_string(),
+            title: "Chrono Trigger".to_string(),
+            region: "US".to_string(),
+            year: "1995".to_string(),
+            medias: vec![
+                CachedMedia {
+                    media_type: "support-texture".to_string(),
+                    region: "jp".to_string(),
+                    url: "https://example.test/jp.png".to_string(),
+                },
+                CachedMedia {
+                    media_type: "support-texture".to_string(),
+                    region: "us".to_string(),
+                    url: "https://example.test/us.png".to_string(),
+                },
+                CachedMedia {
+                    media_type: "wheel".to_string(),
+                    region: "eu".to_string(),
+                    url: "https://example.test/eu_wheel.png".to_string(),
+                },
+            ],
+        };
+
+        let json = serde_json::to_string(&rec).unwrap();
+        let restored: CachedGameRecord = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored, rec);
+
+        let jp_first =
+            restored.into_game_match(ScrapeKind::Cartridge, &["jp".to_string(), "us".to_string()]);
+        assert_eq!(jp_first.cover_options[0].url, "https://example.test/jp.png");
+        assert_eq!(jp_first.cover_options[1].url, "https://example.test/us.png");
+
+        let us_first =
+            restored.into_game_match(ScrapeKind::Cartridge, &["us".to_string(), "jp".to_string()]);
+        assert_eq!(us_first.cover_options[0].url, "https://example.test/us.png");
+        assert_eq!(us_first.cover_options[1].url, "https://example.test/jp.png");
     }
 }

@@ -109,6 +109,10 @@ impl NextUiPaths {
     pub fn hash_cache_path(&self) -> PathBuf {
         self.userdata.join("slotlike-cache").join("hashes.tsv")
     }
+
+    pub fn scraper_cache_db_path(&self) -> PathBuf {
+        self.userdata.join("slotlike-cache").join("ss_cache.redb")
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
