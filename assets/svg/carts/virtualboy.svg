@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 200">
+  <defs>
+    <linearGradient id="vb-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="vb-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.76"/>
+    </linearGradient>
+    <!-- Upper grey body + slightly inset lower black dust-cover cap -->
+    <path id="vb-shell-path" d="M 9.8 0.6 L 198.2 0.6 Q 207.4 0.6 207.4 9.8 L 207.4 164.5 Q 207.4 167.0 204.9 167.0 L 203.0 167.0 L 203.0 196.0 Q 203.0 199.4 199.6 199.4 L 8.4 199.4 Q 5.0 199.4 5.0 196.0 L 5.0 167.0 L 3.1 167.0 Q 0.6 167.0 0.6 164.5 L 0.6 9.8 Q 0.6 0.6 9.8 0.6 Z"/>
+    <clipPath id="vb-clip">
+      <use href="#vb-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#vb-shell-path" fill="url(#vb-body)"/>
+  <g clip-path="url(#vb-clip)" opacity="{{SHADED_A}}">
+    <!-- Subtle raised side rail strips -->
+    <rect x="2.0" y="6.0" width="15.0" height="158.0" rx="2.0" fill="{{GROOVE_LIGHT}}" fill-opacity="0.14"/>
+    <rect x="191.0" y="6.0" width="15.0" height="158.0" rx="2.0" fill="{{GROOVE_LIGHT}}" fill-opacity="0.11"/>
+    <use href="#vb-shell-path" fill="none" stroke="url(#vb-bevel)" stroke-width="4.0"/>
+    <use href="#vb-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#vb-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Left & right vertical rail seams + top horizontal lip -->
+  <line x1="18.3" y1="4.0" x2="18.3" y2="164.5" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="19.5" y1="4.0" x2="19.5" y2="164.5" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9"/>
+  <line x1="189.7" y1="4.0" x2="189.7" y2="164.5" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="188.5" y1="4.0" x2="188.5" y2="164.5" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9"/>
+  <line x1="20.5" y1="9.6" x2="187.5" y2="9.6" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.34" stroke-width="1.0" opacity="{{SHADED_A}}"/>
+  <line x1="20.5" y1="9.6" x2="187.5" y2="9.6" stroke="{{SEAM_DARK}}" stroke-opacity="0.48" stroke-width="1.0" opacity="{{INK_A}}"/>
+
+  <!-- Molded center down-triangle above the dust cap -->
+  <polygon points="97.0,151.8 111.0,151.8 104.0,159.0" fill="{{GROOVE_LIGHT}}" fill-opacity="{{GROOVE_LIGHT_A}}"/>
+  <polygon points="97.0,151.0 111.0,151.0 104.0,158.2" fill="{{TRI_FILL}}" fill-opacity="{{TRI_A}}"/>
+
+  <!-- Matte-black bottom dust-cover cap -->
+  <g opacity="{{SHADED_A}}">
+    <rect x="5.0" y="167.0" width="198.0" height="32.4" rx="3.5" fill="#202227"/>
+    <rect x="7.0" y="167.0" width="194.0" height="2.0" fill="#0e0f12" fill-opacity="0.75"/>
+    <rect x="9.0" y="169.0" width="190.0" height="1.0" fill="#4a4e58" fill-opacity="0.4"/>
+    <rect x="9.0" y="196.6" width="190.0" height="1.0" fill="#40444c" fill-opacity="0.36"/>
+    <!-- Subtle embossed center grip rectangle -->
+    <rect x="62.5" y="176.2" width="83.0" height="13.6" rx="2.0" fill="#16181c" fill-opacity="0.54"/>
+    <rect x="64.5" y="189.0" width="79.0" height="1.0" fill="#464a54" fill-opacity="0.32"/>
+  </g>
+  <g opacity="{{INK_A}}">
+    <rect x="6.0" y="167.0" width="196.0" height="31.5" rx="2.5" fill="{{OUTLINE}}" fill-opacity="0.88"/>
+    <line x1="5.0" y1="167.0" x2="203.0" y2="167.0" stroke="{{OUTLINE}}" stroke-width="1.3"/>
+  </g>
+</svg>

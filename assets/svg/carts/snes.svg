@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 150">
+  <defs>
+    <linearGradient id="snes-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="snes-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.78"/>
+    </linearGradient>
+    <linearGradient id="snes-bay-shadow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{GROOVE_DARK}}" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="{{GROOVE_DARK}}" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="snes-lock-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{GROOVE_DARK}}" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="{{GROOVE_DARK}}" stop-opacity="0.06"/>
+    </linearGradient>
+    <path id="snes-shell-path" d="M 37.8 0.0 L 202.2 0.0 Q 205.2 0.0 205.2 3.0 L 205.2 4.8 L 237.2 4.8 Q 239.7 4.8 239.7 7.3 L 239.7 147.5 Q 239.7 149.7 237.5 149.7 L 2.5 149.7 Q 0.3 149.7 0.3 147.5 L 0.3 7.3 Q 0.3 4.8 2.8 4.8 L 34.8 4.8 L 34.8 3.0 Q 34.8 0.0 37.8 0.0 Z"/>
+    <clipPath id="snes-clip">
+      <use href="#snes-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#snes-shell-path" fill="url(#snes-body)"/>
+  <g clip-path="url(#snes-clip)" opacity="{{SHADED_A}}">
+    <use href="#snes-shell-path" fill="none" stroke="url(#snes-bevel)" stroke-width="4.2"/>
+    <use href="#snes-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#snes-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- 5 symmetric side wing grooves -->
+  <g fill="{{GROOVE_DARK}}" fill-opacity="{{GROOVE_DARK_A}}">
+    <rect x="2.2" y="25.5" width="31.2" height="2.4"/>
+    <rect x="2.2" y="50.25" width="31.2" height="2.4"/>
+    <rect x="2.2" y="75.0" width="31.2" height="2.4"/>
+    <rect x="2.2" y="99.75" width="31.2" height="2.4"/>
+    <rect x="2.2" y="124.5" width="31.2" height="2.4"/>
+    <rect x="206.6" y="25.5" width="31.2" height="2.4"/>
+    <rect x="206.6" y="50.25" width="31.2" height="2.4"/>
+    <rect x="206.6" y="75.0" width="31.2" height="2.4"/>
+    <rect x="206.6" y="99.75" width="31.2" height="2.4"/>
+    <rect x="206.6" y="124.5" width="31.2" height="2.4"/>
+  </g>
+  <g fill="{{GROOVE_LIGHT}}" fill-opacity="{{GROOVE_LIGHT_A}}">
+    <rect x="2.2" y="27.9" width="31.2" height="1.1"/>
+    <rect x="2.2" y="52.65" width="31.2" height="1.1"/>
+    <rect x="2.2" y="77.4" width="31.2" height="1.1"/>
+    <rect x="2.2" y="102.15" width="31.2" height="1.1"/>
+    <rect x="2.2" y="126.9" width="31.2" height="1.1"/>
+    <rect x="206.6" y="27.9" width="31.2" height="1.1"/>
+    <rect x="206.6" y="52.65" width="31.2" height="1.1"/>
+    <rect x="206.6" y="77.4" width="31.2" height="1.1"/>
+    <rect x="206.6" y="102.15" width="31.2" height="1.1"/>
+    <rect x="206.6" y="126.9" width="31.2" height="1.1"/>
+  </g>
+
+  <!-- Two bottom wing screw holes -->
+  <g opacity="{{SHADED_A}}">
+    <circle cx="17.3" cy="136.5" r="3.2" fill="{{GROOVE_DARK}}" fill-opacity="0.62"/>
+    <circle cx="17.3" cy="136.5" r="1.5" fill="{{OUTLINE}}" fill-opacity="0.55"/>
+    <circle cx="222.7" cy="136.5" r="3.2" fill="{{GROOVE_DARK}}" fill-opacity="0.62"/>
+    <circle cx="222.7" cy="136.5" r="1.5" fill="{{OUTLINE}}" fill-opacity="0.55"/>
+  </g>
+  <g opacity="{{INK_A}}" fill="none" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2">
+    <circle cx="17.3" cy="136.5" r="3.1"/>
+    <circle cx="222.7" cy="136.5" r="3.1"/>
+  </g>
+
+  <!-- Full-height vertical center spine seams -->
+  <line x1="34.2" y1="6.3" x2="34.2" y2="148.2" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="35.4" y1="6.3" x2="35.4" y2="148.2" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9"/>
+  <line x1="205.8" y1="6.3" x2="205.8" y2="148.2" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="204.6" y1="6.3" x2="204.6" y2="148.2" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9"/>
+
+  <!-- Lower recessed front bay -->
+  <g opacity="{{SHADED_A}}">
+    <rect x="44" y="94.5" width="152" height="9" fill="url(#snes-bay-shadow)"/>
+    <line x1="43.2" y1="92.8" x2="196.8" y2="92.8" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.55" stroke-width="1.0"/>
+    <line x1="43.2" y1="93.8" x2="196.8" y2="93.8" stroke="{{GROOVE_DARK}}" stroke-opacity="0.68" stroke-width="1.2"/>
+    <line x1="43.2" y1="93.8" x2="43.2" y2="148.2" stroke="{{SEAM_DARK}}" stroke-opacity="0.65" stroke-width="1.1"/>
+    <line x1="44.3" y1="94.8" x2="44.3" y2="148.2" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.48" stroke-width="0.9"/>
+    <line x1="196.8" y1="93.8" x2="196.8" y2="148.2" stroke="{{SEAM_DARK}}" stroke-opacity="0.65" stroke-width="1.1"/>
+    <line x1="195.7" y1="94.8" x2="195.7" y2="148.2" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.48" stroke-width="0.9"/>
+  </g>
+  <rect x="43.2" y="93.8" width="153.6" height="54.4" rx="2.2" fill="none" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2" opacity="{{INK_A}}"/>
+
+  <!-- Center recessed console lock slot -->
+  <g opacity="{{SHADED_A}}">
+    <rect x="96.5" y="94.8" width="47" height="31" fill="url(#snes-lock-grad)"/>
+    <line x1="96" y1="95.0" x2="144" y2="95.0" stroke="{{GROOVE_DARK}}" stroke-opacity="0.72" stroke-width="1.8"/>
+    <line x1="96.5" y1="94.5" x2="96.5" y2="126" stroke="{{GROOVE_DARK}}" stroke-opacity="0.6" stroke-width="1.5"/>
+    <line x1="143.2" y1="94.5" x2="143.2" y2="126" stroke="{{GROOVE_DARK}}" stroke-opacity="0.35" stroke-width="1.0"/>
+    <line x1="144.2" y1="94.5" x2="144.2" y2="126.5" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.6" stroke-width="1.0"/>
+    <line x1="96" y1="126.2" x2="144.5" y2="126.2" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.55" stroke-width="1.0"/>
+  </g>
+  <rect x="96" y="94.5" width="48" height="31.5" rx="1.5" fill="none" stroke="{{OUTLINE}}" stroke-opacity="0.72" stroke-width="1.15" opacity="{{INK_A}}"/>
+</svg>

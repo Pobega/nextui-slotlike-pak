@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 234 150">
+  <defs>
+    <linearGradient id="sms-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="sms-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.65"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.72"/>
+    </linearGradient>
+    <!-- Authentic SMS shell with 3 side rib notches at y = 44.25, 48.75, 53.25 -->
+    <path id="sms-shell-path" d="M 3.0 0.0 L 231.0 0.0 Q 233.6 0.0 233.6 2.6 L 233.6 43.2 L 230.2 43.2 L 230.2 45.3 L 233.6 45.3 L 233.6 47.7 L 230.2 47.7 L 230.2 49.8 L 233.6 49.8 L 233.6 52.2 L 230.2 52.2 L 230.2 54.3 L 233.6 54.3 L 233.6 147.0 Q 233.6 149.6 231.0 149.6 L 3.0 149.6 Q 0.4 149.6 0.4 147.0 L 0.4 54.3 L 3.8 54.3 L 3.8 52.2 L 0.4 52.2 L 0.4 49.8 L 3.8 49.8 L 3.8 47.7 L 0.4 47.7 L 0.4 45.3 L 3.8 45.3 L 3.8 43.2 L 0.4 43.2 L 0.4 2.6 Q 0.4 0.0 3.0 0.0 Z"/>
+    <clipPath id="sms-clip">
+      <use href="#sms-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#sms-shell-path" fill="url(#sms-body)"/>
+  <g clip-path="url(#sms-clip)" opacity="{{SHADED_A}}">
+    <use href="#sms-shell-path" fill="none" stroke="url(#sms-bevel)" stroke-width="3.6"/>
+    <use href="#sms-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#sms-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- 3 full-width horizontal grip ribs below the slim SMS label strip -->
+  <g fill="{{GROOVE_DARK}}" fill-opacity="{{GROOVE_DARK_A}}">
+    <rect x="2.0" y="43.3" width="230.0" height="1.9"/>
+    <rect x="2.0" y="47.8" width="230.0" height="1.9"/>
+    <rect x="2.0" y="52.3" width="230.0" height="1.9"/>
+  </g>
+  <g fill="{{GROOVE_LIGHT}}" fill-opacity="{{GROOVE_LIGHT_A}}" opacity="{{SHADED_A}}">
+    <rect x="2.0" y="45.2" width="230.0" height="0.95"/>
+    <rect x="2.0" y="49.7" width="230.0" height="0.95"/>
+    <rect x="2.0" y="54.2" width="230.0" height="0.95"/>
+  </g>
+</svg>

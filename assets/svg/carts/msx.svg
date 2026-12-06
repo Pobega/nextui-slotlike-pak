@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 234 150">
+  <defs>
+    <linearGradient id="msx-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="msx-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.65"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.72"/>
+    </linearGradient>
+    <pattern id="msx-ribs-shaded" width="30" height="3.6" patternUnits="userSpaceOnUse" y="21.0">
+      <rect x="0" y="0.0" width="30" height="1.3" fill="{{GROOVE_DARK}}"/>
+      <rect x="0" y="1.3" width="30" height="0.8" fill="{{GROOVE_LIGHT}}" fill-opacity="0.52"/>
+    </pattern>
+    <pattern id="msx-ribs-ink" width="30" height="4.2" patternUnits="userSpaceOnUse" y="21.0">
+      <rect x="0" y="0.0" width="30" height="1.0" fill="{{GROOVE_DARK}}" fill-opacity="{{GROOVE_DARK_A}}"/>
+    </pattern>
+    <path id="msx-shell-path" d="M 8.0 0.0 L 226.0 0.0 Q 233.6 0.0 233.6 7.6 L 233.6 144.8 Q 233.6 149.6 228.8 149.6 L 5.2 149.6 Q 0.4 149.6 0.4 144.8 L 0.4 7.6 Q 0.4 0.0 8.0 0.0 Z"/>
+    <clipPath id="msx-clip">
+      <use href="#msx-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#msx-shell-path" fill="url(#msx-body)"/>
+  <g clip-path="url(#msx-clip)" opacity="{{SHADED_A}}">
+    <use href="#msx-shell-path" fill="none" stroke="url(#msx-bevel)" stroke-width="3.6"/>
+    <use href="#msx-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#msx-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Shoulder seams above side grip bands -->
+  <line x1="3.2" y1="18.0" x2="29.5" y2="18.0" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.1"/>
+  <line x1="3.2" y1="19.1" x2="29.5" y2="19.1" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.8"/>
+  <line x1="204.5" y1="18.0" x2="230.8" y2="18.0" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.1"/>
+  <line x1="204.5" y1="19.1" x2="230.8" y2="19.1" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.8"/>
+
+  <!-- Dense horizontal side grip ribs (left interrupted cleanly around finger dimple) -->
+  <g opacity="{{SHADED_A}}">
+    <rect x="3.2" y="21.0" width="26.3" height="78.0" fill="url(#msx-ribs-shaded)"/>
+    <rect x="3.2" y="117.5" width="26.3" height="6.0" fill="url(#msx-ribs-shaded)"/>
+    <rect x="204.5" y="21.0" width="26.3" height="102.5" fill="url(#msx-ribs-shaded)"/>
+  </g>
+  <g opacity="{{INK_A}}">
+    <rect x="3.2" y="21.0" width="26.3" height="77.5" fill="url(#msx-ribs-ink)"/>
+    <rect x="3.2" y="117.5" width="26.3" height="6.0" fill="url(#msx-ribs-ink)"/>
+    <rect x="204.5" y="21.0" width="26.3" height="102.5" fill="url(#msx-ribs-ink)"/>
+  </g>
+
+  <!-- Lower-left recessed finger dimple (clean 3-layer recess, zero bright halo) -->
+  <g opacity="{{SHADED_A}}">
+    <circle cx="17.4" cy="108.6" r="7.4" fill="{{GROOVE_LIGHT}}" fill-opacity="0.44"/>
+    <circle cx="16.4" cy="107.6" r="7.4" fill="{{GROOVE_DARK}}" fill-opacity="0.74"/>
+    <circle cx="16.8" cy="108.0" r="6.4" fill="{{RECESS}}"/>
+  </g>
+  <circle cx="16.8" cy="108.0" r="7.0" fill="{{SHELL}}" stroke="{{OUTLINE}}" stroke-width="1.25" opacity="{{INK_A}}"/>
+
+  <!-- Label border seams -->
+  <line x1="32.0" y1="1.0" x2="32.0" y2="114.5" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.1"/>
+  <line x1="202.0" y1="1.0" x2="202.0" y2="114.5" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.1"/>
+  <line x1="32.0" y1="114.5" x2="202.0" y2="114.5" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.1"/>
+
+  <!-- Wide bottom centered molded down-triangle -->
+  <g opacity="{{SHADED_A}}">
+    <polygon points="72.5,127.6 161.5,127.6 117.0,139.6" fill="{{GROOVE_LIGHT}}" fill-opacity="0.45"/>
+    <polygon points="72.5,126.8 161.5,126.8 117.0,138.8" fill="{{TRI_FILL}}" fill-opacity="{{TRI_A}}"/>
+  </g>
+  <polygon points="72.5,126.8 161.5,126.8 117.0,138.8" fill="none" stroke="{{OUTLINE}}" stroke-width="1.35" stroke-linejoin="round" opacity="{{INK_A}}"/>
+</svg>

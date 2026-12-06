@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 231 150">
+  <defs>
+    <linearGradient id="n64-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="n64-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.78"/>
+    </linearGradient>
+    <path id="n64-shell-path" d="M 0.8 25.5 Q 0.8 21.8 4.6 20.4 Q 115.5 -18.8 226.4 20.4 Q 230.2 21.8 230.2 25.5 L 230.2 147.2 Q 230.2 149.2 228.2 149.2 L 2.8 149.2 Q 0.8 149.2 0.8 147.2 Z"/>
+    <clipPath id="n64-clip">
+      <use href="#n64-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#n64-shell-path" fill="url(#n64-body)"/>
+  <g clip-path="url(#n64-clip)" opacity="{{SHADED_A}}">
+    <use href="#n64-shell-path" fill="none" stroke="url(#n64-bevel)" stroke-width="4.2"/>
+  </g>
+  <use href="#n64-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+
+  <!-- Two vertical side panel seams -->
+  <line x1="47.4" y1="8.5" x2="47.4" y2="148.2" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="48.6" y1="8.5" x2="48.6" y2="148.2" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9"/>
+  <line x1="183.6" y1="8.5" x2="183.6" y2="148.2" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="182.4" y1="8.5" x2="182.4" y2="148.2" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9"/>
+
+  <!-- Lower curved side grip scoops -->
+  <g opacity="{{SHADED_A}}">
+    <path d="M 1.2 97.5 Q 15.8 100.5 16.5 109.5 L 16.5 148.4 L 1.2 148.4 Z" fill="{{GROOVE_DARK}}" fill-opacity="0.12"/>
+    <path d="M 1.2 97.5 Q 15.8 100.5 16.5 109.5 L 16.5 148.4" fill="none" stroke="{{GROOVE_DARK}}" stroke-opacity="0.62" stroke-width="1.6"/>
+    <path d="M 1.8 98.6 Q 17.0 101.6 17.7 109.5 L 17.7 148.4" fill="none" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.54" stroke-width="1.0"/>
+
+    <path d="M 229.8 97.5 Q 215.2 100.5 214.5 109.5 L 214.5 148.4 L 229.8 148.4 Z" fill="{{GROOVE_DARK}}" fill-opacity="0.12"/>
+    <path d="M 229.8 97.5 Q 215.2 100.5 214.5 109.5 L 214.5 148.4" fill="none" stroke="{{GROOVE_DARK}}" stroke-opacity="0.62" stroke-width="1.6"/>
+    <path d="M 229.2 98.6 Q 214.0 101.6 213.3 109.5 L 213.3 148.4" fill="none" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.54" stroke-width="1.0"/>
+  </g>
+  <g opacity="{{INK_A}}" fill="none" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.4">
+    <path d="M 1.2 97.5 Q 15.8 100.5 16.5 109.5 L 16.5 148.4"/>
+    <path d="M 229.8 97.5 Q 215.2 100.5 214.5 109.5 L 214.5 148.4"/>
+  </g>
+</svg>

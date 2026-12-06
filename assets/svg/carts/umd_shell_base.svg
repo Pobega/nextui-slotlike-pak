@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <linearGradient id="umd-shell-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6f8fc"/>
+      <stop offset="100%" stop-color="#dadee8"/>
+    </linearGradient>
+    <!-- Authentic semicircular-top PSP UMD capsule silhouette -->
+    <path id="umd-capsule-path" d="M 11.8 98.1 A 88.2 88.2 0 1 1 188.2 98.1 L 188.2 166.9 A 26.1 26.1 0 0 1 162.1 193.0 L 37.9 193.0 A 26.1 26.1 0 0 1 11.8 166.9 Z"/>
+    <clipPath id="umd-capsule-clip">
+      <use href="#umd-capsule-path"/>
+    </clipPath>
+  </defs>
+
+  <g opacity="{{SHADED_A}}">
+    <use href="#umd-capsule-path" fill="url(#umd-shell-grad)"/>
+    <g clip-path="url(#umd-capsule-clip)">
+      <use href="#umd-capsule-path" fill="none" stroke="#9aa0ae" stroke-opacity="0.72" stroke-width="3.2"/>
+    </g>
+    <use href="#umd-capsule-path" fill="none" stroke="#9aa0ae" stroke-opacity="0.65" stroke-width="1.1"/>
+  </g>
+  <use href="#umd-capsule-path" fill="{{PAPER}}" stroke="{{INK}}" stroke-width="2.0" stroke-linejoin="round" opacity="{{INK_A}}"/>
+</svg>

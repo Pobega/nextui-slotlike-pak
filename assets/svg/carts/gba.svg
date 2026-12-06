@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 258 150">
+  <defs>
+    <linearGradient id="gba-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="gba-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.78"/>
+    </linearGradient>
+    <path id="gba-shell-path" d="M 10.5 0.8 L 247.5 0.8 Q 257.2 0.8 257.2 10.5 L 257.2 26.8 Q 257.2 29.5 254.5 29.5 L 250.8 29.5 L 250.8 144.8 Q 250.8 149.2 246.4 149.2 L 11.6 149.2 Q 7.2 149.2 7.2 144.8 L 7.2 29.5 L 3.5 29.5 Q 0.8 29.5 0.8 26.8 L 0.8 10.5 Q 0.8 0.8 10.5 0.8 Z"/>
+    <clipPath id="gba-clip">
+      <use href="#gba-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#gba-shell-path" fill="url(#gba-body)"/>
+  <g clip-path="url(#gba-clip)" opacity="{{SHADED_A}}">
+    <use href="#gba-shell-path" fill="none" stroke="url(#gba-bevel)" stroke-width="4.2"/>
+  </g>
+  <use href="#gba-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+
+  <!-- Iconic GBA top crescent brow (exact quadratic Bezier parabola match) -->
+  <g opacity="{{SHADED_A}}">
+    <path d="M 40 20.8 Q 129 -10.1 218 20.8" fill="none" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.45" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M 40 21.75 Q 129 -9.15 218 21.75 Q 129 -0.15 40 21.75 Z" fill="{{GROOVE_DARK}}" fill-opacity="0.92"/>
+  </g>
+  <g opacity="{{INK_A}}" fill="none" stroke="{{OUTLINE}}" stroke-opacity="0.85" stroke-width="1.15" stroke-linecap="round">
+    <path d="M 40 21.75 Q 129 -9.15 218 21.75"/>
+    <path d="M 40 21.75 Q 129 -0.15 218 21.75"/>
+  </g>
+
+  <!-- Vertical side groove rails -->
+  <g opacity="{{SHADED_A}}" fill="{{GROOVE_DARK}}" fill-opacity="0.43">
+    <rect x="8.4" y="29.5" width="4.2" height="115"/>
+    <rect x="245.4" y="29.5" width="4.2" height="115"/>
+  </g>
+
+  <!-- Bottom molded down-triangle -->
+  <polygon points="105.8,136.9 152.2,136.9 129,146.2" fill="{{GROOVE_LIGHT}}" fill-opacity="{{GROOVE_LIGHT_A}}"/>
+  <polygon points="105.8,136.2 152.2,136.2 129,145.5" fill="{{TRI_FILL}}" fill-opacity="{{TRI_A}}"/>
+</svg>

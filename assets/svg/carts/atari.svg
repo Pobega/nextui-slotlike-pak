@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 200">
+  <defs>
+    <linearGradient id="a26-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="a26-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.65"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.72"/>
+    </linearGradient>
+    <path id="a26-shell-path" d="M 3.5 0.5 L 164.5 0.5 Q 167.5 0.5 167.5 3.5 L 167.5 196.5 Q 167.5 199.5 164.5 199.5 L 3.5 199.5 Q 0.5 199.5 0.5 196.5 L 0.5 3.5 Q 0.5 0.5 3.5 0.5 Z"/>
+    <clipPath id="a26-clip">
+      <use href="#a26-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#a26-shell-path" fill="url(#a26-body)"/>
+  <g clip-path="url(#a26-clip)" opacity="{{SHADED_A}}">
+    <use href="#a26-shell-path" fill="none" stroke="url(#a26-bevel)" stroke-width="3.6"/>
+    <use href="#a26-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#a26-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Left & right subtle Atari bezel lips -->
+  <g opacity="{{SHADED_A}}">
+    <line x1="4.4" y1="2.2" x2="4.4" y2="197.8" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.24" stroke-width="1.0"/>
+    <line x1="163.6" y1="2.2" x2="163.6" y2="197.8" stroke="{{GROOVE_DARK}}" stroke-opacity="0.52" stroke-width="1.0"/>
+  </g>
+  <g opacity="{{INK_A}}" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.1">
+    <line x1="4.4" y1="3.0" x2="4.4" y2="197.0"/>
+    <line x1="163.6" y1="3.0" x2="163.6" y2="197.0"/>
+  </g>
+</svg>

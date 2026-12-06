@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 200">
+  <defs>
+    <linearGradient id="ngp-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="ngp-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.65"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.72"/>
+    </linearGradient>
+    <!-- Cylindrical glossy rounded top bar shading -->
+    <linearGradient id="ngp-lip-cyl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.24"/>
+      <stop offset="34%" stop-color="{{BEVEL_HI}}" stop-opacity="0.44"/>
+      <stop offset="70%" stop-color="{{GROOVE_DARK}}" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.68"/>
+    </linearGradient>
+    <linearGradient id="ngp-lip-drop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_LO}}" stop-opacity="0.66"/>
+      <stop offset="100%" stop-color="{{GROOVE_DARK}}" stop-opacity="0"/>
+    </linearGradient>
+    <path id="ngp-shell-path" d="M 3.0 0.5 L 253.0 0.5 Q 255.5 0.5 255.5 3.0 L 255.5 25.4 Q 255.5 27.0 253.9 27.0 L 252.4 27.0 L 252.4 196.8 Q 252.4 199.5 249.7 199.5 L 6.3 199.5 Q 3.6 199.5 3.6 196.8 L 3.6 27.0 L 2.1 27.0 Q 0.5 27.0 0.5 25.4 L 0.5 3.0 Q 0.5 0.5 3.0 0.5 Z"/>
+    <clipPath id="ngp-clip">
+      <use href="#ngp-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#ngp-shell-path" fill="url(#ngp-body)"/>
+  <g clip-path="url(#ngp-clip)" opacity="{{SHADED_A}}">
+    <!-- Raised cylindrical top bar + cast underside drop shadow + rib trough -->
+    <rect x="0.5" y="0.5" width="255" height="26.5" fill="url(#ngp-lip-cyl)"/>
+    <rect x="3.5" y="27.0" width="249" height="7.5" fill="url(#ngp-lip-drop)"/>
+    <rect x="21.8" y="27.0" width="212.4" height="13.5" fill="{{GROOVE_DARK}}" fill-opacity="0.28"/>
+    <use href="#ngp-shell-path" fill="none" stroke="url(#ngp-bevel)" stroke-width="3.6"/>
+    <use href="#ngp-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#ngp-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Editorial Ink top bar divider lines -->
+  <g opacity="{{INK_A}}">
+    <line x1="3.5" y1="9.0" x2="252.5" y2="9.0" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.1"/>
+    <line x1="2.0" y1="26.8" x2="254.0" y2="26.8" stroke="{{OUTLINE}}" stroke-opacity="0.75" stroke-width="1.2"/>
+  </g>
+
+  <!-- 6 crisp centered horizontal grip ribs -->
+  <g fill="{{GROOVE_DARK}}" fill-opacity="{{GROOVE_DARK_A}}">
+    <rect x="21.8" y="11.0" width="212.4" height="2.0" rx="0.4"/>
+    <rect x="21.8" y="16.0" width="212.4" height="2.0" rx="0.4"/>
+    <rect x="21.8" y="21.0" width="212.4" height="2.0" rx="0.4"/>
+    <rect x="21.8" y="26.0" width="212.4" height="2.0" rx="0.4"/>
+    <rect x="21.8" y="31.0" width="212.4" height="2.0" rx="0.4"/>
+    <rect x="21.8" y="36.0" width="212.4" height="2.0" rx="0.4"/>
+  </g>
+  <g fill="{{GROOVE_LIGHT}}" fill-opacity="{{GROOVE_LIGHT_A}}" opacity="{{SHADED_A}}">
+    <rect x="21.8" y="13.0" width="212.4" height="1.0"/>
+    <rect x="21.8" y="18.0" width="212.4" height="1.0"/>
+    <rect x="21.8" y="23.0" width="212.4" height="1.0"/>
+    <rect x="21.8" y="28.0" width="212.4" height="1.0"/>
+    <rect x="21.8" y="33.0" width="212.4" height="1.0"/>
+    <rect x="21.8" y="38.0" width="212.4" height="1.0"/>
+  </g>
+
+  <!-- Lower horizontal casing seam -->
+  <line x1="4.6" y1="158.0" x2="251.4" y2="158.0" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.3"/>
+  <line x1="4.6" y1="159.3" x2="251.4" y2="159.3" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9"/>
+
+  <!-- Left & right recessed badge boxes (exact 3-layer recessed boxes) -->
+  <g opacity="{{SHADED_A}}">
+    <rect x="22.5" y="165.4" width="75.5" height="24.6" rx="2.0" fill="{{GROOVE_DARK}}"/>
+    <rect x="22.5" y="167.4" width="75.5" height="23.6" rx="2.0" fill="{{GROOVE_LIGHT}}" fill-opacity="0.52"/>
+    <rect x="22.5" y="166.4" width="75.5" height="23.6" rx="2.0" fill="{{RECESS}}"/>
+    <rect x="158.0" y="165.4" width="75.5" height="24.6" rx="2.0" fill="{{GROOVE_DARK}}"/>
+    <rect x="158.0" y="167.4" width="75.5" height="23.6" rx="2.0" fill="{{GROOVE_LIGHT}}" fill-opacity="0.52"/>
+    <rect x="158.0" y="166.4" width="75.5" height="23.6" rx="2.0" fill="{{RECESS}}"/>
+  </g>
+  <g opacity="{{INK_A}}" fill="{{SHELL}}" stroke="{{OUTLINE}}" stroke-width="1.3">
+    <rect x="22.5" y="166.4" width="75.5" height="23.6" rx="2.0"/>
+    <rect x="158.0" y="166.4" width="75.5" height="23.6" rx="2.0"/>
+  </g>
+
+  <!-- Center bottom molded down-triangle -->
+  <polygon points="109.6,167.4 146.4,167.4 128.0,189.8" fill="{{GROOVE_LIGHT}}" fill-opacity="{{GROOVE_LIGHT_A}}"/>
+  <polygon points="109.6,166.4 146.4,166.4 128.0,188.8" fill="{{TRI_FILL}}" fill-opacity="{{TRI_A}}"/>
+</svg>

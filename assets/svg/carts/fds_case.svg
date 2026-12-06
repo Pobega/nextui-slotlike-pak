@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 200">
+  <defs>
+    <linearGradient id="fds-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="fds-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.76"/>
+    </linearGradient>
+    <path id="fds-shell-path" d="M 4.0 0.5 L 188.0 0.5 Q 191.5 0.5 191.5 4.0 L 191.5 196.0 Q 191.5 199.5 188.0 199.5 L 4.0 199.5 Q 0.5 199.5 0.5 196.0 L 0.5 4.0 Q 0.5 0.5 4.0 0.5 Z"/>
+    <clipPath id="fds-clip">
+      <use href="#fds-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#fds-shell-path" fill="url(#fds-body)"/>
+  <g clip-path="url(#fds-clip)" opacity="{{SHADED_A}}">
+    <use href="#fds-shell-path" fill="none" stroke="url(#fds-bevel)" stroke-width="3.8"/>
+    <use href="#fds-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#fds-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Clear acrylic case chrome, inner tray frame, and bottom hinged lip -->
+  <g opacity="{{SHADED_A}}">
+    <rect x="3.0" y="2.0" width="186.0" height="2.0" fill="#ffffff" fill-opacity="0.52"/>
+    <rect x="3.0" y="4.0" width="2.0" height="192.0" fill="#ffffff" fill-opacity="0.44"/>
+    <rect x="187.0" y="4.0" width="2.0" height="192.0" fill="#828c9c" fill-opacity="0.48"/>
+    <rect x="6.9" y="4.8" width="178.2" height="174.2" rx="2.0" fill="none" stroke="#949eae" stroke-opacity="0.6" stroke-width="1.15"/>
+    <rect x="4.0" y="181.0" width="184.0" height="15.5" rx="2.0" fill="#e8eef6" fill-opacity="0.46"/>
+    <rect x="5.0" y="181.0" width="182.0" height="1.1" fill="#ffffff" fill-opacity="0.72"/>
+    <rect x="5.0" y="195.6" width="182.0" height="1.1" fill="#747e8e" fill-opacity="0.58"/>
+    <rect x="56.0" y="183.0" width="16.0" height="3.0" rx="1.0" fill="#ffffff" fill-opacity="0.65"/>
+    <rect x="120.0" y="183.0" width="16.0" height="3.0" rx="1.0" fill="#ffffff" fill-opacity="0.65"/>
+  </g>
+  <g opacity="{{INK_A}}">
+    <rect x="6.9" y="4.8" width="178.2" height="174.2" rx="2.0" fill="none" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.05"/>
+    <line x1="3.0" y1="181.0" x2="189.0" y2="181.0" stroke="{{OUTLINE}}" stroke-opacity="0.62" stroke-width="1.1"/>
+    <line x1="53.8" y1="184.5" x2="138.2" y2="184.5" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.0"/>
+  </g>
+</svg>

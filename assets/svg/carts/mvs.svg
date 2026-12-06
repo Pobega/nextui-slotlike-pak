@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 200">
+  <defs>
+    <linearGradient id="mvs-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="mvs-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.65"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.72"/>
+    </linearGradient>
+    <path id="mvs-shell-path" d="M 5.5 0.5 L 250.5 0.5 Q 255.5 0.5 255.5 5.5 L 255.5 194.5 Q 255.5 199.5 250.5 199.5 L 5.5 199.5 Q 0.5 199.5 0.5 194.5 L 0.5 5.5 Q 0.5 0.5 5.5 0.5 Z"/>
+    <clipPath id="mvs-clip">
+      <use href="#mvs-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#mvs-shell-path" fill="url(#mvs-body)"/>
+  <g clip-path="url(#mvs-clip)" opacity="{{SHADED_A}}">
+    <use href="#mvs-shell-path" fill="none" stroke="url(#mvs-bevel)" stroke-width="3.8"/>
+    <use href="#mvs-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#mvs-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- 4 top + 3 bottom horizontal arcade cart grip ribs -->
+  <g fill="{{GROOVE_DARK}}" fill-opacity="{{GROOVE_DARK_A}}">
+    <rect x="12.0" y="10.0" width="232.0" height="2.0" rx="0.4"/>
+    <rect x="12.0" y="15.0" width="232.0" height="2.0" rx="0.4"/>
+    <rect x="12.0" y="20.0" width="232.0" height="2.0" rx="0.4"/>
+    <rect x="12.0" y="25.0" width="232.0" height="2.0" rx="0.4"/>
+    <rect x="12.0" y="172.0" width="232.0" height="2.0" rx="0.4"/>
+    <rect x="12.0" y="177.0" width="232.0" height="2.0" rx="0.4"/>
+    <rect x="12.0" y="182.0" width="232.0" height="2.0" rx="0.4"/>
+  </g>
+  <g fill="{{GROOVE_LIGHT}}" fill-opacity="{{GROOVE_LIGHT_A}}" opacity="{{SHADED_A}}">
+    <rect x="12.0" y="12.0" width="232.0" height="1.0"/>
+    <rect x="12.0" y="17.0" width="232.0" height="1.0"/>
+    <rect x="12.0" y="22.0" width="232.0" height="1.0"/>
+    <rect x="12.0" y="27.0" width="232.0" height="1.0"/>
+    <rect x="12.0" y="174.0" width="232.0" height="1.0"/>
+    <rect x="12.0" y="179.0" width="232.0" height="1.0"/>
+    <rect x="12.0" y="184.0" width="232.0" height="1.0"/>
+  </g>
+
+  <!-- Left & right vertical side seams -->
+  <line x1="10.0" y1="34.0" x2="10.0" y2="166.0" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="11.2" y1="34.0" x2="11.2" y2="166.0" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9"/>
+  <line x1="246.0" y1="34.0" x2="246.0" y2="166.0" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="244.8" y1="34.0" x2="244.8" y2="166.0" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9"/>
+</svg>

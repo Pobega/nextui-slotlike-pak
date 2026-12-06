@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 200">
+  <defs>
+    <linearGradient id="gg-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="gg-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.58"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.68"/>
+    </linearGradient>
+    <!-- One continuous smooth 3D gradient across forehead and side arms (no seams) -->
+    <linearGradient id="gg-hood-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL}}"/>
+      <stop offset="10%" stop-color="{{BEVEL_HI}}" stop-opacity="0.72"/>
+      <stop offset="22%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="52%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <!-- Soft recessed shadow beneath the visor overhang -->
+    <linearGradient id="gg-arch-shadow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_LO}}" stop-opacity="0.68"/>
+      <stop offset="55%" stop-color="{{GROOVE_DARK}}" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="{{GROOVE_DARK}}" stop-opacity="0"/>
+    </linearGradient>
+    <path id="gg-shell-path" d="M 5.8 0.6 L 202.2 0.6 Q 207.4 0.6 207.4 5.8 L 207.4 76.0 Q 207.4 79.6 205.8 80.2 L 205.8 196.4 Q 205.8 199.4 202.8 199.4 L 5.2 199.4 Q 2.2 199.4 2.2 196.4 L 2.2 80.2 Q 0.6 79.6 0.6 76.0 L 0.6 5.8 Q 0.6 0.6 5.8 0.6 Z"/>
+    <!-- Unified protruding visor hood with smooth rounded tips -->
+    <path id="gg-hood-path" d="M 5.8 0.8 L 202.2 0.8 Q 207.2 0.8 207.2 5.8 L 207.2 74.5 Q 207.2 79.5 201.8 79.5 Q 196.4 79.5 196.4 74.5 L 196.4 45.5 A 28.0 28.0 0 0 0 168.4 17.5 L 39.6 17.5 A 28.0 28.0 0 0 0 11.6 45.5 L 11.6 74.5 Q 11.6 79.5 6.2 79.5 Q 0.8 79.5 0.8 74.5 L 0.8 5.8 Q 0.8 0.8 5.8 0.8 Z"/>
+    <clipPath id="gg-clip">
+      <use href="#gg-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#gg-shell-path" fill="url(#gg-body)"/>
+  <g clip-path="url(#gg-clip)" opacity="{{SHADED_A}}">
+    <!-- Soft recessed shadow tucked into the arch under the overhang -->
+    <rect x="10" y="16" width="188" height="28" fill="url(#gg-arch-shadow)"/>
+    <!-- Natural cast drop shadow hugging the exact hood silhouette -->
+    <use href="#gg-hood-path" transform="translate(0, 3.0)" fill="{{BEVEL_LO}}" fill-opacity="0.52"/>
+    <use href="#gg-hood-path" transform="translate(0, 1.5)" fill="{{BEVEL_LO}}" fill-opacity="0.45"/>
+
+    <!-- Unified 3D protruding hood body -->
+    <use href="#gg-hood-path" fill="url(#gg-hood-grad)"/>
+
+    <!-- Subtle top catch-light along the curved inner lip of the hood -->
+    <path d="M 2.0 77.6 Q 6.2 79.4 10.6 77.2 Q 11.8 76.2 11.8 73.5 L 11.8 45.5 A 28.0 28.0 0 0 1 39.8 17.5 L 168.2 17.5 A 28.0 28.0 0 0 1 196.2 45.5 L 196.2 73.5 Q 196.2 76.2 197.4 77.2 Q 201.8 79.4 206.0 77.6"
+          fill="none" stroke="{{BEVEL_HI}}" stroke-opacity="0.38" stroke-width="1.15" stroke-linejoin="round"/>
+
+    <use href="#gg-shell-path" fill="none" stroke="url(#gg-bevel)" stroke-width="3.6"/>
+    <use href="#gg-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#gg-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Editorial Ink hood contour -->
+  <path d="M 1.6 78.2 Q 6.2 80.2 11.6 77.0 L 11.6 45.5 A 28.0 28.0 0 0 1 39.6 17.5 L 168.4 17.5 A 28.0 28.0 0 0 1 196.4 45.5 L 196.4 77.0 Q 201.8 80.2 206.4 78.2"
+        fill="none" stroke="{{OUTLINE}}" stroke-opacity="0.88" stroke-width="1.3" stroke-linejoin="round" opacity="{{INK_A}}"/>
+
+  <!-- 3 centered recessed grip grooves inside the top arch -->
+  <g fill="{{GROOVE_DARK}}" fill-opacity="{{GROOVE_DARK_A}}">
+    <rect x="58.2" y="22.4" width="91.6" height="2.0" rx="0.5"/>
+    <rect x="58.2" y="27.4" width="91.6" height="2.0" rx="0.5"/>
+    <rect x="58.2" y="32.4" width="91.6" height="2.0" rx="0.5"/>
+  </g>
+  <g fill="{{GROOVE_LIGHT}}" fill-opacity="0.38" opacity="{{SHADED_A}}">
+    <rect x="58.2" y="24.4" width="91.6" height="0.9"/>
+    <rect x="58.2" y="29.4" width="91.6" height="0.9"/>
+    <rect x="58.2" y="34.4" width="91.6" height="0.9"/>
+  </g>
+
+  <!-- Bottom molded recessed SEGA pill (exact 3-layer recessed pill) -->
+  <g opacity="{{SHADED_A}}">
+    <rect x="63.4" y="169.0" width="81.2" height="19.4" rx="9.2" fill="{{GROOVE_DARK}}"/>
+    <rect x="63.4" y="171.0" width="81.2" height="18.4" rx="9.2" fill="{{GROOVE_LIGHT}}" fill-opacity="0.52"/>
+    <rect x="63.4" y="170.0" width="81.2" height="18.4" rx="9.2" fill="{{RECESS}}"/>
+  </g>
+  <rect x="63.4" y="170.0" width="81.2" height="18.4" rx="9.2" fill="{{SHELL}}" stroke="{{OUTLINE}}" stroke-width="1.3" opacity="{{INK_A}}"/>
+</svg>

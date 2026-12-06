@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 200">
+  <defs>
+    <linearGradient id="umd-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="umd-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.76"/>
+    </linearGradient>
+    <path id="umd-shell-path" d="M 5.5 0.5 L 118.5 0.5 Q 123.5 0.5 123.5 5.5 L 123.5 194.5 Q 123.5 199.5 118.5 199.5 L 5.5 199.5 Q 0.5 199.5 0.5 194.5 L 0.5 5.5 Q 0.5 0.5 5.5 0.5 Z"/>
+    <clipPath id="umd-clip">
+      <use href="#umd-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#umd-shell-path" fill="url(#umd-body)"/>
+  <g clip-path="url(#umd-clip)" opacity="{{SHADED_A}}">
+    <use href="#umd-shell-path" fill="none" stroke="url(#umd-bevel)" stroke-width="3.6"/>
+    <use href="#umd-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#umd-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Clear acrylic PSP UMD retail case hinge, inner frame, and snap clasps -->
+  <g opacity="{{SHADED_A}}">
+    <rect x="3.0" y="2.0" width="118.0" height="2.0" fill="#ffffff" fill-opacity="0.54"/>
+    <rect x="3.0" y="196.0" width="118.0" height="2.0" fill="#828c9c" fill-opacity="0.5"/>
+    <rect x="3.0" y="4.0" width="4.0" height="192.0" rx="1.5" fill="#ffffff" fill-opacity="0.58"/>
+    <rect x="7.0" y="4.0" width="1.0" height="192.0" fill="#747e8e" fill-opacity="0.58"/>
+    <rect x="6.0" y="4.0" width="114.0" height="192.0" rx="3.0" fill="none" stroke="#949eae" stroke-opacity="0.52" stroke-width="1.05"/>
+    <rect x="52.0" y="2.0" width="20.0" height="3.0" rx="1.0" fill="#ffffff" fill-opacity="0.65"/>
+    <rect x="52.0" y="195.0" width="20.0" height="3.0" rx="1.0" fill="#ffffff" fill-opacity="0.65"/>
+  </g>
+  <g opacity="{{INK_A}}">
+    <rect x="3.2" y="3.2" width="117.6" height="193.6" rx="3.5" fill="none" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.05"/>
+    <line x1="7.2" y1="3.2" x2="7.2" y2="196.8" stroke="{{OUTLINE}}" stroke-opacity="0.62" stroke-width="1.1"/>
+  </g>
+</svg>

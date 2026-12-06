@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 200">
+  <defs>
+    <linearGradient id="lb-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="lb-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.76"/>
+    </linearGradient>
+    <path id="lb-shell-path" d="M 5.5 0.5 L 156.0 0.5 Q 159.5 0.5 159.5 4.0 L 159.5 196.0 Q 159.5 199.5 156.0 199.5 L 5.5 199.5 Q 2.0 199.5 2.0 196.0 L 2.0 192.0 L 1.4 192.0 Q 0.4 192.0 0.4 190.8 L 0.4 178.2 Q 0.4 177.0 1.4 177.0 L 2.0 177.0 L 2.0 23.0 L 1.4 23.0 Q 0.4 23.0 0.4 21.8 L 0.4 9.2 Q 0.4 8.0 1.4 8.0 L 2.0 8.0 L 2.0 4.0 Q 2.0 0.5 5.5 0.5 Z"/>
+    <clipPath id="lb-clip">
+      <use href="#lb-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#lb-shell-path" fill="url(#lb-body)"/>
+  <g clip-path="url(#lb-clip)" opacity="{{SHADED_A}}">
+    <use href="#lb-shell-path" fill="none" stroke="url(#lb-bevel)" stroke-width="3.6"/>
+    <use href="#lb-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#lb-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Smooth dark longbox spine + acrylic chrome -->
+  <g opacity="{{SHADED_A}}">
+    <rect x="4.0" y="5.0" width="12.2" height="190.0" rx="1.5" fill="#181a1e"/>
+    <rect x="18.2" y="2.0" width="2.0" height="196.0" fill="#ffffff" fill-opacity="0.65"/>
+    <rect x="20.2" y="2.0" width="1.0" height="196.0" fill="#6e7886" fill-opacity="0.58"/>
+    <rect x="154.0" y="3.0" width="2.0" height="194.0" fill="#ffffff" fill-opacity="0.48"/>
+    <rect x="157.0" y="3.0" width="1.0" height="194.0" fill="#788290" fill-opacity="0.56"/>
+  </g>
+  <g opacity="{{INK_A}}">
+    <rect x="4.0" y="5.0" width="12.2" height="190.0" rx="1.5" fill="{{SHELL}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+    <line x1="18.8" y1="2.0" x2="18.8" y2="198.0" stroke="{{OUTLINE}}" stroke-width="1.8"/>
+    <line x1="154.5" y1="2.0" x2="154.5" y2="198.0" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.0"/>
+  </g>
+</svg>

@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 222 150">
+  <defs>
+    <linearGradient id="s32x-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="s32x-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.65"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.72"/>
+    </linearGradient>
+    <path id="s32x-shell-path" d="M 15.0 2.2 Q 111 -1.6 207.0 2.2 Q 221.2 3.2 221.2 16.5 L 221.2 146.2 Q 221.2 149.4 218.0 149.4 L 4.0 149.4 Q 0.8 149.4 0.8 146.2 L 0.8 16.5 Q 0.8 3.2 15.0 2.2 Z"/>
+    <clipPath id="s32x-clip">
+      <use href="#s32x-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#s32x-shell-path" fill="url(#s32x-body)"/>
+  <g clip-path="url(#s32x-clip)" opacity="{{SHADED_A}}">
+    <use href="#s32x-shell-path" fill="none" stroke="url(#s32x-bevel)" stroke-width="3.8"/>
+    <use href="#s32x-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#s32x-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Outer cheek contours & inner U-cradle clipped cleanly inside shell -->
+  <g clip-path="url(#s32x-clip)" fill="none" stroke-linecap="round">
+    <g opacity="{{SHADED_A}}">
+      <path d="M 0.8 18.0 C 4.5 31.0, 12.5 84, 16.6 117.8 Q 14.2 127.6 0.8 135.8" stroke="{{SEAM_DARK}}" stroke-opacity="0.82" stroke-width="1.8"/>
+      <path d="M 2.6 18.5 C 6.2 31.5, 14.2 84.5, 18.2 117.8 Q 15.8 128.6 1.8 137.0" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.45" stroke-width="1.0"/>
+      <path d="M 221.2 18.0 C 217.5 31.0, 209.5 84, 205.4 117.8 Q 207.8 127.6 221.2 135.8" stroke="{{SEAM_DARK}}" stroke-opacity="0.82" stroke-width="1.8"/>
+      <path d="M 219.4 18.5 C 215.8 31.5, 207.8 84.5, 203.8 117.8 Q 206.2 128.6 220.2 137.0" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.45" stroke-width="1.0"/>
+    </g>
+    <g opacity="{{INK_A}}" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2">
+      <path d="M 0.8 18.0 C 4.5 31.0, 12.5 84, 16.6 117.8 Q 14.2 127.6 0.8 135.8"/>
+      <path d="M 221.2 18.0 C 217.5 31.0, 209.5 84, 205.4 117.8 Q 207.8 127.6 221.2 135.8"/>
+    </g>
+
+    <path d="M 20.4 0.5 L 26.2 99.0 Q 27.6 117.8 41.2 117.8 Q 111.0 129.8 180.8 117.8 Q 194.4 117.8 195.8 99.0 L 201.6 0.5"
+          stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.6"/>
+    <path d="M 22.0 0.5 L 27.8 99.0 Q 29.2 119.2 41.8 119.2 Q 111.0 131.2 180.2 119.2 Q 192.8 119.2 194.2 99.0 L 200.0 0.5"
+          stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9" opacity="{{SHADED_A}}"/>
+  </g>
+
+  <!-- 6 vertical bottom connector notches -->
+  <g opacity="{{SHADED_A}}">
+    <g fill="{{GROOVE_LIGHT}}" fill-opacity="0.42">
+      <rect x="51.2" y="132.2" width="4.2" height="11.2" rx="1.5"/>
+      <rect x="74.3" y="132.2" width="4.2" height="11.2" rx="1.5"/>
+      <rect x="97.4" y="132.2" width="4.2" height="11.2" rx="1.5"/>
+      <rect x="120.4" y="132.2" width="4.2" height="11.2" rx="1.5"/>
+      <rect x="143.5" y="132.2" width="4.2" height="11.2" rx="1.5"/>
+      <rect x="166.6" y="132.2" width="4.2" height="11.2" rx="1.5"/>
+    </g>
+    <g fill="{{GROOVE_DARK}}">
+      <rect x="51.2" y="130.6" width="4.2" height="11.8" rx="1.5"/>
+      <rect x="74.3" y="130.6" width="4.2" height="11.8" rx="1.5"/>
+      <rect x="97.4" y="130.6" width="4.2" height="11.8" rx="1.5"/>
+      <rect x="120.4" y="130.6" width="4.2" height="11.8" rx="1.5"/>
+      <rect x="143.5" y="130.6" width="4.2" height="11.8" rx="1.5"/>
+      <rect x="166.6" y="130.6" width="4.2" height="11.8" rx="1.5"/>
+    </g>
+    <g fill="{{RECESS}}">
+      <rect x="51.6" y="131.4" width="3.4" height="10.4" rx="1.2"/>
+      <rect x="74.7" y="131.4" width="3.4" height="10.4" rx="1.2"/>
+      <rect x="97.8" y="131.4" width="3.4" height="10.4" rx="1.2"/>
+      <rect x="120.8" y="131.4" width="3.4" height="10.4" rx="1.2"/>
+      <rect x="143.9" y="131.4" width="3.4" height="10.4" rx="1.2"/>
+      <rect x="167.0" y="131.4" width="3.4" height="10.4" rx="1.2"/>
+    </g>
+  </g>
+  <g opacity="{{INK_A}}" fill="{{SHELL}}" stroke="{{OUTLINE}}" stroke-opacity="0.72" stroke-width="1.1">
+    <rect x="51.2" y="131.2" width="4.2" height="11.2" rx="1.5"/>
+    <rect x="74.3" y="131.2" width="4.2" height="11.2" rx="1.5"/>
+    <rect x="97.4" y="131.2" width="4.2" height="11.2" rx="1.5"/>
+    <rect x="120.4" y="131.2" width="4.2" height="11.2" rx="1.5"/>
+    <rect x="143.5" y="131.2" width="4.2" height="11.2" rx="1.5"/>
+    <rect x="166.6" y="131.2" width="4.2" height="11.2" rx="1.5"/>
+  </g>
+</svg>

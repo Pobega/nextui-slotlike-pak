@@ -4,12 +4,13 @@ use std::path::Path;
 use image::RgbaImage;
 
 use crate::cart_shapes::{
-    self, default_label_bounds, draw_ink_mono_interior, draw_post_label_overlay, render_ink_shell,
+    default_label_bounds, draw_ink_mono_interior, draw_post_label_overlay, render_ink_shell,
     render_shaded_shell, rounded_rect_4_sdf, rounded_rect_sdf, LabelBounds, ShellFinish,
 };
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
 use crate::sdl::Color;
+use crate::svg_assets::{apply_tokens, color_hex, render_svg_to_rgba};
 use crate::text::TextEngine;
 use crate::theme::{LayoutMode, Theme, ThemeRegistry};
 
@@ -1740,41 +1741,7 @@ fn render_ink_disc_tray(
     let bw = width - pad * 2;
     let bh = height - pad * 2;
 
-    if matches!(
-        style.shape,
-        MediaShape::JewelCase
-            | MediaShape::SaturnLongbox
-            | MediaShape::DreamcastCase
-            | MediaShape::SegaCdCase
-            | MediaShape::FamicomDisk
-            | MediaShape::UmdCase
-    ) {
-        let _ = render_ink_shell(&mut canvas, style.shape, bx, by, bw, bh, paper, ink);
-    } else {
-        let w = bw as f32;
-        let h = bh as f32;
-        for py in by.max(0)..(by + bh).min(canvas.height) {
-            for px in bx.max(0)..(bx + bw).min(canvas.width) {
-                let rx = px as f32 + 0.5 - bx as f32;
-                let ry = py as f32 + 0.5 - by as f32;
-                let d = cart_shapes::shell_sdf(style.shape, rx, ry, w, h);
-                let cov = (0.5 - d).clamp(0.0, 1.0);
-                if cov <= 0.0 {
-                    continue;
-                }
-                let base = if d > -2.5 {
-                    paper.lerp(ink, (d + 2.5).clamp(0.0, 1.0))
-                } else {
-                    paper
-                };
-                canvas.blend_px(
-                    px,
-                    py,
-                    base.with_alpha(((base.a as f32) * cov).round() as u8),
-                );
-            }
-        }
-    }
+    let _ = render_ink_shell(&mut canvas, style.shape, bx, by, bw, bh, paper, ink);
 
     if style.shape == MediaShape::FamicomDisk {
         let bay_x = bx + (bw as f32 * 0.09).round() as i32;
@@ -2263,238 +2230,42 @@ fn render_optical_disc_canvas(
     }
 }
 
-fn fds_card_sdf(rx: f32, ry: f32, w: f32, h: f32) -> f32 {
-    let d_body = rounded_rect_sdf(rx, ry, 0.0, 0.0, w, h, 4.0);
-    let notch_w = (w * 0.045).max(5.0);
-    let notch_h = (h * 0.042).max(5.0);
-    let nl = rounded_rect_sdf(rx, ry, -2.0, -2.0, notch_w + 2.0, notch_h + 2.0, 1.0);
-    let nr = rounded_rect_sdf(rx, ry, w - notch_w, -2.0, notch_w + 2.0, notch_h + 2.0, 1.0);
-    d_body.max(-nl).max(-nr)
+const FDS_DISK_SVG: &str = include_str!("../assets/svg/carts/fds_disk.svg");
+const UMD_SHELL_BASE_SVG: &str = include_str!("../assets/svg/carts/umd_shell_base.svg");
+const UMD_SHELL_OVERLAY_SVG: &str = include_str!("../assets/svg/carts/umd_shell_overlay.svg");
+
+fn blit_media_svg(
+    canvas: &mut PixelCanvas,
+    template: &str,
+    is_ink: bool,
+    paper: Color,
+    ink: Color,
+) {
+    let paper_hex = color_hex(paper);
+    let ink_hex = color_hex(ink);
+    let shaded_a = if is_ink { "0.000" } else { "1.000" };
+    let ink_a = if is_ink { "1.000" } else { "0.000" };
+    let svg = apply_tokens(
+        template,
+        &[
+            ("PAPER", &paper_hex),
+            ("INK", &ink_hex),
+            ("SHADED_A", shaded_a),
+            ("INK_A", ink_a),
+        ],
+    );
+    if let Some(rgba) = render_svg_to_rgba(&svg, canvas.width as u32, canvas.height as u32, true) {
+        let layer = PixelCanvas {
+            width: canvas.width,
+            height: canvas.height,
+            data: rgba,
+        };
+        canvas.blit_canvas(&layer, 0, 0);
+    }
 }
 
 fn draw_fds_disk_card(canvas: &mut PixelCanvas, is_ink: bool, paper: Color, ink: Color) {
-    const FDS_YELLOW: Color = Color::rgb(242, 186, 18);
-    const FDS_YELLOW_HI: Color = Color::rgb(252, 208, 60);
-    const FDS_YELLOW_LO: Color = Color::rgb(206, 152, 10);
-    const FDS_READ_DARK: Color = Color::rgb(24, 24, 28);
-    const FDS_MAGNETIC: Color = Color::rgb(44, 38, 34);
-    const FDS_HUB_SILVER: Color = Color::rgb(198, 204, 214);
-    const FDS_LABEL_HEADER: Color = Color::rgb(42, 46, 54);
-    const FDS_LABEL_BODY: Color = Color::rgb(220, 224, 230);
-
-    let size = canvas.width.min(canvas.height);
-    let cw = (size as f32 * FDS_FLOPPY_WIDTH_RATIO).round() as i32;
-    let ch = (size as f32 * 0.92).round() as i32;
-    let cx0 = (canvas.width - cw) / 2;
-    let cy0 = (canvas.height - ch) / 2;
-    let w = cw as f32;
-    let h = ch as f32;
-
-    for py in (cy0 - 1).max(0)..(cy0 + ch + 1).min(canvas.height) {
-        for px in (cx0 - 1).max(0)..(cx0 + cw + 1).min(canvas.width) {
-            let rx = px as f32 + 0.5 - cx0 as f32;
-            let ry = py as f32 + 0.5 - cy0 as f32;
-            let d = fds_card_sdf(rx, ry, w, h);
-            let cov = (0.5 - d).clamp(0.0, 1.0);
-            if cov <= 0.0 {
-                continue;
-            }
-            let base = if is_ink {
-                if d > -2.4 {
-                    paper.lerp(ink, ((d + 2.4) / 1.2).clamp(0.0, 1.0))
-                } else {
-                    paper
-                }
-            } else {
-                let mut col = FDS_YELLOW.lerp(FDS_YELLOW_LO, (ry / h) * 0.25);
-                if d > -2.2 {
-                    let shade = if ry < h * 0.5 && rx < w * 0.7 {
-                        FDS_YELLOW_HI
-                    } else {
-                        FDS_YELLOW_LO
-                    };
-                    col = col.lerp(shade, ((d + 2.2) / 2.2).clamp(0.0, 0.75));
-                }
-                col
-            };
-            canvas.blend_px(
-                px,
-                py,
-                base.with_alpha(((base.a as f32) * cov).round() as u8),
-            );
-        }
-    }
-
-    let win_w = (w * 0.105).round().max(12.0) as i32;
-    let win_y = cy0 + (h * 0.042).round() as i32;
-    let win_h = (h * 0.295).round() as i32;
-    let win_x = cx0 + (cw - win_w) / 2;
-
-    let guide_offset = (w * 0.085).round().max(10.0) as i32;
-    let guide_col = if is_ink {
-        ink.with_alpha(95)
-    } else {
-        FDS_YELLOW_LO
-    };
-    canvas.fill_rect_blend(win_x - guide_offset, win_y + 2, 2, win_h - 4, guide_col);
-    canvas.fill_rect_blend(
-        win_x + win_w + guide_offset - 2,
-        win_y + 2,
-        2,
-        win_h - 4,
-        guide_col,
-    );
-
-    if is_ink {
-        canvas.fill_stroke_rounded_rect(win_x, win_y, win_w, win_h, 2.0, 1.2, paper, ink);
-        canvas.fill_rect_blend(win_x + 3, win_y + 3, (win_w - 6).max(3), win_h - 6, ink);
-    } else {
-        canvas.fill_rounded_rect(
-            win_x - 1,
-            win_y - 1,
-            win_w + 2,
-            win_h + 2,
-            2.5,
-            FDS_YELLOW_LO,
-        );
-        canvas.fill_rounded_rect(win_x, win_y, win_w, win_h, 2.0, FDS_READ_DARK);
-        canvas.fill_rect_blend(
-            win_x + 3,
-            win_y + 3,
-            (win_w - 6).max(3),
-            win_h - 6,
-            FDS_MAGNETIC,
-        );
-    }
-
-    let hub_cx = cx0 as f32 + w * 0.5;
-    let hub_cy = cy0 as f32 + h * 0.46;
-    let hub_outer_r = (w * 0.135).max(15.0);
-    let hub_hole_r = (w * 0.042).max(5.0);
-    if is_ink {
-        canvas.fill_circle(hub_cx, hub_cy, hub_outer_r, paper);
-        canvas.stroke_circle(hub_cx, hub_cy, hub_outer_r, 1.4, ink);
-        canvas.stroke_circle(hub_cx, hub_cy, hub_hole_r, 1.2, ink);
-        canvas.fill_circle(hub_cx + hub_outer_r * 0.48, hub_cy + 1.0, 2.2, ink);
-    } else {
-        canvas.fill_circle(hub_cx, hub_cy, hub_outer_r + 1.5, Color::rgb(78, 72, 54));
-        canvas.fill_circle(hub_cx, hub_cy, hub_outer_r, FDS_HUB_SILVER);
-        canvas.stroke_circle(
-            hub_cx,
-            hub_cy,
-            hub_outer_r - 2.0,
-            1.2,
-            Color::rgb(232, 236, 244),
-        );
-        canvas.fill_circle(hub_cx, hub_cy, hub_hole_r + 1.0, FDS_READ_DARK);
-        canvas.fill_circle(hub_cx, hub_cy, hub_hole_r, Color::rgb(236, 238, 242));
-        canvas.fill_circle(
-            hub_cx + hub_outer_r * 0.48,
-            hub_cy + 1.0,
-            2.4,
-            Color::rgb(68, 74, 84),
-        );
-    }
-
-    let lbl_w = (w * 0.72).round() as i32;
-    let lbl_x = cx0 + (cw - lbl_w) / 2;
-    let lbl_y = cy0 + (h * 0.62).round() as i32;
-    let lbl_h = (h * 0.20).round().max(26.0) as i32;
-    let header_h = (lbl_h as f32 * 0.22).round().max(4.0) as i32;
-    let footer_h = (lbl_h as f32 * 0.16).round().max(3.0) as i32;
-    if is_ink {
-        canvas.fill_stroke_rounded_rect(lbl_x, lbl_y, lbl_w, lbl_h, 2.0, 1.2, paper, ink);
-        canvas.fill_rect_blend(lbl_x, lbl_y, lbl_w, header_h, ink);
-        canvas.fill_rect_blend(lbl_x, lbl_y + lbl_h - footer_h, lbl_w, footer_h, ink);
-    } else {
-        canvas.fill_rounded_rect(lbl_x, lbl_y, lbl_w, lbl_h, 2.0, FDS_LABEL_BODY);
-        canvas.fill_rounded_rect(lbl_x, lbl_y, lbl_w, header_h, 1.5, FDS_LABEL_HEADER);
-        canvas.fill_rounded_rect(
-            lbl_x,
-            lbl_y + lbl_h - footer_h,
-            lbl_w,
-            footer_h,
-            1.5,
-            FDS_LABEL_HEADER,
-        );
-    }
-
-    let body_y = lbl_y + header_h + 2;
-    let body_h = (lbl_h - header_h - footer_h - 4).max(8);
-    let badge_s = (body_h - 2).clamp(8, 16);
-    let badge_x = lbl_x + 5;
-    let badge_y = body_y + (body_h - badge_s) / 2;
-    let badge_bg = if is_ink { ink } else { FDS_LABEL_HEADER };
-    let badge_fg = if is_ink { paper } else { FDS_LABEL_BODY };
-    canvas.fill_rounded_rect(badge_x, badge_y, badge_s, badge_s, 1.5, badge_bg);
-    canvas.fill_rect_blend(badge_x + 3, badge_y + 3, (badge_s - 6).max(2), 2, badge_fg);
-    canvas.fill_rect_blend(
-        badge_x + 3,
-        badge_y + badge_s / 2,
-        (badge_s - 6).max(2),
-        2,
-        badge_fg,
-    );
-
-    let line_x = badge_x + badge_s + 6;
-    let line_w = (lbl_x + lbl_w - 6 - line_x).max(6);
-    let line_col = if is_ink {
-        ink.with_alpha(150)
-    } else {
-        Color::rgb(96, 104, 118)
-    };
-    canvas.fill_rect_blend(line_x, body_y + 3, line_w, 2, line_col);
-    canvas.fill_rect_blend(line_x, body_y + 8, (line_w * 3) / 4, 2, line_col);
-
-    let ridge_w = (w * 0.68).round() as i32;
-    let ridge_x = cx0 + (cw - ridge_w) / 2;
-    let ridge_y = cy0 + (h * 0.86).round() as i32;
-    let ridge_h = (h * 0.085).round().max(8.0) as i32;
-    if is_ink {
-        canvas.fill_stroke_rounded_rect(
-            ridge_x,
-            ridge_y,
-            ridge_w,
-            ridge_h,
-            2.0,
-            1.1,
-            paper,
-            ink.with_alpha(165),
-        );
-    } else {
-        canvas.fill_rounded_rect(
-            ridge_x,
-            ridge_y - 1,
-            ridge_w,
-            ridge_h + 1,
-            2.0,
-            FDS_YELLOW_LO,
-        );
-        canvas.fill_rounded_rect(ridge_x, ridge_y + 1, ridge_w, ridge_h, 2.0, FDS_YELLOW_HI);
-        canvas.fill_rounded_rect(ridge_x, ridge_y, ridge_w, ridge_h, 2.0, FDS_YELLOW);
-    }
-}
-
-fn umd_shell_sdf(rx: f32, ry: f32, w: f32, h: f32) -> f32 {
-    let cy = h * 0.49;
-    let r_top = (w * 0.49).min(cy);
-    let dx = rx - w * 0.5;
-    let dy = ry - cy;
-    let d_circle = (dx * dx + dy * dy).sqrt() - r_top;
-    let corner_r = (w * 0.145).round();
-    let d_base = rounded_rect_4_sdf(
-        rx,
-        ry,
-        w * 0.5 - r_top,
-        cy,
-        r_top * 2.0,
-        h - cy,
-        4.0,
-        4.0,
-        corner_r,
-        corner_r,
-    );
-    d_circle.min(d_base)
+    blit_media_svg(canvas, FDS_DISK_SVG, is_ink, paper, ink);
 }
 
 fn draw_umd_shell_media(
@@ -2506,52 +2277,16 @@ fn draw_umd_shell_media(
     ink: Color,
     disc_override: Option<&RgbaImage>,
 ) {
-    const UMD_SHELL_TOP: Color = Color::rgb(246, 248, 252);
-    const UMD_SHELL_BOT: Color = Color::rgb(218, 222, 232);
-    const UMD_SHELL_EDGE: Color = Color::rgb(154, 160, 174);
     const UMD_WINDOW_DARK: Color = Color::rgb(28, 30, 36);
     const UMD_SILVER_DISC: Color = Color::rgb(214, 220, 230);
 
+    blit_media_svg(canvas, UMD_SHELL_BASE_SVG, is_ink, paper, ink);
+
     let size = canvas.width.min(canvas.height);
-    let uw = (size as f32 * UMD_SHELL_WIDTH_RATIO).round() as i32;
-    let uh = (size as f32 * 0.93).round() as i32;
-    let ux0 = (canvas.width - uw) / 2;
-    let uy0 = (canvas.height - uh) / 2;
-    let w = uw as f32;
-    let h = uh as f32;
-
-    for py in (uy0 - 1).max(0)..(uy0 + uh + 1).min(canvas.height) {
-        for px in (ux0 - 1).max(0)..(ux0 + uw + 1).min(canvas.width) {
-            let rx = px as f32 + 0.5 - ux0 as f32;
-            let ry = py as f32 + 0.5 - uy0 as f32;
-            let d = umd_shell_sdf(rx, ry, w, h);
-            let cov = (0.5 - d).clamp(0.0, 1.0);
-            if cov <= 0.0 {
-                continue;
-            }
-            let base = if is_ink {
-                if d > -2.4 {
-                    paper.lerp(ink, ((d + 2.4) / 1.2).clamp(0.0, 1.0))
-                } else {
-                    paper
-                }
-            } else {
-                let mut col = UMD_SHELL_TOP.lerp(UMD_SHELL_BOT, (ry / h).clamp(0.0, 1.0));
-                if d > -2.0 {
-                    col = col.lerp(UMD_SHELL_EDGE, ((d + 2.0) / 2.0).clamp(0.0, 0.72));
-                }
-                col
-            };
-            canvas.blend_px(
-                px,
-                py,
-                base.with_alpha(((base.a as f32) * cov).round() as u8),
-            );
-        }
-    }
-
-    let win_cx = ux0 as f32 + w * 0.5;
-    let win_cy = uy0 as f32 + h * 0.49;
+    let uh = size as f32 * 0.93;
+    let uy0 = (canvas.height as f32 - uh) * 0.5;
+    let win_cx = canvas.width as f32 * 0.5;
+    let win_cy = uy0 + uh * 0.49;
     let r_outer = size as f32 * 0.42;
     let r_hole = size as f32 * 0.16;
 
@@ -2647,36 +2382,7 @@ fn draw_umd_shell_media(
         }
     }
 
-    if is_ink {
-        canvas.stroke_circle(win_cx, win_cy, r_outer, 1.4, ink);
-        canvas.fill_circle(win_cx, win_cy, r_hole, paper);
-        canvas.stroke_circle(win_cx, win_cy, r_hole, 1.4, ink);
-        canvas.stroke_circle(win_cx, win_cy, r_hole * 0.40, 1.2, ink.with_alpha(175));
-    } else {
-        canvas.stroke_circle(win_cx, win_cy, r_outer + 0.5, 1.8, UMD_SHELL_EDGE);
-        canvas.stroke_circle(
-            win_cx,
-            win_cy,
-            r_outer - 1.0,
-            1.1,
-            Color::rgba(255, 255, 255, 165),
-        );
-        canvas.fill_circle(win_cx, win_cy, r_hole, UMD_SHELL_TOP);
-        canvas.stroke_circle(win_cx, win_cy, r_hole, 1.3, UMD_SHELL_EDGE);
-        canvas.fill_circle(win_cx, win_cy, r_hole * 0.44, Color::rgb(196, 202, 214));
-        canvas.fill_circle(win_cx, win_cy, r_hole * 0.24, Color::rgb(44, 48, 56));
-    }
-
-    let notch_cx = ux0 + (w * 0.855).round() as i32;
-    let notch_cy = uy0 + (h * 0.865).round() as i32;
-    let notch_col = if is_ink {
-        ink.with_alpha(170)
-    } else {
-        Color::rgb(138, 144, 158)
-    };
-    canvas.fill_rounded_rect(notch_cx - 5, notch_cy - 3, 10, 4, 1.5, notch_col);
-    canvas.fill_circle(notch_cx as f32 - 3.5, notch_cy as f32 + 1.5, 2.1, notch_col);
-    canvas.fill_circle(notch_cx as f32 + 3.5, notch_cy as f32 + 1.5, 2.1, notch_col);
+    blit_media_svg(canvas, UMD_SHELL_OVERLAY_SVG, is_ink, paper, ink);
 }
 
 fn draw_dedicated_disc_face(
@@ -3092,6 +2798,34 @@ pub fn render_sample_pack(out_dir: &Path) -> Result<(), String> {
                 render_disc_media(&entry, &text_engine),
                 &out_dir.join("PS_disc.png"),
             )?;
+        } else if tag == "FDS" {
+            save_rendered_png(
+                render_disc_media(&entry, &text_engine),
+                &out_dir.join("FDS_disk.png"),
+            )?;
+            save_rendered_png(
+                render_disc_media_for_theme(
+                    &entry,
+                    &text_engine,
+                    ThemeRegistry::builtin_only()
+                        .get(ThemeRegistry::builtin_only().find_index("editorial-ink")),
+                ),
+                &out_dir.join("FDS_disk_ink.png"),
+            )?;
+        } else if tag == "PSP" {
+            save_rendered_png(
+                render_disc_media(&entry, &text_engine),
+                &out_dir.join("PSP_umd.png"),
+            )?;
+            save_rendered_png(
+                render_disc_media_for_theme(
+                    &entry,
+                    &text_engine,
+                    ThemeRegistry::builtin_only()
+                        .get(ThemeRegistry::builtin_only().find_index("editorial-ink")),
+                ),
+                &out_dir.join("PSP_umd_ink.png"),
+            )?;
         }
     }
 
@@ -3200,6 +2934,37 @@ mod tests {
                     "{shape:?} ({is_disc}) overflows unit rect"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn fds_disk_and_umd_capsule_render_across_standard_and_ink_themes() {
+        let text = TextEngine::load(None).expect("embedded font loads");
+        let reg = ThemeRegistry::builtin_only();
+        let shaded = reg
+            .get(reg.find_index("single-zen"))
+            .resolved_for_appearance(crate::config::AppearanceMode::Dark);
+        let ink = reg
+            .get(reg.find_index("editorial-ink"))
+            .resolved_for_appearance(crate::config::AppearanceMode::Light);
+
+        for tag in ["FDS", "PSP"] {
+            let entry = make_sample_entry(tag, "Media Raster Test");
+            let std_media = render_disc_media_for_theme(&entry, &text, &shaded);
+            let ink_media = render_disc_media_for_theme(&entry, &text, &ink);
+            assert_eq!(std_media.width, DISC_TEXTURE_SIZE);
+            assert_eq!(std_media.height, DISC_TEXTURE_SIZE);
+            assert_eq!(ink_media.width, DISC_TEXTURE_SIZE);
+            assert_eq!(ink_media.height, DISC_TEXTURE_SIZE);
+            assert!(
+                std_media.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0),
+                "{tag} standard inner media rendered empty"
+            );
+            assert!(
+                ink_media.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0),
+                "{tag} editorial ink inner media rendered empty"
+            );
+            assert_ne!(std_media.rgba, ink_media.rgba);
         }
     }
 }

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 184 200">
+  <defs>
+    <linearGradient id="pico-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="pico-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.76"/>
+    </linearGradient>
+    <path id="pico-shell-path" d="M 7.5 0.6 L 176.5 0.6 Q 183.4 0.6 183.4 7.5 L 183.4 167.0 Q 183.4 174.0 176.5 174.0 L 176.5 194.8 Q 176.5 199.4 171.9 199.4 L 12.1 199.4 Q 7.5 199.4 7.5 194.8 L 7.5 174.0 Q 0.6 174.0 0.6 167.0 L 0.6 7.5 Q 0.6 0.6 7.5 0.6 Z"/>
+    <clipPath id="pico-clip">
+      <use href="#pico-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#pico-shell-path" fill="url(#pico-body)"/>
+  <g clip-path="url(#pico-clip)" opacity="{{SHADED_A}}">
+    <use href="#pico-shell-path" fill="none" stroke="url(#pico-bevel)" stroke-width="3.8"/>
+    <use href="#pico-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#pico-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- 3 centered top grip ribs -->
+  <g fill="{{GROOVE_DARK}}" fill-opacity="{{GROOVE_DARK_A}}">
+    <rect x="16.0" y="10.0" width="152.0" height="2.0" rx="0.4"/>
+    <rect x="16.0" y="15.0" width="152.0" height="2.0" rx="0.4"/>
+    <rect x="16.0" y="20.0" width="152.0" height="2.0" rx="0.4"/>
+  </g>
+  <g fill="{{GROOVE_LIGHT}}" fill-opacity="{{GROOVE_LIGHT_A}}" opacity="{{SHADED_A}}">
+    <rect x="16.0" y="12.0" width="152.0" height="1.0"/>
+    <rect x="16.0" y="17.0" width="152.0" height="1.0"/>
+    <rect x="16.0" y="22.0" width="152.0" height="1.0"/>
+  </g>
+
+  <!-- Left & right vertical side seams -->
+  <line x1="10.0" y1="30.0" x2="10.0" y2="178.0" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="11.2" y1="30.0" x2="11.2" y2="178.0" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9"/>
+  <line x1="174.0" y1="30.0" x2="174.0" y2="178.0" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="172.8" y1="30.0" x2="172.8" y2="178.0" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9"/>
+
+  <!-- Bottom molded down-triangle -->
+  <polygon points="86.0,184.8 98.0,184.8 92.0,191.2" fill="{{GROOVE_LIGHT}}" fill-opacity="{{GROOVE_LIGHT_A}}"/>
+  <polygon points="86.0,184.0 98.0,184.0 92.0,190.4" fill="{{TRI_FILL}}" fill-opacity="{{TRI_A}}"/>
+</svg>
