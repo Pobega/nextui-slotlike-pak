@@ -216,22 +216,36 @@ impl Default for UserConfig {
     }
 }
 
+pub(crate) fn parse_ini_str(raw: &str) -> Result<ini::Ini, ini::ParseError> {
+    ini::Ini::load_from_str_opt(
+        raw,
+        ini::ParseOption {
+            enabled_quote: false,
+            enabled_escape: false,
+            ..ini::ParseOption::default()
+        },
+    )
+}
+
 impl UserConfig {
     pub fn load(path: &Path) -> Self {
         let Ok(raw) = fs::read_to_string(path) else {
             return Self::default();
         };
+        let Ok(parsed) = parse_ini_str(&raw) else {
+            return Self::default();
+        };
+        Self::from_ini(&parsed)
+    }
+
+    fn from_ini(parsed: &ini::Ini) -> Self {
         let mut cfg = Self::default();
         let mut saw_disable_emu_menus = false;
         let mut legacy_pure_slot: Option<bool> = None;
-        for line in raw.lines() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
-            if let Some((key, val)) = trimmed.split_once('=') {
-                let k = key.trim();
-                let v = val.trim();
+        for (_, section) in parsed.iter() {
+            for (raw_key, raw_val) in section.iter() {
+                let k = raw_key.trim();
+                let v = raw_val.trim();
                 match k {
                     "collection" if !v.is_empty() => cfg.collection = v.to_string(),
                     "theme" if !v.is_empty() => cfg.theme = v.to_string(),
@@ -263,18 +277,34 @@ impl UserConfig {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let body = format!(
-            "collection={}\ntheme={}\nappearance={}\nlast_game={}\nsfx_enabled={}\ndisable_emu_menus={}\nsimple_mode={}\nauto_resume={}\n",
-            sanitize_cfg_value(&self.collection),
-            sanitize_cfg_value(&self.theme),
-            self.appearance.as_cfg_str(),
-            sanitize_cfg_value(&self.last_game),
-            if self.sfx_enabled { "1" } else { "0" },
-            if self.disable_emu_menus { "1" } else { "0" },
-            if self.simple_mode { "1" } else { "0" },
-            if self.auto_resume { "1" } else { "0" }
-        );
-        fs::write(path, body)
+        let mut doc = ini::Ini::new();
+        doc.with_section(None::<String>)
+            .set("collection", sanitize_cfg_value(&self.collection))
+            .set("theme", sanitize_cfg_value(&self.theme))
+            .set("appearance", self.appearance.as_cfg_str())
+            .set("last_game", sanitize_cfg_value(&self.last_game))
+            .set("sfx_enabled", bool_flag(self.sfx_enabled))
+            .set("disable_emu_menus", bool_flag(self.disable_emu_menus))
+            .set("simple_mode", bool_flag(self.simple_mode))
+            .set("auto_resume", bool_flag(self.auto_resume));
+
+        let mut buf = Vec::new();
+        doc.write_to_opt(
+            &mut buf,
+            ini::WriteOption {
+                escape_policy: ini::EscapePolicy::Nothing,
+                ..ini::WriteOption::default()
+            },
+        )?;
+        fs::write(path, buf)
+    }
+}
+
+fn bool_flag(v: bool) -> &'static str {
+    if v {
+        "1"
+    } else {
+        "0"
     }
 }
 
@@ -426,4 +456,70 @@ fn parse_size(raw: &str) -> Result<(i32, i32), String> {
         return Err(format!("--size dimensions must be positive: '{raw}'"));
     }
     Ok((w, h))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_cfg_path(label: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("slotlike-cfg-{label}-{nanos}.cfg"))
+    }
+
+    #[test]
+    fn user_config_handles_comments_unknown_keys_quotes_and_legacy_migration() {
+        let path = temp_cfg_path("parse");
+        let raw = "\
+# Leading comment\n\
+; Semicolon comment\n\
+collection=Favorites\n\
+theme=editorial-ink\n\
+appearance=dark\n\
+last_game=GB/Legend of Zelda, The - Link's Awakening (USA).gb\n\
+sfx_enabled=0\n\
+pure_slot_mode=0\n\
+unknown_future_key=ignored_value\n\
+simple_mode=true\n\
+auto_resume=off\n";
+        fs::write(&path, raw).unwrap();
+
+        let loaded = UserConfig::load(&path);
+        assert_eq!(loaded.collection, "Favorites");
+        assert_eq!(loaded.theme, "editorial-ink");
+        assert_eq!(loaded.appearance, AppearanceMode::Dark);
+        assert_eq!(
+            loaded.last_game,
+            "GB/Legend of Zelda, The - Link's Awakening (USA).gb"
+        );
+        assert!(!loaded.sfx_enabled);
+        assert!(!loaded.disable_emu_menus);
+        assert!(loaded.simple_mode);
+        assert!(!loaded.auto_resume);
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn user_config_roundtrips_save_and_load_with_special_chars() {
+        let path = temp_cfg_path("roundtrip");
+        let original = UserConfig {
+            collection: "My #1 Picks".to_string(),
+            theme: "hifi-geometric".to_string(),
+            appearance: AppearanceMode::Light,
+            last_game: "GBA/Mario & Luigi - Superstar Saga\\Rev 'A'.gba".to_string(),
+            sfx_enabled: false,
+            disable_emu_menus: false,
+            simple_mode: true,
+            auto_resume: false,
+        };
+        original.save(&path).unwrap();
+        let reloaded = UserConfig::load(&path);
+        assert_eq!(reloaded, original);
+
+        let _ = fs::remove_file(&path);
+    }
 }

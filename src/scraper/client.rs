@@ -104,29 +104,26 @@ impl ScraperCredentials {
         let mut regions: Vec<String> = DEFAULT_REGIONS.iter().map(|s| (*s).to_string()).collect();
 
         if let Ok(raw) = fs::read_to_string(config_path) {
-            for line in raw.lines() {
-                let trimmed = line.trim();
-                if trimmed.is_empty() || trimmed.starts_with('#') {
-                    continue;
-                }
-                let Some((key, val)) = trimmed.split_once('=') else {
-                    continue;
-                };
-                let k = key.trim().to_ascii_lowercase();
-                let v = val.trim();
-                match k.as_str() {
-                    "devid" | "dev_id" if !v.is_empty() => dev_id = v.to_string(),
-                    "devpassword" | "dev_password" if !v.is_empty() => {
-                        dev_password = v.to_string();
-                    }
-                    "ssid" => ssid = v.to_string(),
-                    "sspassword" => sspassword = v.to_string(),
-                    "regions" => {
-                        if let Some(parsed) = parse_regions_csv(v) {
-                            regions = parsed;
+            if let Ok(parsed) = crate::config::parse_ini_str(&raw) {
+                for (_, section) in parsed.iter() {
+                    for (raw_key, raw_val) in section.iter() {
+                        let k = raw_key.trim().to_ascii_lowercase();
+                        let v = raw_val.trim();
+                        match k.as_str() {
+                            "devid" | "dev_id" if !v.is_empty() => dev_id = v.to_string(),
+                            "devpassword" | "dev_password" if !v.is_empty() => {
+                                dev_password = v.to_string();
+                            }
+                            "ssid" => ssid = v.to_string(),
+                            "sspassword" => sspassword = v.to_string(),
+                            "regions" => {
+                                if let Some(parsed_regions) = parse_regions_csv(v) {
+                                    regions = parsed_regions;
+                                }
+                            }
+                            _ => {}
                         }
                     }
-                    _ => {}
                 }
             }
         }
@@ -937,14 +934,14 @@ mod tests {
 
         fs::write(
             &cfg,
-            "devid=local_dev\ndevpassword=local_pw\nssid=myuser\nsspassword=mypw\nregions=jp,us\n",
+            "# ScreenScraper account\n; ignored comment\ndevid=local_dev\ndevpassword=local_pw\nssid=myuser\nsspassword=my#p'w\\!\nunknown_key=123\nregions=jp,us\n",
         )
         .unwrap();
         let loaded = ScraperCredentials::load(&cfg).unwrap();
         assert_eq!(loaded.dev_id, "local_dev");
         assert_eq!(loaded.dev_password, "local_pw");
         assert_eq!(loaded.ssid, "myuser");
-        assert_eq!(loaded.sspassword, "mypw");
+        assert_eq!(loaded.sspassword, "my#p'w\\!");
         assert_eq!(loaded.regions, vec!["jp", "us"]);
 
         let _ = fs::remove_dir_all(&root);

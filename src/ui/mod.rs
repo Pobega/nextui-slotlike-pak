@@ -259,7 +259,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
     )?;
     let mut art_cache = ArtCache::new();
     let mut input = InputManager::new(&paths.platform);
-    let mut sfx = SoundBank::new(cfg.sfx_enabled);
+    let mut sfx = SoundBank::with_theme_dir(cfg.sfx_enabled, resolved_theme.asset_dir.as_deref());
 
     let game_idx = resolve_initial_cursor(&collection, &cfg);
     let initial_style = active_style(&collection, game_idx);
@@ -784,13 +784,14 @@ fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBa
     }
 }
 
-fn cycle_theme(app: &mut AppState, delta: isize, sfx: &SoundBank) {
+fn cycle_theme(app: &mut AppState, delta: isize, sfx: &mut SoundBank) {
     let count = app.themes.len();
     if count == 0 {
         return;
     }
     app.theme_idx = ((app.theme_idx as isize + delta).rem_euclid(count as isize)) as usize;
     app.refresh_resolved_theme();
+    sfx.reload_theme_overrides(app.current_theme().asset_dir.as_deref());
     app.cfg.theme = app.current_theme().id.clone();
     sfx.play(SoundEffect::Toggle);
     if !app.opts.preview {

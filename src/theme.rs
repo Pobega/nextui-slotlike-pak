@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::cart_renderer::{load_image_rgba, shift_color, PixelCanvas};
-use crate::config::{AppearanceMode, NextUiPaths};
+use crate::config::{parse_ini_str, AppearanceMode, NextUiPaths};
 use crate::media_style::{ConsoleDeckKind, MediaShape};
 use crate::sdl::Color;
 
@@ -160,125 +160,33 @@ impl Theme {
             asset_dir,
             ..Self::default()
         };
-        let mut section = CfgSection::Base;
+        let Ok(parsed) = parse_ini_str(raw) else {
+            return theme;
+        };
 
-        for line in raw.lines() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
-            if trimmed.starts_with('[') && trimmed.ends_with(']') {
-                section = match trimmed[1..trimmed.len() - 1]
-                    .trim()
-                    .to_ascii_lowercase()
-                    .as_str()
-                {
-                    "dark" => CfgSection::Dark,
-                    "light" => CfgSection::Light,
-                    _ => CfgSection::Base,
-                };
-                continue;
-            }
-
-            let Some((raw_key, raw_val)) = trimmed.split_once('=') else {
-                continue;
-            };
-            let key = raw_key.trim();
-            let val = raw_val.trim();
-            if val.is_empty() {
-                continue;
-            }
-
-            match section {
-                CfgSection::Dark => {
-                    let ov = theme
-                        .dark_override
-                        .get_or_insert_with(ThemePaletteOverride::default);
-                    apply_palette_override_key(ov, key, val);
+        for (sec_name, props) in parsed.iter() {
+            let section = parse_cfg_section(sec_name);
+            for (raw_key, raw_val) in props.iter() {
+                let key = raw_key.trim();
+                let val = raw_val.trim();
+                if val.is_empty() {
                     continue;
                 }
-                CfgSection::Light => {
-                    let ov = theme
-                        .light_override
-                        .get_or_insert_with(ThemePaletteOverride::default);
-                    apply_palette_override_key(ov, key, val);
-                    continue;
-                }
-                CfgSection::Base => {}
-            }
-
-            if let Some(media_key) = parse_media_label_key(key) {
-                if let Some(rect) = parse_label_rect(val) {
-                    theme.media_labels.insert(media_key, rect);
-                }
-                continue;
-            }
-
-            match key {
-                "name" => theme.name = val.to_string(),
-                "layout" => theme.layout = parse_layout(val),
-                "is_light" => theme.is_light = parse_bool(val, theme.is_light),
-                "backdrop_top" => assign_color(&mut theme.backdrop_top, val),
-                "backdrop_bottom" => assign_color(&mut theme.backdrop_bottom, val),
-                "backdrop_pattern" => theme.backdrop_pattern = parse_pattern(val),
-                "system_tint_strength" => {
-                    if let Ok(v) = val.parse::<f32>() {
-                        theme.system_tint_strength = v.clamp(0.0, 1.0);
+                match section {
+                    CfgSection::Dark => {
+                        let ov = theme
+                            .dark_override
+                            .get_or_insert_with(ThemePaletteOverride::default);
+                        apply_palette_override_key(ov, key, val);
                     }
-                }
-                "spotlight_color" => {
-                    if let Some(parsed) = parse_optional_color(val) {
-                        theme.spotlight_color = parsed;
+                    CfgSection::Light => {
+                        let ov = theme
+                            .light_override
+                            .get_or_insert_with(ThemePaletteOverride::default);
+                        apply_palette_override_key(ov, key, val);
                     }
+                    CfgSection::Base => apply_base_theme_key(&mut theme, key, val),
                 }
-                "spotlight_alpha" => {
-                    if let Ok(v) = val.parse::<u8>() {
-                        theme.spotlight_alpha = v;
-                    }
-                }
-                "text_primary" => assign_color(&mut theme.text_primary, val),
-                "text_muted" => assign_color(&mut theme.text_muted, val),
-                "accent_override" => {
-                    if let Some(parsed) = parse_optional_color(val) {
-                        theme.accent_override = parsed;
-                    }
-                }
-                "led_color" => assign_color(&mut theme.led_color, val),
-                "rule_color" => assign_color(&mut theme.rule_color, val),
-                "pill_bg" => assign_color(&mut theme.pill_bg, val),
-                "pill_text" => assign_color(&mut theme.pill_text, val),
-                "console_body" => assign_color(&mut theme.console_body, val),
-                "console_slot" => assign_color(&mut theme.console_slot, val),
-                "console_outline" => assign_color(&mut theme.console_outline, val),
-                "overlay_bg" => assign_color(&mut theme.overlay_bg, val),
-                "overlay_border" => assign_color(&mut theme.overlay_border, val),
-                "overlay_scrim" => assign_color(&mut theme.overlay_scrim, val),
-                "shadow_strength" => {
-                    if let Ok(v) = val.parse::<f32>() {
-                        theme.shadow_strength = v.clamp(0.0, 2.0);
-                    }
-                }
-                "cart_scale_boost" => {
-                    if let Ok(v) = val.parse::<f32>() {
-                        theme.cart_scale_boost = v.clamp(0.85, 1.25);
-                    }
-                }
-                "card_spacing" => {
-                    if let Ok(v) = val.parse::<f32>() {
-                        theme.card_spacing = Some(v.clamp(-0.20, 0.35));
-                    }
-                }
-                "fan_angle_deg" => {
-                    if let Ok(v) = val.parse::<f32>() {
-                        theme.fan_angle_deg = v.clamp(0.0, 24.0);
-                    }
-                }
-                "fan_arc_drop" => {
-                    if let Ok(v) = val.parse::<f32>() {
-                        theme.fan_arc_drop = v.clamp(0.0, 64.0);
-                    }
-                }
-                _ => {}
             }
         }
         theme
@@ -1106,4 +1014,144 @@ fn title_from_id(id: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn parse_cfg_section(section: Option<&str>) -> CfgSection {
+    match section.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("dark") => CfgSection::Dark,
+        Some("light") => CfgSection::Light,
+        _ => CfgSection::Base,
+    }
+}
+
+fn apply_base_theme_key(theme: &mut Theme, key: &str, val: &str) {
+    if let Some(media_key) = parse_media_label_key(key) {
+        if let Some(rect) = parse_label_rect(val) {
+            theme.media_labels.insert(media_key, rect);
+        }
+        return;
+    }
+
+    match key {
+        "name" => theme.name = val.to_string(),
+        "layout" => theme.layout = parse_layout(val),
+        "is_light" => theme.is_light = parse_bool(val, theme.is_light),
+        "backdrop_top" => assign_color(&mut theme.backdrop_top, val),
+        "backdrop_bottom" => assign_color(&mut theme.backdrop_bottom, val),
+        "backdrop_pattern" => theme.backdrop_pattern = parse_pattern(val),
+        "system_tint_strength" => {
+            if let Ok(v) = val.parse::<f32>() {
+                theme.system_tint_strength = v.clamp(0.0, 1.0);
+            }
+        }
+        "spotlight_color" => {
+            if let Some(parsed) = parse_optional_color(val) {
+                theme.spotlight_color = parsed;
+            }
+        }
+        "spotlight_alpha" => {
+            if let Ok(v) = val.parse::<u8>() {
+                theme.spotlight_alpha = v;
+            }
+        }
+        "text_primary" => assign_color(&mut theme.text_primary, val),
+        "text_muted" => assign_color(&mut theme.text_muted, val),
+        "accent_override" => {
+            if let Some(parsed) = parse_optional_color(val) {
+                theme.accent_override = parsed;
+            }
+        }
+        "led_color" => assign_color(&mut theme.led_color, val),
+        "rule_color" => assign_color(&mut theme.rule_color, val),
+        "pill_bg" => assign_color(&mut theme.pill_bg, val),
+        "pill_text" => assign_color(&mut theme.pill_text, val),
+        "console_body" => assign_color(&mut theme.console_body, val),
+        "console_slot" => assign_color(&mut theme.console_slot, val),
+        "console_outline" => assign_color(&mut theme.console_outline, val),
+        "overlay_bg" => assign_color(&mut theme.overlay_bg, val),
+        "overlay_border" => assign_color(&mut theme.overlay_border, val),
+        "overlay_scrim" => assign_color(&mut theme.overlay_scrim, val),
+        "shadow_strength" => {
+            if let Ok(v) = val.parse::<f32>() {
+                theme.shadow_strength = v.clamp(0.0, 2.0);
+            }
+        }
+        "cart_scale_boost" => {
+            if let Ok(v) = val.parse::<f32>() {
+                theme.cart_scale_boost = v.clamp(0.85, 1.25);
+            }
+        }
+        "card_spacing" => {
+            if let Ok(v) = val.parse::<f32>() {
+                theme.card_spacing = Some(v.clamp(-0.20, 0.35));
+            }
+        }
+        "fan_angle_deg" => {
+            if let Ok(v) = val.parse::<f32>() {
+                theme.fan_angle_deg = v.clamp(0.0, 24.0);
+            }
+        }
+        "fan_arc_drop" => {
+            if let Ok(v) = val.parse::<f32>() {
+                theme.fan_arc_drop = v.clamp(0.0, 64.0);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_cfg_preserves_hash_hex_colors_comments_sections_and_unknown_keys() {
+        let raw = "\
+# Theme header comment\n\
+; Semicolon comment\n\
+name = Tokyo Night Test\n\
+layout = card_fan\n\
+is_light = false\n\
+backdrop_top = #1a1b26\n\
+backdrop_bottom = #16161e\n\
+overlay_scrim = #0a0b1099\n\
+unknown_theme_flag = ignored\n\
+media.gb.label = 0.10, 0.20, 0.80, 0.60\n\
+\n\
+[DARK]\n\
+backdrop_top = #0f1017\n\
+text_primary = #c0caf5\n\
+\n\
+[light]\n\
+backdrop_top = #d5d6db\n\
+accent_override = #34548a\n";
+
+        let theme = Theme::parse_cfg("tokyo-test", raw);
+        assert_eq!(theme.name, "Tokyo Night Test");
+        assert_eq!(theme.layout, LayoutMode::CardFan);
+        assert!(!theme.is_light);
+        assert_eq!(theme.backdrop_top, Color::rgb(0x1a, 0x1b, 0x26));
+        assert_eq!(theme.backdrop_bottom, Color::rgb(0x16, 0x16, 0x1e));
+        assert_eq!(theme.overlay_scrim, Color::rgba(0x0a, 0x0b, 0x10, 0x99));
+        assert!(theme.media_labels.contains_key("gb"));
+
+        let dark = theme.dark_override.as_ref().unwrap();
+        assert_eq!(dark.backdrop_top, Some(Color::rgb(0x0f, 0x10, 0x17)));
+        assert_eq!(dark.text_primary, Some(Color::rgb(0xc0, 0xca, 0xf5)));
+
+        let light = theme.resolved_for_appearance(AppearanceMode::Light);
+        assert_eq!(light.backdrop_top, Color::rgb(0xd5, 0xd6, 0xdb));
+        assert_eq!(light.accent_override, Some(Color::rgb(0x34, 0x54, 0x8a)));
+    }
+
+    #[test]
+    fn builtin_themes_parse_hex_colors_cleanly() {
+        let registry = ThemeRegistry::builtin_only();
+        assert_eq!(registry.len(), 4);
+        assert_eq!(registry.get(0).backdrop_top, Color::rgb(0xF3, 0xF1, 0xEB));
+        assert_eq!(
+            registry.get(1).accent_override,
+            Some(Color::rgb(0xD9, 0x38, 0x29))
+        );
+    }
 }
