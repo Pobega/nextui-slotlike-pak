@@ -1907,6 +1907,8 @@ pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
         };
     }
 
+    const JEWEL_CASE_HINGE_INSET_PX: i32 = 2;
+
     if matches!(
         style.shape,
         MediaShape::JewelCase
@@ -1914,6 +1916,14 @@ pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
             | MediaShape::DreamcastCase
             | MediaShape::SegaCdCase
     ) {
+        let (bx, bw) = if style.shape == MediaShape::JewelCase {
+            (
+                bx + JEWEL_CASE_HINGE_INSET_PX,
+                bw - JEWEL_CASE_HINGE_INSET_PX,
+            )
+        } else {
+            (bx, bw)
+        };
         canvas.fill_beveled_rounded_rect(bx, by, bw, bh, 5.0, Color::rgb(190, 198, 212));
         let spine_w = (bw as f32 * 0.095).round().max(12.0) as i32;
         canvas.fill_rounded_rect(bx + 2, by + 2, spine_w, bh - 4, 3.0, Color::rgb(30, 32, 36));

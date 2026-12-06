@@ -963,8 +963,12 @@ fn draw_focused_disc_case(
     let disc_size = draw_h * layout.disc_size_norm * pose.disc_scale;
     let case_alpha_u8 = (pose.case_alpha * 255.0).round() as u8;
 
-    if let Some((tray_tex, disc_tex)) = cache.get_or_render_disc_assets(renderer, text, game, theme)
-    {
+    let disc_assets = if pose.cover_angle_deg > 0.01 {
+        cache.get_or_render_disc_assets(renderer, text, game, theme)
+    } else {
+        None
+    };
+    if let Some((tray_tex, disc_tex)) = disc_assets {
         if pose.case_alpha > 0.02 {
             tray_tex.set_alpha(case_alpha_u8);
             tray_tex.set_color_mod(255, 255, 255);
