@@ -16,7 +16,9 @@ use crate::media_style::MediaStyle;
 use crate::preview;
 use crate::sdl::Color;
 use crate::text::TextEngine;
-use crate::theme::{render_backdrop, LayoutGeometry, LayoutMode, Theme, ThemeRegistry};
+use crate::theme::{
+    render_backdrop, shelf_bottom_rule_rect, LayoutGeometry, LayoutMode, Theme, ThemeRegistry,
+};
 use crate::ui::draw::compute_idle_carousel_poses;
 
 const PREVIEW_WIDTH: i32 = 720;
@@ -307,6 +309,9 @@ fn render_theme_frame(
         active_style.backdrop_color,
         active_style.accent_color,
     );
+    if let Some((x, y, w, h)) = shelf_bottom_rule_rect(&g, theme) {
+        canvas.fill_rect_blend(x, y, w, h, theme.rule_color);
+    }
 
     draw_canvas_header(&mut canvas, text, &g, theme);
     draw_canvas_carousel(&mut canvas, text, &g, games, focused_idx, theme);

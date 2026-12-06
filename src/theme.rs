@@ -637,22 +637,21 @@ fn render_procedural_backdrop(
     }
 }
 
-fn draw_layout_rules(canvas: &mut PixelCanvas, g: &LayoutGeometry, theme: &Theme) {
+pub fn shelf_bottom_rule_rect(g: &LayoutGeometry, theme: &Theme) -> Option<(i32, i32, i32, i32)> {
     match theme.layout {
-        LayoutMode::HifiGeometric => {
-            if let Some(ry) = g.rule_top_y {
-                canvas.fill_rect_blend(0, ry, g.width, 1, theme.rule_color);
-            }
-            if let Some(ry) = g.rule_bottom_y {
-                canvas.fill_rect_blend(0, ry, g.width, 1, theme.rule_color);
-            }
+        LayoutMode::HifiGeometric => g.rule_bottom_y.map(|ry| (0, ry, g.width, 1)),
+        LayoutMode::EditorialInk => g
+            .rule_bottom_y
+            .map(|ry| (g.pad_x, ry, g.width - g.pad_x * 2, 2)),
+        LayoutMode::SingleHero | LayoutMode::CardFan => None,
+    }
+}
+
+fn draw_layout_rules(canvas: &mut PixelCanvas, g: &LayoutGeometry, theme: &Theme) {
+    if theme.layout == LayoutMode::HifiGeometric {
+        if let Some(ry) = g.rule_top_y {
+            canvas.fill_rect_blend(0, ry, g.width, 1, theme.rule_color);
         }
-        LayoutMode::EditorialInk => {
-            if let Some(ry) = g.rule_bottom_y {
-                canvas.fill_rect_blend(g.pad_x, ry, g.width - g.pad_x * 2, 2, theme.rule_color);
-            }
-        }
-        LayoutMode::SingleHero | LayoutMode::CardFan => {}
     }
 }
 

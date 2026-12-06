@@ -355,6 +355,13 @@ pub fn draw_backdrop(
     }
 }
 
+pub fn draw_shelf_bottom_rule(renderer: &SdlRenderer, m: &UiMetrics, theme: &Theme) {
+    let g = m.layout(theme);
+    if let Some((x, y, w, h)) = crate::theme::shelf_bottom_rule_rect(&g, theme) {
+        renderer.fill_rect(SdlRect { x, y, w, h }, theme.rule_color);
+    }
+}
+
 fn normalized_progress(elapsed: f32, total: f32) -> f32 {
     if total <= 0.0 {
         1.0

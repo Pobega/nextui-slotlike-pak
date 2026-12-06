@@ -45,8 +45,8 @@ use crate::ui::draw::{
     console_rise_progress, draw_backdrop, draw_carousel, draw_console_back, draw_console_front,
     draw_empty_state, draw_focus_caption, draw_hardware_osd, draw_header,
     draw_label_printer_workbench, draw_menu_overlay, draw_overlay_footer_hints,
-    draw_picker_overlay, draw_toast, ErrorSheet, FlyingStickerView, SystemStatus, TitlePickerSheet,
-    UiMetrics, WifiStatus, WorkbenchView,
+    draw_picker_overlay, draw_shelf_bottom_rule, draw_toast, ErrorSheet, FlyingStickerView,
+    SystemStatus, TitlePickerSheet, UiMetrics, WifiStatus, WorkbenchView,
 };
 
 const FRAME_BUDGET_MS: u32 = 16;
@@ -1380,6 +1380,7 @@ fn render_frame(
             || matches!(app.insert_phase, InsertPhase::Inserting { elapsed, total, .. } if total > 0.0 && elapsed / total >= 0.72)
             || matches!(app.insert_phase, InsertPhase::Ejecting { elapsed, total, .. } if total > 0.0 && elapsed / total < 0.35);
 
+        draw_shelf_bottom_rule(renderer, m, theme);
         draw_console_back(renderer, art_cache, m, theme, style.shape, rise);
 
         if !app.collection.games.is_empty() {
