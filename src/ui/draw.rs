@@ -532,6 +532,8 @@ pub fn draw_carousel(
     scroll_pos: f32,
     scroll_vel: f32,
     insert_phase: InsertPhase,
+    neighbor_reveal: f32,
+    now_ms: u32,
     theme: &Theme,
 ) {
     if games.is_empty() {
@@ -656,6 +658,25 @@ pub fn draw_carousel(
             continue;
         }
 
+        let priority = pose.abs_dist < 1.5;
+        let Some((tex, card_fade)) =
+            cache.get_or_render_with_fade(text, game, theme, pose.variant, priority, now_ms)
+        else {
+            continue;
+        };
+
+        let reveal = if is_focused {
+            card_fade
+        } else if neighbor_reveal < 1.0 {
+            ease_out_cubic(neighbor_reveal)
+        } else {
+            card_fade
+        };
+        let alpha_f = alpha_f * reveal;
+        if alpha_f <= 0.02 {
+            continue;
+        }
+
         let lift_y = if is_focused { focus_lift_extra } else { 0.0 };
         let drop_y = if is_focused { focus_drop_y } else { 0.0 };
         let dst_y = pose.bottom_y - pose.draw_h + lift_y + drop_y;
@@ -670,7 +691,7 @@ pub fn draw_carousel(
                 pose.cx as i32,
                 pose.bottom_y as i32 + 1,
                 (pose.draw_w * 0.84) as i32,
-                pose.shadow_alpha,
+                pose.shadow_alpha * reveal,
             );
         }
 
@@ -684,35 +705,21 @@ pub fn draw_carousel(
             }));
         }
 
-        let priority = pose.abs_dist < 1.5;
-        if let Some(tex) = cache.get_or_render(text, game, theme, pose.variant, priority) {
-            tex.set_alpha((alpha_f * 255.0).round() as u8);
-            let tint = (pose.tint * 255.0).round().clamp(0.0, 255.0) as u8;
-            tex.set_color_mod(tint, tint, tint);
-            let dst = SdlFRect {
-                x: dst_x,
-                y: dst_y,
-                w: pose.draw_w,
-                h: pose.draw_h,
-            };
-            let center = SdlFPoint {
-                x: pose.draw_w * 0.5,
-                y: pose.draw_h * 0.5,
-            };
-            let render_angle = pose.angle_deg + if is_focused { focus_angle_extra } else { 0.0 };
-            renderer.copy_ex_f(tex, dst, render_angle as f64, Some(center));
-        } else {
-            let style = MediaStyle::for_game(game);
-            renderer.fill_rect(
-                SdlRect {
-                    x: dst_x as i32,
-                    y: dst_y as i32,
-                    w: pose.draw_w as i32,
-                    h: pose.draw_h as i32,
-                },
-                style.shell_color.with_alpha((alpha_f * 160.0) as u8),
-            );
-        }
+        tex.set_alpha((alpha_f * 255.0).round() as u8);
+        let tint = (pose.tint * 255.0).round().clamp(0.0, 255.0) as u8;
+        tex.set_color_mod(tint, tint, tint);
+        let dst = SdlFRect {
+            x: dst_x,
+            y: dst_y,
+            w: pose.draw_w,
+            h: pose.draw_h,
+        };
+        let center = SdlFPoint {
+            x: pose.draw_w * 0.5,
+            y: pose.draw_h * 0.5,
+        };
+        let render_angle = pose.angle_deg + if is_focused { focus_angle_extra } else { 0.0 };
+        renderer.copy_ex_f(tex, dst, render_angle as f64, Some(center));
 
         if slot_clip {
             renderer.set_clip_rect(None);

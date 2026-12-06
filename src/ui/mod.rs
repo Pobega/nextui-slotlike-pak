@@ -66,6 +66,7 @@ const GAME_PAGE_STEP: usize = 8;
 const LOGO_CANVAS_MAX_DIM: u32 = 480;
 const LOGO_CANVAS_MIN_DIM: u32 = 80;
 const LOGO_CANVAS_DISC_SIZE: u32 = 400;
+const NEIGHBOR_REVEAL_SECS: f32 = 0.16;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MenuPage {
@@ -200,6 +201,7 @@ struct AppState {
     scroll: Spring,
     backdrop: BackdropBlend,
     insert_phase: InsertPhase,
+    neighbor_reveal: f32,
     screen_fade: ScreenFade,
     overlay: OverlayMode,
     boot_enabled: bool,
@@ -260,14 +262,15 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         Some(&paths.system_font_path()),
     )?;
     let mut art_cache = ArtCache::new();
-    let mut input = InputManager::new(&paths.platform);
-    let mut sfx = SoundBank::with_theme_dir(cfg.sfx_enabled, resolved_theme.asset_dir.as_deref());
-
     let game_idx = resolve_initial_cursor(&collection, &cfg);
     let initial_style = active_style(&collection, game_idx);
     if let Some(initial_game) = collection.games.get(game_idx) {
         art_cache.prewarm_initial_cart(&renderer, &text, initial_game, &resolved_theme);
     }
+    art_cache.prewarm_neighbors(&text, &collection.games, game_idx, &resolved_theme);
+
+    let mut input = InputManager::new(&paths.platform);
+    let mut sfx = SoundBank::with_theme_dir(cfg.sfx_enabled, resolved_theme.asset_dir.as_deref());
 
     let insert_phase = if opts.returned && !opts.preview {
         if let Some(game) = collection.games.get(game_idx) {
@@ -300,6 +303,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         scroll: Spring::new(game_idx as f32, 210.0, 24.0),
         backdrop: BackdropBlend::new(initial_style.backdrop_color, initial_style.accent_color),
         insert_phase,
+        neighbor_reveal: 0.0,
         screen_fade: ScreenFade::boot_fade_in(),
         overlay: OverlayMode::None,
         boot_enabled,
@@ -375,13 +379,28 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         }
 
         art_cache.begin_frame();
-        art_cache.pump_uploads(&renderer);
+        art_cache.pump_uploads(&renderer, now);
         if was_label_printer && matches!(app.overlay, OverlayMode::None) {
             if let Some(game) = app.current_game() {
                 art_cache.prewarm_initial_cart(&renderer, &text, game, app.current_theme());
             }
         }
-        if matches!(app.overlay, OverlayMode::None) && !app.insert_phase.is_busy() {
+        if app.neighbor_reveal < 1.0
+            && art_cache.are_visible_neighbors_ready(
+                &app.collection.games,
+                app.game_idx,
+                app.current_theme(),
+            )
+        {
+            app.neighbor_reveal = (app.neighbor_reveal + dt / NEIGHBOR_REVEAL_SECS).min(1.0);
+        }
+        render_frame(&app, &renderer, &mut text, &mut art_cache, &metrics, now);
+        if matches!(app.overlay, OverlayMode::None)
+            && !matches!(
+                app.insert_phase,
+                InsertPhase::Inserting { .. } | InsertPhase::PreviewHold { .. }
+            )
+        {
             art_cache.prewarm_for_focus(
                 metrics.width,
                 metrics.height,
@@ -391,7 +410,6 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
                 app.current_theme(),
             );
         }
-        render_frame(&app, &renderer, &mut text, &mut art_cache, &metrics);
         renderer.present();
 
         let frame_elapsed = sdl::ticks().saturating_sub(now);
@@ -794,6 +812,7 @@ fn cycle_theme(app: &mut AppState, delta: isize, sfx: &mut SoundBank) {
         return;
     }
     app.theme_idx = ((app.theme_idx as isize + delta).rem_euclid(count as isize)) as usize;
+    app.neighbor_reveal = 0.0;
     app.refresh_resolved_theme();
     sfx.reload_theme_overrides(app.current_theme().asset_dir.as_deref());
     app.cfg.theme = app.current_theme().id.clone();
@@ -809,6 +828,7 @@ fn cycle_appearance(app: &mut AppState, forward: bool, sfx: &SoundBank) {
     } else {
         app.cfg.appearance.prev()
     };
+    app.neighbor_reveal = 0.0;
     app.refresh_resolved_theme();
     sfx.play(SoundEffect::Tick);
     if !app.opts.preview {
@@ -1345,6 +1365,7 @@ fn render_frame(
     text: &mut TextEngine,
     art_cache: &mut ArtCache,
     m: &UiMetrics,
+    now_ms: u32,
 ) {
     let style = active_style(&app.collection, app.game_idx);
     let theme = app.current_theme();
@@ -1372,6 +1393,8 @@ fn render_frame(
                 app.scroll.pos,
                 app.scroll.vel,
                 app.insert_phase,
+                app.neighbor_reveal,
+                now_ms,
                 theme,
             );
         } else {

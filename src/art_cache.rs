@@ -33,6 +33,28 @@ const MAX_CONSOLE_FRONT_SLOTS: NonZeroUsize = NonZeroUsize::new(32).unwrap();
 const MAX_STICKER_SLOTS: NonZeroUsize = NonZeroUsize::new(12).unwrap();
 const MAX_UPLOADS_PER_FRAME: usize = 2;
 const PREWARM_NEIGHBOR_OFFSETS: [isize; 4] = [1, -1, 2, -2];
+const CART_FADE_IN_MS: f32 = 120.0;
+
+struct CachedCart {
+    tex: SdlTexture,
+    uploaded_at_ms: Option<u32>,
+}
+
+fn cart_fade_progress(uploaded_at_ms: Option<u32>, now_ms: u32) -> f32 {
+    let Some(t) = uploaded_at_ms else {
+        return 1.0;
+    };
+    let p = (now_ms.saturating_sub(t) as f32 / CART_FADE_IN_MS).clamp(0.0, 1.0);
+    1.0 - (1.0 - p).powi(3)
+}
+
+fn visible_neighbor_offsets(layout: LayoutMode) -> &'static [isize] {
+    match layout {
+        LayoutMode::SingleHero => &[],
+        LayoutMode::EditorialInk | LayoutMode::HifiGeometric => &[1, -1],
+        LayoutMode::CardFan => &[1, -1, 2, -2],
+    }
+}
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct CartCacheKey {
@@ -358,7 +380,7 @@ struct PrinterStickerKey {
 }
 
 pub struct ArtCache {
-    slots: LruCache<CartCacheKey, SdlTexture>,
+    slots: LruCache<CartCacheKey, CachedCart>,
     discs: LruCache<DiscCacheKey, (SdlTexture, SdlTexture)>,
     backdrops: LruCache<BackdropKey, SdlTexture>,
     console_backs: LruCache<ConsoleBackKey, SdlTexture>,
@@ -640,7 +662,7 @@ impl ArtCache {
         }
     }
 
-    pub fn pump_uploads(&mut self, renderer: &SdlRenderer) {
+    pub fn pump_uploads(&mut self, renderer: &SdlRenderer, now_ms: u32) {
         self.drain_worker_results();
 
         let mut uploads = 0;
@@ -661,7 +683,13 @@ impl ArtCache {
                         rendered.height,
                         &rendered.rgba,
                     ) {
-                        self.slots.put(key, tex);
+                        self.slots.put(
+                            key,
+                            CachedCart {
+                                tex,
+                                uploaded_at_ms: Some(now_ms),
+                            },
+                        );
                         uploads += 1;
                     }
                 }
@@ -725,8 +753,79 @@ impl ArtCache {
         if let Ok(tex) =
             renderer.create_texture_from_rgba(rendered.width, rendered.height, &rendered.rgba)
         {
-            self.slots.put(key, tex);
+            self.slots.put(
+                key,
+                CachedCart {
+                    tex,
+                    uploaded_at_ms: None,
+                },
+            );
         }
+    }
+
+    pub fn prewarm_neighbors(
+        &mut self,
+        text_engine: &TextEngine,
+        games: &[GameEntry],
+        focus_idx: usize,
+        theme: &Theme,
+    ) {
+        if games.len() <= 1 {
+            return;
+        }
+        let font = text_engine.shared_font();
+        let focus_variant = focused_cart_variant(theme);
+        let neighbor_variant = neighbor_cart_variant(theme);
+        let len_isize = games.len() as isize;
+        for offset in PREWARM_NEIGHBOR_OFFSETS {
+            let idx = (focus_idx as isize + offset).rem_euclid(len_isize) as usize;
+            if idx == focus_idx {
+                continue;
+            }
+            self.enqueue_cart(&games[idx], theme, neighbor_variant, &font, false);
+        }
+        if focus_variant != neighbor_variant {
+            for offset in [1isize, -1] {
+                let idx = (focus_idx as isize + offset).rem_euclid(len_isize) as usize;
+                if idx == focus_idx {
+                    continue;
+                }
+                self.enqueue_cart(&games[idx], theme, focus_variant, &font, false);
+            }
+        }
+    }
+
+    pub fn are_visible_neighbors_ready(
+        &self,
+        games: &[GameEntry],
+        focus_idx: usize,
+        theme: &Theme,
+    ) -> bool {
+        if games.len() <= 1 {
+            return true;
+        }
+        let offsets = visible_neighbor_offsets(theme.layout);
+        if offsets.is_empty() {
+            return true;
+        }
+        let neighbor_variant = neighbor_cart_variant(theme);
+        let theme_id = theme.cache_key();
+        let len_isize = games.len() as isize;
+        for &offset in offsets {
+            let idx = (focus_idx as isize + offset).rem_euclid(len_isize) as usize;
+            if idx == focus_idx {
+                continue;
+            }
+            let key = CartCacheKey {
+                game_id: games[idx].id.clone(),
+                theme_id: theme_id.clone(),
+                variant: neighbor_variant,
+            };
+            if !self.slots.contains(&key) {
+                return false;
+            }
+        }
+        true
     }
 
     pub fn prewarm_for_focus(
@@ -753,22 +852,7 @@ impl ArtCache {
         self.enqueue_console_front(width, height, theme, style.shape, false);
         self.enqueue_console_front(width, height, theme, style.shape, true);
 
-        if games.len() <= 1 {
-            return;
-        }
-        let neighbor_variant = neighbor_cart_variant(theme);
-        let len_isize = games.len() as isize;
-        for offset in PREWARM_NEIGHBOR_OFFSETS {
-            let idx = (focus_idx as isize + offset).rem_euclid(len_isize) as usize;
-            if idx == focus_idx {
-                continue;
-            }
-            let neighbor = &games[idx];
-            self.enqueue_cart(neighbor, theme, neighbor_variant, &font, false);
-            if offset.abs() == 1 && focus_variant != neighbor_variant {
-                self.enqueue_cart(neighbor, theme, focus_variant, &font, false);
-            }
-        }
+        self.prewarm_neighbors(text_engine, games, focus_idx, theme);
     }
 
     fn enqueue_cart(
@@ -901,6 +985,19 @@ impl ArtCache {
         variant: MediaRenderVariant,
         priority: bool,
     ) -> Option<&SdlTexture> {
+        self.get_or_render_with_fade(text_engine, game, theme, variant, priority, u32::MAX)
+            .map(|(tex, _)| tex)
+    }
+
+    pub fn get_or_render_with_fade(
+        &mut self,
+        text_engine: &TextEngine,
+        game: &GameEntry,
+        theme: &Theme,
+        variant: MediaRenderVariant,
+        priority: bool,
+        now_ms: u32,
+    ) -> Option<(&SdlTexture, f32)> {
         let key = CartCacheKey {
             game_id: game.id.clone(),
             theme_id: theme.cache_key(),
@@ -908,7 +1005,10 @@ impl ArtCache {
         };
 
         if self.slots.contains(&key) {
-            return self.slots.get(&key);
+            return self
+                .slots
+                .get(&key)
+                .map(|entry| (&entry.tex, cart_fade_progress(entry.uploaded_at_ms, now_ms)));
         }
 
         let font = text_engine.shared_font();
@@ -1230,5 +1330,49 @@ mod tests {
             cache.ready.front(),
             Some(RenderOutput::Cart { key, .. }) if key == &other_key
         ));
+    }
+
+    #[test]
+    fn cart_fade_progress_is_immediate_when_prewarmed_and_eased_after_upload() {
+        assert_eq!(cart_fade_progress(None, 500), 1.0);
+        assert_eq!(cart_fade_progress(Some(1000), 1000), 0.0);
+        let mid = cart_fade_progress(Some(1000), 1060);
+        assert!(mid > 0.5 && mid < 1.0, "expected eased mid fade, got {mid}");
+        assert_eq!(cart_fade_progress(Some(1000), 1120), 1.0);
+        assert_eq!(cart_fade_progress(Some(1000), 2000), 1.0);
+    }
+
+    #[test]
+    fn visible_neighbor_offsets_match_layout_visibility() {
+        assert!(visible_neighbor_offsets(LayoutMode::SingleHero).is_empty());
+        assert_eq!(visible_neighbor_offsets(LayoutMode::EditorialInk), &[1, -1]);
+        assert_eq!(
+            visible_neighbor_offsets(LayoutMode::HifiGeometric),
+            &[1, -1]
+        );
+        assert_eq!(
+            visible_neighbor_offsets(LayoutMode::CardFan),
+            &[1, -1, 2, -2]
+        );
+    }
+
+    #[test]
+    fn are_visible_neighbors_ready_respects_single_game_and_single_hero() {
+        let cache = ArtCache::new();
+        let registry = ThemeRegistry::builtin_only();
+        let fan_theme = registry
+            .get(registry.find_index("card-fan"))
+            .resolved_for_appearance(crate::config::AppearanceMode::Light);
+        assert_eq!(fan_theme.layout, LayoutMode::CardFan);
+        let hero_theme = registry
+            .get(registry.find_index("single-zen"))
+            .resolved_for_appearance(crate::config::AppearanceMode::Light);
+
+        let one_game = vec![sample_game("only")];
+        assert!(cache.are_visible_neighbors_ready(&one_game, 0, &fan_theme));
+
+        let multi = vec![sample_game("a"), sample_game("b"), sample_game("c")];
+        assert!(cache.are_visible_neighbors_ready(&multi, 0, &hero_theme));
+        assert!(!cache.are_visible_neighbors_ready(&multi, 0, &fan_theme));
     }
 }
