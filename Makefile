@@ -4,7 +4,7 @@ PAK_NAME ?= $(shell jq -r .name pak.json 2>/dev/null || echo Slotlike)
 APP_NAME := slotlike
 SHIM_NAME := libslotlike_simple.so
 TARGET_ARCH := aarch64-unknown-linux-gnu
-PLATFORMS ?= h700 tg5040
+PLATFORMS ?= h700 tg5040 tg5050
 PUSH_PLATFORM ?= tg5040
 PUSH_SDCARD_PATH ?= /mnt/SDCARD
 
@@ -21,6 +21,9 @@ SDL2_LIB_h700 := /opt/nextui/lib
 
 IMAGE_tg5040 := ghcr.io/loveretro/tg5040-toolchain:latest
 SDL2_LIB_tg5040 := /opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc/usr/lib
+
+IMAGE_tg5050 := ghcr.io/loveretro/tg5050-toolchain:latest
+SDL2_LIB_tg5050 := /opt/aarch64-nextui-linux-gnu/aarch64-nextui-linux-gnu/libc/usr/lib
 
 CONTAINER_RUNTIME ?= $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null || (command -v flatpak-spawn >/dev/null 2>&1 && echo "flatpak-spawn --host podman"))
 ifneq (,$(findstring podman,$(CONTAINER_RUNTIME)))

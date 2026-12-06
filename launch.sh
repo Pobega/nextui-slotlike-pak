@@ -9,18 +9,22 @@ else
 	PLATFORM_NAME="h700"
 fi
 
-if [ "$PLATFORM_NAME" = "tg5040" ] && [ -d /usr/trimui/lib ]; then
-	case ":$LD_LIBRARY_PATH:" in
-		*":/usr/trimui/lib:"*) ;;
-		*)
-			if [ -n "$LD_LIBRARY_PATH" ]; then
-				export LD_LIBRARY_PATH="/usr/trimui/lib:$LD_LIBRARY_PATH"
-			else
-				export LD_LIBRARY_PATH="/usr/trimui/lib"
-			fi
-			;;
-	esac
-fi
+case "$PLATFORM_NAME" in
+	tg5040|tg5050)
+		if [ -d /usr/trimui/lib ]; then
+			case ":$LD_LIBRARY_PATH:" in
+				*":/usr/trimui/lib:"*) ;;
+				*)
+					if [ -n "$LD_LIBRARY_PATH" ]; then
+						export LD_LIBRARY_PATH="/usr/trimui/lib:$LD_LIBRARY_PATH"
+					else
+						export LD_LIBRARY_PATH="/usr/trimui/lib"
+					fi
+					;;
+			esac
+		fi
+		;;
+esac
 
 UI_BIN="$PAK_DIR/bin/$PLATFORM_NAME/slotlike"
 if [ ! -x "$UI_BIN" ]; then

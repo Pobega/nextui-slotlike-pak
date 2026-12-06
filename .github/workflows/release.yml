@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [h700, tg5040]
+        platform: [h700, tg5040, tg5050]
 
     steps:
       - name: Checkout repository
@@ -158,6 +158,12 @@ jobs:
         with:
           name: bin-tg5040
           path: build/bin/tg5040
+
+      - name: Download tg5050 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: bin-tg5050
+          path: build/bin/tg5050
 
       - name: Ensure executable permissions
         run: chmod +x build/bin/*/slotlike build/bin/*/libslotlike_simple.so launch.sh

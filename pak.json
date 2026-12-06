@@ -6,7 +6,8 @@
   "repo_url": "https://github.com/Pobega/nextui-slotlike-pak",
   "platforms": [
     "h700",
-    "tg5040"
+    "tg5040",
+    "tg5050"
   ],
   "launch": "launch.sh",
   "version": "v1.0.0",
