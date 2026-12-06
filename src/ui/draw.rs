@@ -1826,6 +1826,7 @@ pub fn draw_menu_overlay(
         m,
         title,
         items,
+        None,
         selected,
         false,
         "",
@@ -1841,6 +1842,7 @@ pub fn draw_picker_overlay(
     m: &UiMetrics,
     title: &str,
     items: &[String],
+    tags: Option<&[Option<String>]>,
     selected: usize,
     empty_msg: &str,
     theme: &Theme,
@@ -1852,6 +1854,7 @@ pub fn draw_picker_overlay(
         m,
         title,
         items,
+        tags,
         selected,
         true,
         empty_msg,
@@ -1867,6 +1870,7 @@ fn draw_fullscreen_list(
     m: &UiMetrics,
     title: &str,
     items: &[String],
+    tags: Option<&[Option<String>]>,
     selected: usize,
     show_counter: bool,
     empty_msg: &str,
@@ -1877,6 +1881,12 @@ fn draw_fullscreen_list(
     const PILL_RADIUS: i32 = 10;
     const SCROLLBAR_W: i32 = 4;
     const SCROLLBAR_GAP: i32 = 10;
+    const TAG_GAP_PX: i32 = 14;
+    const TAG_FONT_SCALE: f32 = 0.80;
+    const TAG_MIN_FONT_SIZE: f32 = 14.0;
+    const TAG_MAX_WIDTH_FRAC: f32 = 0.42;
+    const TAG_MIN_MAX_WIDTH: i32 = 80;
+    const SELECTED_TAG_ALPHA: u8 = 200;
 
     let g = m.layout(theme);
     let section_y = g.header_h + 6;
@@ -1977,7 +1987,35 @@ fn draw_fullscreen_list(
             );
         }
         let col = if is_sel { sel_text } else { theme.text_primary };
-        let clipped = text.truncate_to_width(&items[idx], menu_size, max_item_w);
+        let row_tag = tags
+            .and_then(|list| list.get(idx))
+            .and_then(|t| t.as_deref())
+            .filter(|t| !t.is_empty());
+        let label_max_w = if let Some(tag) = row_tag {
+            let tag_size = (menu_size * TAG_FONT_SCALE).max(TAG_MIN_FONT_SIZE);
+            let tag_line_h = text.line_height(tag_size);
+            let max_tag_w =
+                ((max_item_w as f32 * TAG_MAX_WIDTH_FRAC) as i32).max(TAG_MIN_MAX_WIDTH);
+            let clipped_tag = text.truncate_to_width(tag, tag_size, max_tag_w);
+            let tag_w = text.measure_width(&clipped_tag, tag_size);
+            let tag_col = if is_sel {
+                Color::rgba(sel_text.r, sel_text.g, sel_text.b, SELECTED_TAG_ALPHA)
+            } else {
+                theme.text_muted
+            };
+            text.draw_ui(
+                renderer,
+                &clipped_tag,
+                g.pad_x + max_item_w - tag_w,
+                ry + (row_h - tag_line_h) / 2,
+                tag_size,
+                tag_col,
+            );
+            (max_item_w - tag_w - TAG_GAP_PX).max(40)
+        } else {
+            max_item_w
+        };
+        let clipped = text.truncate_to_width(&items[idx], menu_size, label_max_w);
         text.draw_ui(
             renderer,
             &clipped,

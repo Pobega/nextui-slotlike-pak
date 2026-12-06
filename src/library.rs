@@ -318,8 +318,16 @@ pub fn scan_system_games(paths: &NextUiPaths, system: &SystemFolder) -> Vec<Game
         }
     }
 
-    games.sort_by(|a, b| natural_cmp(&a.title, &b.title));
+    games.sort_by(compare_games_for_picker);
     games
+}
+
+fn compare_games_for_picker(a: &GameEntry, b: &GameEntry) -> Ordering {
+    let by_title = natural_cmp(&a.title, &b.title);
+    if by_title != Ordering::Equal {
+        return by_title;
+    }
+    natural_cmp(&a.raw_name, &b.raw_name)
 }
 
 fn collection_line_matches(line: &str, target_rel: &str) -> bool {
@@ -448,35 +456,62 @@ pub fn strip_sort_prefix(name: &str) -> String {
     trimmed.to_string()
 }
 
-pub fn clean_display_title(filename: &str) -> String {
+pub fn split_display_title_and_tags(filename: &str) -> (String, String) {
     let stem = Path::new(filename)
         .file_stem()
         .and_then(|s| s.to_str())
-        .unwrap_or(filename);
-    let mut out = stem.trim().to_string();
+        .unwrap_or(filename)
+        .trim();
+    let mut split_idx = stem.len();
     loop {
-        let trimmed = out.trim_end();
-        if trimmed.ends_with(')') {
-            if let Some(open) = trimmed.rfind('(') {
-                let candidate = trimmed[..open].trim_end();
-                if !candidate.is_empty() {
-                    out = candidate.to_string();
-                    continue;
-                }
-            }
+        let current = stem[..split_idx].trim_end();
+        let open_delim = if current.ends_with(')') {
+            Some('(')
+        } else if current.ends_with(']') {
+            Some('[')
+        } else {
+            None
+        };
+        let Some(open) = open_delim.and_then(|ch| current.rfind(ch)) else {
+            break;
+        };
+        if current[..open].trim_end().is_empty() {
+            break;
         }
-        if trimmed.ends_with(']') {
-            if let Some(open) = trimmed.rfind('[') {
-                let candidate = trimmed[..open].trim_end();
-                if !candidate.is_empty() {
-                    out = candidate.to_string();
-                    continue;
-                }
-            }
-        }
-        break;
+        split_idx = open;
     }
-    out.trim().to_string()
+    (
+        stem[..split_idx].trim().to_string(),
+        stem[split_idx..].trim().to_string(),
+    )
+}
+
+pub fn clean_display_title(filename: &str) -> String {
+    split_display_title_and_tags(filename).0
+}
+
+pub fn picker_disambiguation_tags(games: &[GameEntry]) -> Vec<Option<String>> {
+    let mut title_counts: HashMap<String, usize> = HashMap::new();
+    for game in games {
+        *title_counts
+            .entry(game.title.to_ascii_lowercase())
+            .or_default() += 1;
+    }
+
+    games
+        .iter()
+        .map(|game| {
+            if title_counts[&game.title.to_ascii_lowercase()] < 2 {
+                return None;
+            }
+            let tags = split_display_title_and_tags(&game.raw_name).1;
+            Some(if tags.is_empty() {
+                game.raw_name.clone()
+            } else {
+                tags
+            })
+        })
+        .collect()
 }
 
 pub fn resolve_emulator_path(paths: &NextUiPaths, tag: &str, mock_emus: bool) -> Option<PathBuf> {

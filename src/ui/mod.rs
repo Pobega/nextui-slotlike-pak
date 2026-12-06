@@ -14,9 +14,10 @@ use crate::cart_renderer::normalized_label_target;
 use crate::config::{detect_resolution, resolve_resume_slot, CliOptions, NextUiPaths, UserConfig};
 use crate::input::{Action, InputFrame, InputManager};
 use crate::library::{
-    add_to_collection, list_rom_systems, load_collection, remove_from_collection,
-    resolve_launch_rom_path, scan_system_games, try_consume_auto_resume, write_next_launch_cmd,
-    GameEntry, ShelfCollection, SystemFolder, DEFAULT_NEXT_PATH, DEFAULT_RESUME_SLOT_PATH,
+    add_to_collection, list_rom_systems, load_collection, picker_disambiguation_tags,
+    remove_from_collection, resolve_launch_rom_path, scan_system_games, try_consume_auto_resume,
+    write_next_launch_cmd, GameEntry, ShelfCollection, SystemFolder, DEFAULT_NEXT_PATH,
+    DEFAULT_RESUME_SLOT_PATH,
 };
 use crate::media_style::MediaStyle;
 use crate::osd::HardwareOsd;
@@ -160,6 +161,7 @@ enum OverlayMode {
         systems: Vec<SystemFolder>,
         sys_idx: usize,
         games: Vec<GameEntry>,
+        tags: Vec<Option<String>>,
         idx: usize,
     },
     LabelPrinter(Box<LabelPrinterState>),
@@ -582,6 +584,7 @@ fn handle_pick_system_input(app: &mut AppState, frame: &InputFrame, sfx: &mut So
     if frame.just(Action::Confirm) {
         let sys_idx = *idx;
         let games = scan_system_games(&app.paths, &systems[sys_idx]);
+        let tags = picker_disambiguation_tags(&games);
         let OverlayMode::PickSystem { systems, .. } =
             std::mem::replace(&mut app.overlay, OverlayMode::None)
         else {
@@ -592,6 +595,7 @@ fn handle_pick_system_input(app: &mut AppState, frame: &InputFrame, sfx: &mut So
             systems,
             sys_idx,
             games,
+            tags,
             idx: 0,
         };
     }
@@ -1477,6 +1481,7 @@ fn render_frame(
                     m,
                     "Add Game to Shelf - System",
                     &items,
+                    None,
                     *idx,
                     "No ROM folders with emulators found",
                     theme,
@@ -1487,6 +1492,7 @@ fn render_frame(
                 systems,
                 sys_idx,
                 games,
+                tags,
                 idx,
             } => {
                 let on_shelf: HashSet<&str> = app
@@ -1515,6 +1521,7 @@ fn render_frame(
                     m,
                     sys_name,
                     &items,
+                    Some(tags),
                     *idx,
                     "No games found in this folder",
                     theme,

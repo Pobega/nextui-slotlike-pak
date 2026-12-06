@@ -1730,3 +1730,68 @@ fn for_game_detects_pc_engine_cd_and_psp_umd_media() {
     assert!(media.width == 196 && media.height == 196);
     assert!(media.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
 }
+
+#[test]
+fn split_display_title_and_tags_extracts_trailing_tags() {
+    use nextui_slotlike::library::split_display_title_and_tags;
+
+    assert_eq!(
+        split_display_title_and_tags("Super Metroid (Japan, USA) [!].sfc"),
+        ("Super Metroid".to_string(), "(Japan, USA) [!]".to_string())
+    );
+    assert_eq!(
+        split_display_title_and_tags("Fan Game (USA) (Hack) (v1.2.3).zip"),
+        ("Fan Game".to_string(), "(USA) (Hack) (v1.2.3)".to_string())
+    );
+    assert_eq!(
+        split_display_title_and_tags("Tetris.gb"),
+        ("Tetris".to_string(), String::new())
+    );
+    assert_eq!(
+        split_display_title_and_tags("(Prototype) Mystery [Rev 1].nes"),
+        ("(Prototype) Mystery".to_string(), "[Rev 1]".to_string())
+    );
+}
+
+#[test]
+fn picker_disambiguation_tags_and_scan_order_handle_duplicates() {
+    use nextui_slotlike::library::picker_disambiguation_tags;
+
+    let sd = TempSd::new("picker_disambig");
+    let paths = sd.paths();
+
+    sd.touch("Emus/h700/VB.pak/launch.sh", b"#!/bin/sh\n");
+    sd.touch("Roms/Virtual Boy (VB)/Waterworld (USA).zip", b"usa");
+    sd.touch("Roms/Virtual Boy (VB)/Waterworld (JP).zip", b"jp");
+    sd.touch("Roms/Virtual Boy (VB)/Mario Tennis (World).zip", b"unique");
+    sd.touch("Roms/Virtual Boy (VB)/AliasA.zip", b"a");
+    sd.touch("Roms/Virtual Boy (VB)/AliasB.zip", b"b");
+    sd.touch(
+        "Roms/Virtual Boy (VB)/map.txt",
+        b"AliasA.zip\tSame Alias\nAliasB.zip\tSame Alias\n",
+    );
+
+    let systems = list_rom_systems(&paths, false);
+    let games = scan_system_games(&paths, &systems[0]);
+    let raw_names: Vec<&str> = games.iter().map(|g| g.raw_name.as_str()).collect();
+    assert_eq!(
+        raw_names,
+        vec![
+            "Mario Tennis (World).zip",
+            "AliasA.zip",
+            "AliasB.zip",
+            "Waterworld (JP).zip",
+            "Waterworld (USA).zip",
+        ]
+    );
+    assert_eq!(
+        picker_disambiguation_tags(&games),
+        vec![
+            None,
+            Some("AliasA.zip".to_string()),
+            Some("AliasB.zip".to_string()),
+            Some("(JP)".to_string()),
+            Some("(USA)".to_string()),
+        ]
+    );
+}
