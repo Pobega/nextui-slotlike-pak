@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
-use std::thread::{self, JoinHandle};
+use std::thread;
 
 use image::RgbaImage;
 
@@ -73,7 +73,6 @@ pub struct PrinterWorker {
     cmd_tx: Option<Sender<PrinterCommand>>,
     evt_rx: Receiver<PrinterEvent>,
     cancelled: Arc<AtomicBool>,
-    handle: Option<JoinHandle<()>>,
 }
 
 impl Default for PrinterWorker {
@@ -84,12 +83,11 @@ impl Default for PrinterWorker {
 
 impl Drop for PrinterWorker {
     fn drop(&mut self) {
+        // Detach rather than joining so exiting the Label Printer never stalls the UI
+        // thread while an in-flight ScreenScraper HTTP request is still resolving.
         self.cancelled.store(true, Ordering::Relaxed);
         if let Some(tx) = self.cmd_tx.take() {
             let _ = tx.send(PrinterCommand::Shutdown);
-        }
-        if let Some(handle) = self.handle.take() {
-            let _ = handle.join();
         }
     }
 }
@@ -101,12 +99,13 @@ impl PrinterWorker {
         let cancelled = Arc::new(AtomicBool::new(false));
         let worker_cancelled = Arc::clone(&cancelled);
 
-        let handle = thread::spawn(move || worker_loop(cmd_rx, evt_tx, worker_cancelled));
+        let _ = thread::Builder::new()
+            .name("slotlike-scraper".to_string())
+            .spawn(move || worker_loop(cmd_rx, evt_tx, worker_cancelled));
         Self {
             cmd_tx: Some(cmd_tx),
             evt_rx,
             cancelled,
-            handle: Some(handle),
         }
     }
 
@@ -231,6 +230,9 @@ fn worker_loop(
                 );
             }
         }
+        // Release the exclusive redb file lock while idle so another Label Printer
+        // session (or offline cache check) can always open the cache immediately.
+        disk_cache = None;
     }
 }
 
@@ -291,18 +293,21 @@ fn handle_lookup_game(
                 let _ = evt_tx.send(PrinterEvent::Status(
                     "Searching ScreenScraper...".to_string(),
                 ));
-                match client.lookup_record_by_hash(spec.system_id, &hashes) {
+                *disk_cache = None;
+                let lookup_res = client.lookup_record_by_hash(spec.system_id, &hashes);
+                if cancelled.load(Ordering::Relaxed) {
+                    return;
+                }
+                match lookup_res {
                     Ok(Some(rec)) => {
                         if let Some(key) = &hash_key {
                             if let Some(cache) = ensure_disk_cache(disk_cache, paths) {
                                 cache.put_json(key, &rec);
                             }
                         }
-                        if !cancelled.load(Ordering::Relaxed) {
-                            let _ = evt_tx.send(PrinterEvent::Matched(
-                                rec.into_game_match(spec.kind, &regions),
-                            ));
-                        }
+                        let _ = evt_tx.send(PrinterEvent::Matched(
+                            rec.into_game_match(spec.kind, &regions),
+                        ));
                         return;
                     }
                     Ok(None) => {
@@ -387,7 +392,12 @@ fn handle_lookup_game(
     let _ = evt_tx.send(PrinterEvent::Status(
         "Searching ScreenScraper...".to_string(),
     ));
-    match client.search_records_by_title(spec.system_id, spec.kind, &query) {
+    *disk_cache = None;
+    let search_res = client.search_records_by_title(spec.system_id, spec.kind, &query);
+    if cancelled.load(Ordering::Relaxed) {
+        return;
+    }
+    match search_res {
         Ok(recs) => {
             if !recs.is_empty() {
                 if let Some(cache) = ensure_disk_cache(disk_cache, paths) {
@@ -398,14 +408,10 @@ fn handle_lookup_game(
                 .into_iter()
                 .map(|r| r.into_game_match(spec.kind, &regions))
                 .collect();
-            if !cancelled.load(Ordering::Relaxed) {
-                let _ = evt_tx.send(PrinterEvent::Candidates(matches));
-            }
+            let _ = evt_tx.send(PrinterEvent::Candidates(matches));
         }
         Err(e) => {
-            if !cancelled.load(Ordering::Relaxed) {
-                let _ = evt_tx.send(PrinterEvent::Error(e));
-            }
+            let _ = evt_tx.send(PrinterEvent::Error(e));
         }
     }
 }
@@ -433,7 +439,12 @@ fn handle_search_title(
         "Searching ScreenScraper...".to_string(),
     ));
     let regions = load_regions_preference(&paths.scraper_config_path());
-    match client.search_records_by_title(system_id, kind, query) {
+    *disk_cache = None;
+    let search_res = client.search_records_by_title(system_id, kind, query);
+    if cancelled.load(Ordering::Relaxed) {
+        return;
+    }
+    match search_res {
         Ok(recs) => {
             if !recs.is_empty() {
                 if let Some(cache) = ensure_disk_cache(disk_cache, paths) {
@@ -445,14 +456,10 @@ fn handle_search_title(
                 .into_iter()
                 .map(|r| r.into_game_match(kind, &regions))
                 .collect();
-            if !cancelled.load(Ordering::Relaxed) {
-                let _ = evt_tx.send(PrinterEvent::Candidates(matches));
-            }
+            let _ = evt_tx.send(PrinterEvent::Candidates(matches));
         }
         Err(e) => {
-            if !cancelled.load(Ordering::Relaxed) {
-                let _ = evt_tx.send(PrinterEvent::Error(e));
-            }
+            let _ = evt_tx.send(PrinterEvent::Error(e));
         }
     }
 }
@@ -512,12 +519,15 @@ fn handle_fetch_preview(
             }
         };
         let _ = evt_tx.send(PrinterEvent::Status("Downloading artwork...".to_string()));
-        let raw_bytes = match client.download_image(&req.url) {
+        *disk_cache = None;
+        let download_res = client.download_image(&req.url);
+        if cancelled.load(Ordering::Relaxed) {
+            return;
+        }
+        let raw_bytes = match download_res {
             Ok(bytes) => bytes,
             Err(e) => {
-                if !cancelled.load(Ordering::Relaxed) {
-                    let _ = evt_tx.send(PrinterEvent::Error(e));
-                }
+                let _ = evt_tx.send(PrinterEvent::Error(e));
                 return;
             }
         };

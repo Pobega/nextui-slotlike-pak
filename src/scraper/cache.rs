@@ -47,6 +47,7 @@ impl ScraperCache {
 
         let db = match create_redb(db_path) {
             Ok(db) => db,
+            Err(redb::DatabaseError::DatabaseAlreadyOpen) => return None,
             Err(_) => {
                 let _ = fs::remove_file(db_path);
                 create_redb(db_path).ok()?
@@ -432,5 +433,27 @@ mod tests {
         assert_eq!(decoded_alpha.width(), 500);
         assert_eq!(decoded_alpha.height(), 500);
         assert!(decoded_alpha.get_pixel(0, 0)[3] < 255);
+    }
+
+    #[test]
+    fn already_open_database_returns_none_without_deleting_cache_file() {
+        let root = temp_dir("already_open");
+        let db_path = root.join("slotlike-cache").join("ss_cache.redb");
+        let mut first = ScraperCache::open(&db_path).expect("first open");
+        first.put_art("https://cdn.example/keep.png", b"keep-me");
+
+        assert!(
+            ScraperCache::open(&db_path).is_none(),
+            "second concurrent open should return None instead of removing the locked db"
+        );
+        drop(first);
+
+        let reopened = ScraperCache::open(&db_path).expect("reopen after lock release");
+        assert_eq!(
+            reopened.get_art("https://cdn.example/keep.png").as_deref(),
+            Some(b"keep-me".as_slice())
+        );
+
+        let _ = fs::remove_dir_all(&root);
     }
 }
