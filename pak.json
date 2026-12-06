@@ -3,11 +3,19 @@
   "type": "TOOL",
   "description": "Tactile physical-media shelf launcher UI (cartridges & discs) for NextUI using your existing emulators, ROMs, and boxart",
   "author": "SerPbone",
+  "repo_url": "https://github.com/Pobega/nextui-slotlike-pak",
   "platforms": [
     "h700",
     "tg5040"
   ],
   "launch": "launch.sh",
-  "version": "v0.2.1",
-  "release_filename": "Slotlike.pak.zip"
+  "version": "v1.0.0",
+  "release_filename": "Slotlike.pak.zip",
+  "screenshots": [
+    "docs/images/hero_card_fan_dark.png",
+    "docs/images/themes_showcase.png"
+  ],
+  "changelog": {
+    "v1.0.0": "Production release featuring SVG-rendered cartridges, jewel cases, discs, and real-world console decks; built-in SL-80 Label Printer with ScreenScraper matching and offline cache; four themes with dark/light modes; WAV sound effects with per-theme overrides; and h700 + tg5040 support."
+  }
 }
