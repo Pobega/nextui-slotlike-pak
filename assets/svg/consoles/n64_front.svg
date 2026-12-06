@@ -1,17 +1,85 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
   <defs>
-    <linearGradient id="n64FrontGrad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="n64b-top" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="{{BODY_HI}}"/>
-      <stop offset="35%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY}}"/>
+    </linearGradient>
+    <linearGradient id="n64b-face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY}}"/>
       <stop offset="100%" stop-color="{{BODY_LO}}"/>
     </linearGradient>
+    <linearGradient id="n64b-pod" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="45%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
+    </linearGradient>
   </defs>
-  <path d="M 14 118 C 20 56, 32 41, 64 39 L 336 39 C 368 41, 380 56, 386 118 Z"
-        fill="url(#n64FrontGrad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <path d="M 48 64 C 48 49, 108 49, 108 64 L 108 112 L 48 112 Z" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <path d="M 292 64 C 292 49, 352 49, 352 64 L 352 112 L 292 112 Z" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="138" y="45" width="124" height="58" rx="12" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="164" y="54" width="72" height="14" rx="7" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <circle cx="200" cy="85" r="10" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
-  <circle cx="200" cy="85" r="4.5" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+
+  <!-- PROTOTYPE B: Elevated Shelf Angle (Shows Vent Smile + Expansion Pak + POWER/RESET + Front Wave) -->
+  <!-- Stepped-out low rounded cylindrical front corner bumper pods -->
+  <path d="M 10 82 C 10 73, 20 69, 34 69 L 66 69 L 66 107 C 66 113.5, 54 116, 38 116 C 20 116, 10 112, 10 105 Z"
+        fill="url(#n64b-pod)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 390 82 C 390 73, 380 69, 366 69 L 334 69 L 334 107 C 334 113.5, 346 116, 362 116 C 380 116, 390 112, 390 105 Z"
+        fill="url(#n64b-pod)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Broad sloped upper deck flaring slightly forward in perspective -->
+  <path d="M 42 40 L 358 40 L 372 70 C 314 72, 266 66, 238 59 C 220 55, 210 53.5, 200 53.5 C 190 53.5, 180 55, 162 59 C 134 66, 86 72, 28 70 Z"
+        fill="url(#n64b-top)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Subtle curved smile of cooling vents directly below the cartridge bay -->
+  <g stroke="{{SLOT}}" stroke-width="2.1" stroke-linecap="round" opacity="0.72">
+    <line x1="146" y1="41.5" x2="147.5" y2="45"/><line x1="158" y1="42" x2="159" y2="45.8"/>
+    <line x1="170" y1="42.5" x2="170.5" y2="46.3"/><line x1="182" y1="42.8" x2="182.2" y2="46.6"/>
+    <line x1="194" y1="43" x2="194" y2="46.8"/><line x1="206" y1="43" x2="206" y2="46.8"/>
+    <line x1="218" y1="42.8" x2="217.8" y2="46.6"/><line x1="230" y1="42.5" x2="229.5" y2="46.3"/>
+    <line x1="242" y1="42" x2="241" y2="45.8"/><line x1="254" y1="41.5" x2="252.5" y2="45"/>
+  </g>
+
+  <!-- Curved Memory Expansion Pak cover centered on the upper sloped deck -->
+  <path d="M 164 49 Q 200 47.5 236 49 L 239 58 Q 200 56 161 58 Z"
+        fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.05" stroke-linejoin="round"/>
+
+  <!-- Recessed oval POWER slider (left) and RESET button (right) on the upper wings -->
+  <rect x="64" y="49" width="28" height="10" rx="5" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <rect x="67" y="50.8" width="14" height="6.4" rx="3.2" fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <rect x="308" y="49" width="28" height="10" rx="5" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <rect x="313" y="50.8" width="18" height="6.4" rx="3.2" fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+
+  <!-- Sculpted wave front fascia peaking under the Expansion Pak & dipping over the side wings -->
+  <path d="M 28 70 C 86 72, 134 66, 162 59 C 180 55, 190 53.5, 200 53.5 C 210 53.5, 220 55, 238 59 C 266 66, 314 72, 372 70
+           L 368 102 C 367 107, 360 109, 348 109 L 52 109 C 40 109, 33 107, 32 102 Z"
+        fill="url(#n64b-face)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 38 71 C 92 73, 136 67, 164 60 C 181 56, 190 55, 200 55 C 210 55, 219 56, 236 60 C 264 67, 308 73, 362 71"
+        fill="none" stroke="{{BODY_HI}}" stroke-width="1.25" opacity="0.48"/>
+
+  <!-- Glossy black trapezoidal NINTENDO 64 badge -->
+  <path d="M 167 64 Q 200 60 233 64 L 228 89 Q 200 91.5 172 89 Z"
+        fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="1.15" stroke-linejoin="round"/>
+  <line x1="180" y1="70" x2="220" y2="70" stroke="{{DETAIL}}" stroke-width="1.8" stroke-linecap="round" opacity="0.55"/>
+  <rect x="193.5" y="75.5" width="13" height="9" rx="1.8" fill="{{DETAIL}}" opacity="0.48"/>
+
+  <!-- Slim horizontal RED POWER LED pill directly beneath the badge -->
+  <rect x="188" y="96" width="24" height="7.5" rx="3.75" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <rect x="192" y="98.2" width="16" height="3.2" rx="1.6" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+
+  <!-- FOUR ICONIC LIGHT-GREY CIRCULAR N64 CONTROLLER PORTS -->
+  <circle cx="94" cy="90" r="13" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <path d="M 86 94 L 86 89.5 A 8 6.5 0 0 1 102 89.5 L 102 94 Z" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <g fill="{{DETAIL}}"><circle cx="90" cy="91" r="1.2"/><circle cx="94" cy="91" r="1.2"/><circle cx="98" cy="91" r="1.2"/></g>
+  <rect x="90" y="96.5" width="8" height="1.8" rx="0.9" fill="{{SLOT}}" opacity="0.72"/>
+
+  <circle cx="132" cy="90" r="13" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <path d="M 124 94 L 124 89.5 A 8 6.5 0 0 1 140 89.5 L 140 94 Z" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <g fill="{{DETAIL}}"><circle cx="128" cy="91" r="1.2"/><circle cx="132" cy="91" r="1.2"/><circle cx="136" cy="91" r="1.2"/></g>
+  <rect x="128" y="96.5" width="8" height="1.8" rx="0.9" fill="{{SLOT}}" opacity="0.72"/>
+
+  <circle cx="268" cy="90" r="13" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <path d="M 260 94 L 260 89.5 A 8 6.5 0 0 1 276 89.5 L 276 94 Z" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <g fill="{{DETAIL}}"><circle cx="264" cy="91" r="1.2"/><circle cx="268" cy="91" r="1.2"/><circle cx="272" cy="91" r="1.2"/></g>
+  <rect x="264" y="96.5" width="8" height="1.8" rx="0.9" fill="{{SLOT}}" opacity="0.72"/>
+
+  <circle cx="306" cy="90" r="13" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <path d="M 298 94 L 298 89.5 A 8 6.5 0 0 1 314 89.5 L 314 94 Z" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <g fill="{{DETAIL}}"><circle cx="302" cy="91" r="1.2"/><circle cx="306" cy="91" r="1.2"/><circle cx="310" cy="91" r="1.2"/></g>
+  <rect x="302" y="96.5" width="8" height="1.8" rx="0.9" fill="{{SLOT}}" opacity="0.72"/>
 </svg>

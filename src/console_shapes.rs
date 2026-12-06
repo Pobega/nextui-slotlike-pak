@@ -19,7 +19,6 @@ const OPTICAL_SLOT_CLEARANCE_PX: f32 = 12.0;
 const DECK_SCREEN_MARGIN_PX: i32 = 16;
 const MIN_DECK_SHOULDER_PAIR_PX: i32 = 24;
 const HANDHELD_FLUSH_SEATED_DEPTH: f32 = 0.85;
-const NES_FRONT_LOADER_SEATED_DEPTH: f32 = 0.62;
 
 const SNES_SHELL_GREY: Color = Color::rgb(206, 205, 210);
 const SNES_CENTER_FACEPLATE: Color = Color::rgb(180, 178, 186);
@@ -27,8 +26,10 @@ const SNES_LAVENDER: Color = Color::rgb(134, 115, 184);
 const SNES_DEEP_PURPLE: Color = Color::rgb(100, 78, 156);
 const N64_CHARCOAL: Color = Color::rgb(54, 56, 63);
 const N64_RECESS: Color = Color::rgb(36, 38, 44);
-const NES_UPPER_GREY: Color = Color::rgb(212, 210, 204);
-const NES_LOWER_GREY: Color = Color::rgb(158, 156, 152);
+const N64_PORT_GREY: Color = Color::rgb(198, 200, 204);
+const N64_BADGE_BLACK: Color = Color::rgb(18, 20, 24);
+const NES_UPPER_GREY: Color = Color::rgb(214, 212, 206);
+const NES_LOWER_GREY: Color = Color::rgb(138, 134, 136);
 const NES_JET_BLACK: Color = Color::rgb(32, 34, 38);
 const FDS_CRIMSON: Color = Color::rgb(178, 28, 34);
 const FDS_CREAM: Color = Color::rgb(236, 228, 210);
@@ -171,8 +172,8 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             body: N64_CHARCOAL,
             trim: N64_RECESS,
             detail: shift_color(N64_CHARCOAL, 28),
-            accent: shift_color(N64_CHARCOAL, 18),
-            accent2: shift_color(N64_RECESS, -8),
+            accent: N64_PORT_GREY,
+            accent2: N64_BADGE_BLACK,
             led: LED_RED,
             svgs: N64_SVG,
         },
@@ -421,7 +422,7 @@ fn slot_fill_ratio(shape: MediaShape) -> f32 {
         MediaShape::GameBoy | MediaShape::GameBoyColor | MediaShape::GameGear => 0.62,
         MediaShape::GenericCart => 0.62,
         MediaShape::Pico8 => 0.60,
-        MediaShape::Nes => 0.56,
+        MediaShape::Nes => 0.68,
         MediaShape::VirtualBoy => 0.54,
         MediaShape::JewelCase
         | MediaShape::SaturnLongbox
@@ -488,7 +489,6 @@ pub fn seated_cart_bottom_y(g: &LayoutGeometry, shape: MediaShape, draw_h: f32) 
         | MediaShape::WonderSwan
         | MediaShape::DsCard
         | MediaShape::Pico8 => g.console_slot_y as f32 + HANDHELD_FLUSH_SEATED_DEPTH * draw_h,
-        MediaShape::Nes => g.console_slot_y as f32 + NES_FRONT_LOADER_SEATED_DEPTH * draw_h,
         _ => g.console_slot_y as f32 + shape.cart_insert_depth_ratio() * draw_h,
     }
 }

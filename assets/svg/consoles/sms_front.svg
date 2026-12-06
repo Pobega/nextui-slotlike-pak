@@ -1,10 +1,91 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
-  <path d="M 16 39 L 384 39 L 390 118 L 10 118 Z" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <rect x="24" y="46" width="352" height="10" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="34" y="64" width="332" height="36" rx="3" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="66" y="74" width="36" height="14" rx="2" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="112" y="74" width="36" height="14" rx="2" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="164" y="78" width="128" height="6" rx="2" fill="{{ACCENT2}}"/>
-  <circle cx="328" cy="81" r="9" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
-  <circle cx="328" cy="81" r="4" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <defs>
+    <linearGradient id="sms-deck-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="100%" stop-color="{{BODY}}"/>
+    </linearGradient>
+    <linearGradient id="sms-chamfer-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
+    </linearGradient>
+    <linearGradient id="sms-face-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Recessed dark tapered lower underside plinth (exact Power Base silhouette) -->
+  <path d="M 18 103 L 382 103 L 378 114 L 22 114 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.15" stroke-linejoin="round"/>
+
+  <!-- Sloped matte-black top deck flaring sharply outward at ~20 deg shelf angle -->
+  <path d="M 48 40 L 352 40 L 384 65 L 16 65 Z"
+        fill="url(#sms-deck-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Subtle abstract white branding bar on the left matte-black top deck -->
+  <line x1="78" y1="50" x2="178" y2="50" stroke="{{DETAIL}}" stroke-width="2.0" stroke-linecap="round" opacity="0.52"/>
+
+  <!-- ICONIC BRIGHT CRIMSON-RED RIGHT-HAND CONTROL & DIAGRAM PANEL (x=204..318) -->
+  <path d="M 206 40.5 L 310 40.5 L 319 63.5 L 206 63.5 Z"
+        fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.1" stroke-linejoin="round"/>
+  <!-- Twin black RESET & PAUSE push buttons nestled along the top of the red panel -->
+  <rect x="214" y="42.5" width="38" height="5.2" rx="1.2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <rect x="262" y="42.5" width="42" height="5.2" rx="1.2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <!-- Signature 1986 white diagram divider lines & bold black right-pointing triangle motif -->
+  <g stroke="{{BODY_HI}}" stroke-width="0.85" opacity="0.65">
+    <line x1="210" y1="50.5" x2="313" y2="50.5"/>
+    <line x1="256" y1="42" x2="256" y2="62"/>
+  </g>
+  <polygon points="224,53.5 250,57 224,60.5" fill="{{SLOT}}" stroke="{{BODY_HI}}" stroke-width="0.85" stroke-linejoin="round"/>
+  <rect x="276" y="54.5" width="24" height="5" rx="1" fill="{{SLOT}}" stroke="{{BODY_HI}}" stroke-width="0.8"/>
+
+  <!-- Razor-thin signature crimson pinstripe across the full front crease -->
+  <line x1="16" y1="65.2" x2="384" y2="65.2" stroke="{{ACCENT}}" stroke-width="2.2"/>
+
+  <!-- Angled front chamfer bevel strip (y=66.5..79) -->
+  <path d="M 16 66.5 L 384 66.5 L 388 79 L 12 79 Z"
+        fill="url(#sms-chamfer-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <!-- Subtle chamfer accents: red POWER label + LED (left), CONTROL 1 & 2 nameplates (center), CARD label (right) -->
+  <rect x="46" y="70.5" width="34" height="4.2" rx="1" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="0.7"/>
+  <!-- Glowing red POWER indicator dot beside the POWER badge -->
+  <circle cx="89" cy="72.6" r="5.5" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <circle cx="89" cy="72.6" r="2.2" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="0.75"/>
+  <!-- Center CONTROL 1 & CONTROL 2 nameplate bars -->
+  <rect x="172" y="71" width="32" height="3.2" rx="0.8" fill="{{SLOT}}" stroke="{{DETAIL}}" stroke-opacity="0.45" stroke-width="0.7"/>
+  <rect x="210" y="71" width="32" height="3.2" rx="0.8" fill="{{SLOT}}" stroke="{{DETAIL}}" stroke-opacity="0.45" stroke-width="0.7"/>
+  <!-- Far-right CARD INPUT seam accent -->
+  <rect x="330" y="71" width="34" height="3.2" rx="0.8" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.75"/>
+  <line x1="370" y1="67" x2="373" y2="78.5" stroke="{{OUTLINE}}" stroke-width="1.0" opacity="0.6"/>
+
+  <!-- Vertical lower front wall (y=79..104) -->
+  <path d="M 12 79 L 388 79 L 388 102 L 384 104 L 16 104 L 12 102 Z"
+        fill="url(#sms-face-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="14" y1="80.2" x2="386" y2="80.2" stroke="{{BODY_HI}}" stroke-width="1.15" opacity="0.42"/>
+
+  <!-- FAR LEFT: Large square-ish recessed POWER push button directly beneath the POWER badge -->
+  <rect x="46" y="84" width="36" height="19.5" rx="1.4" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <line x1="49" y1="85.8" x2="79" y2="85.8" stroke="{{BODY_HI}}" stroke-width="1.0" opacity="0.38"/>
+
+  <!-- DEAD CENTER: Compact recessed bay housing CONTROL 1 & CONTROL 2 (9-pin DE-9 ports) -->
+  <rect x="171" y="83" width="72" height="16.5" rx="1.6" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
+  <!-- CONTROL 1 -->
+  <path d="M 178 85.8 L 201 85.8 Q 203.5 85.8 202.8 88.8 L 201.5 94.5 Q 200.8 96.5 198.2 96.5 L 180.8 96.5 Q 178.2 96.5 177.5 94.5 L 176.2 88.8 Q 175.5 85.8 178 85.8 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0" stroke-linejoin="round"/>
+  <g fill="{{DETAIL}}" opacity="0.68">
+    <circle cx="181.5" cy="89.2" r="1.0"/><circle cx="185.5" cy="89.2" r="1.0"/><circle cx="189.5" cy="89.2" r="1.0"/><circle cx="193.5" cy="89.2" r="1.0"/><circle cx="197.5" cy="89.2" r="1.0"/>
+    <circle cx="183.5" cy="93.2" r="1.0"/><circle cx="187.5" cy="93.2" r="1.0"/><circle cx="191.5" cy="93.2" r="1.0"/><circle cx="195.5" cy="93.2" r="1.0"/>
+  </g>
+  <!-- CONTROL 2 -->
+  <path d="M 213 85.8 L 236 85.8 Q 238.5 85.8 237.8 88.8 L 236.5 94.5 Q 235.8 96.5 233.2 96.5 L 215.8 96.5 Q 213.2 96.5 212.5 94.5 L 211.2 88.8 Q 210.5 85.8 213 85.8 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0" stroke-linejoin="round"/>
+  <g fill="{{DETAIL}}" opacity="0.68">
+    <circle cx="216.5" cy="89.2" r="1.0"/><circle cx="220.5" cy="89.2" r="1.0"/><circle cx="224.5" cy="89.2" r="1.0"/><circle cx="228.5" cy="89.2" r="1.0"/><circle cx="232.5" cy="89.2" r="1.0"/>
+    <circle cx="218.5" cy="93.2" r="1.0"/><circle cx="222.5" cy="93.2" r="1.0"/><circle cx="226.5" cy="93.2" r="1.0"/><circle cx="230.5" cy="93.2" r="1.0"/>
+  </g>
+
+  <!-- CENTER-RIGHT: Iconic deep square SEGA CARD (My Card) cutout pocket slicing through chamfer & wall -->
+  <path d="M 262 67.5 L 316 67.5 L 318 98.5 L 264 98.5 Z"
+        fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- Deep horizontal card slot mouth tucked at the bottom of the thumb cutout -->
+  <rect x="266" y="88" width="50" height="9.5" rx="1" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
 </svg>

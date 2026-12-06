@@ -52,6 +52,7 @@ impl ConsoleDeckKind {
     }
 }
 
+const NES_TOP_LOADER_DEPTH: f32 = 0.31;
 const FULL_LABEL_TOP_LOADER_DEPTH: f32 = 0.26;
 const GENESIS_TOP_LOADER_DEPTH: f32 = 0.28;
 
@@ -86,6 +87,7 @@ impl MediaShape {
         match self {
             // Top-loaders whose label runs down most of the front sit shallower
             // in the slot so the title and artwork stay clearly above the lip.
+            Self::Nes => NES_TOP_LOADER_DEPTH,
             Self::N64 | Self::AtariCart | Self::MsxCart | Self::ArcadeMvs | Self::GenericCart => {
                 FULL_LABEL_TOP_LOADER_DEPTH
             }
@@ -105,7 +107,8 @@ impl MediaShape {
             | Self::WonderSwan
             | Self::Pico8 => ConsoleDeckKind::HandheldFlush,
             Self::GameBoy | Self::GameBoyColor => ConsoleDeckKind::HandheldTall,
-            Self::Snes
+            Self::Nes
+            | Self::Snes
             | Self::N64
             | Self::Genesis
             | Self::Sega32X
@@ -113,7 +116,7 @@ impl MediaShape {
             | Self::MsxCart
             | Self::ArcadeMvs
             | Self::GenericCart => ConsoleDeckKind::HomeTopLoader,
-            Self::Nes | Self::MasterSystem => ConsoleDeckKind::HomeFrontLoader,
+            Self::MasterSystem => ConsoleDeckKind::HomeFrontLoader,
             Self::JewelCase
             | Self::SaturnLongbox
             | Self::DreamcastCase

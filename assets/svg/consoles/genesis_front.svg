@@ -1,18 +1,101 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
   <defs>
-    <linearGradient id="genFrontGrad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="gen-deck-grad" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="{{BODY_HI}}"/>
-      <stop offset="35%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY}}"/>
+    </linearGradient>
+    <linearGradient id="gen-face-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY}}"/>
       <stop offset="100%" stop-color="{{BODY_LO}}"/>
     </linearGradient>
+    <clipPath id="gen-deck-clip">
+      <path d="M 38 40 L 362 40 L 386 73 L 14 73 Z"/>
+    </clipPath>
   </defs>
-  <rect x="14" y="39" width="372" height="79" rx="10" fill="url(#genFrontGrad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
-  <rect x="28" y="45" width="344" height="8" rx="3" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="34" y="61" width="118" height="28" rx="6" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="52" y="72" width="56" height="5" rx="2.5" fill="{{DETAIL}}"/>
-  <rect x="74" y="68" width="12" height="13" rx="2" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="176" y="65" width="110" height="20" rx="4" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="186" y="72" width="90" height="5" rx="2" fill="{{ACCENT2}}"/>
-  <circle cx="332" cy="75" r="10" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
-  <circle cx="332" cy="75" r="4.5" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+
+  <!-- Two low rubber feet under the tapered recessed lower tray (exact Model 1 underside) -->
+  <rect x="52" y="112" width="38" height="4.5" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <rect x="310" y="112" width="38" height="4.5" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <!-- Recessed tapered underside tray -->
+  <path d="M 24 105 L 376 105 L 368 112.5 L 32 112.5 Z"
+        fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.15" stroke-linejoin="round"/>
+
+  <!-- Sloped matte-black Model 1 upper front deck flaring forward at ~20 deg shelf angle -->
+  <path d="M 38 40 L 362 40 L 386 73 L 14 73 Z"
+        fill="url(#gen-deck-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Sweeping raised circular 16-BIT platter dome curving across the center-right top deck -->
+  <g clip-path="url(#gen-deck-clip)">
+    <path d="M 134 38 C 154 65, 294 65, 314 38"
+          fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.25"/>
+    <path d="M 140 38 C 158 60.5, 290 60.5, 308 38"
+          fill="none" stroke="{{ACCENT}}" stroke-width="2.0" opacity="0.68"/>
+    <!-- Clean gold 16-BIT nameplate accent on the dome -->
+    <rect x="196" y="42.5" width="56" height="4.6" rx="2" fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="0.7"/>
+    <!-- Iconic burgundy/crimson POWER ON horizontal strip along the front edge of the circular ring -->
+    <path d="M 184 51 L 264 51 L 267 57.5 L 181 57.5 Z"
+          fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.95" stroke-linejoin="round"/>
+    <path d="M 184.5 51.5 L 263.5 51.5 L 266.2 57 L 181.8 57 Z"
+          fill="{{LED}}" opacity="0.34"/>
+  </g>
+
+  <!-- Round glowing RED POWER LED centered inside the burgundy POWER ON strip -->
+  <circle cx="224" cy="54.2" r="6.5" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <circle cx="224" cy="54.2" r="2.6" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+
+  <!-- AUTHENTIC MODEL 1 LEFT CONTROL CLUSTER -->
+  <!-- 1. Far-left recessed angled VOLUME slider with scale ticks -->
+  <path d="M 52 43 L 66 43 L 58 68 L 44 68 Z" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.95" stroke-linejoin="round"/>
+  <path d="M 56 45 L 62 45 L 55 66 L 49 66 Z" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <rect x="49" y="51" width="12" height="7" rx="1.8" fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
+  <g stroke="{{DETAIL}}" stroke-width="0.95" opacity="0.58">
+    <line x1="45" y1="47" x2="48.5" y2="47"/><line x1="43.5" y1="53" x2="47" y2="53"/>
+    <line x1="42" y1="59" x2="45.5" y2="59"/><line x1="40.5" y1="65" x2="44" y2="65"/>
+  </g>
+
+  <!-- 2. STACKED VERTICALLY beside Volume: Sculpted shark-fin POWER slider ON TOP + RESET button DIRECTLY BELOW -->
+  <!-- Top: Recessed track + peaked shark-fin POWER slider with red indicator stripe -->
+  <rect x="78" y="45.5" width="42" height="8" rx="2.5" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
+  <path d="M 87 52.5 C 92 52.5, 95 43, 98.5 41.5 C 102 43, 105 52.5, 110 52.5 Z"
+        fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="1.1" stroke-linejoin="round"/>
+  <line x1="98.5" y1="42.2" x2="98.5" y2="49.5" stroke="{{LED}}" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- Bottom (directly underneath POWER): Recessed horizontal RESET push button with bright silver/white front edge -->
+  <rect x="81" y="58" width="35" height="8.5" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
+  <rect x="83" y="59.5" width="31" height="5.5" rx="1.4" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <line x1="85" y1="64" x2="112" y2="64" stroke="{{ACCENT}}" stroke-width="1.5" opacity="0.82"/>
+
+  <!-- Vertical lower front fascia (y=73..107) with softly rounded beveled outer corners -->
+  <path d="M 14 75 Q 14 73 17 73 L 383 73 Q 386 73 386 75 L 386 101 Q 386 107 379 107 L 21 107 Q 14 107 14 101 Z"
+        fill="url(#gen-face-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <!-- Crisp top bevel highlight along the front nose -->
+  <line x1="18" y1="74.5" x2="382" y2="74.5" stroke="{{BODY_HI}}" stroke-width="1.4" opacity="0.52"/>
+
+  <!-- Signature horizontal parting groove running across the front fascia with upward notch over PHONES jack -->
+  <path d="M 14 91 L 67 91 A 6.5 6.5 0 0 1 80 91 L 214 91"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="1.45"/>
+  <line x1="364" y1="91" x2="386" y2="91" stroke="{{OUTLINE}}" stroke-width="1.45"/>
+
+  <!-- 3.5mm Stereo Headphone Jack nestled inside the arched seam notch -->
+  <circle cx="73.5" cy="91.5" r="4.2" fill="{{SLOT}}" stroke="{{ACCENT}}" stroke-width="1.15"/>
+
+  <!-- Right-of-center recessed controller port bay stepping cleanly UP above the horizontal seam -->
+  <path d="M 214 91 L 214 82 Q 214 78.5 218 78.5 L 360 78.5 Q 364 78.5 364 82 L 364 96 Q 364 99.5 360 99.5 L 218 99.5 Q 214 99.5 214 96 Z"
+        fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2" stroke-linejoin="round"/>
+
+  <!-- CONTROL 1: Authentic trapezoidal 9-pin DE-9 Genesis controller socket -->
+  <path d="M 227 82.5 L 273 82.5 Q 277 82.5 276 86.5 L 273.8 93.5 Q 272.8 96.2 269 96.2 L 231 96.2 Q 227.2 96.2 226.2 93.5 L 224 86.5 Q 223 82.5 227 82.5 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.1" stroke-linejoin="round"/>
+  <g fill="{{DETAIL}}" opacity="0.65">
+    <circle cx="234" cy="86.8" r="1.35"/><circle cx="242" cy="86.8" r="1.35"/><circle cx="250" cy="86.8" r="1.35"/><circle cx="258" cy="86.8" r="1.35"/><circle cx="266" cy="86.8" r="1.35"/>
+    <circle cx="238" cy="92" r="1.35"/><circle cx="246" cy="92" r="1.35"/><circle cx="254" cy="92" r="1.35"/><circle cx="262" cy="92" r="1.35"/>
+  </g>
+
+  <!-- CONTROL 2: Authentic trapezoidal 9-pin DE-9 Genesis controller socket -->
+  <path d="M 303 82.5 L 349 82.5 Q 353 82.5 352 86.5 L 349.8 93.5 Q 348.8 96.2 345 96.2 L 307 96.2 Q 303.2 96.2 302.2 93.5 L 300 86.5 Q 299 82.5 303 82.5 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.1" stroke-linejoin="round"/>
+  <g fill="{{DETAIL}}" opacity="0.65">
+    <circle cx="310" cy="86.8" r="1.35"/><circle cx="318" cy="86.8" r="1.35"/><circle cx="326" cy="86.8" r="1.35"/><circle cx="334" cy="86.8" r="1.35"/><circle cx="342" cy="86.8" r="1.35"/>
+    <circle cx="314" cy="92" r="1.35"/><circle cx="322" cy="92" r="1.35"/><circle cx="330" cy="92" r="1.35"/><circle cx="338" cy="92" r="1.35"/>
+  </g>
 </svg>

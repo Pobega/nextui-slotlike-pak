@@ -1,11 +1,109 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
-  <rect x="14" y="39" width="372" height="44" rx="2" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
-  <rect x="18" y="81" width="364" height="37" rx="2" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
-  <rect x="256" y="39" width="74" height="44" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="86" y="45" width="162" height="30" rx="2" fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="144" y="71" width="46" height="4" rx="1" fill="{{DETAIL}}"/>
-  <rect x="52" y="88" width="26" height="16" rx="2" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="84" y="88" width="26" height="16" rx="2" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="34" y="90" width="12" height="12" rx="1" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
-  <rect x="36" y="92" width="8" height="8" rx="1" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <defs>
+    <linearGradient id="nes101-left-top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_LO}}"/>
+      <stop offset="18%" stop-color="{{BODY}}"/>
+      <stop offset="88%" stop-color="{{BODY_HI}}"/>
+      <stop offset="100%" stop-color="{{BODY}}"/>
+    </linearGradient>
+    <linearGradient id="nes101-right-top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_HI}}"/>
+    </linearGradient>
+    <linearGradient id="nes101-right-face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <linearGradient id="nes101-pill-sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="28%" stop-color="#ffffff" stop-opacity="0.40"/>
+      <stop offset="56%" stop-color="#ffffff" stop-opacity="0.04"/>
+      <stop offset="85%" stop-color="#000000" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.30"/>
+    </linearGradient>
+    <clipPath id="nes101-pill-clip">
+      <path d="M 41 50 L 154 50 C 169 50, 178 54.5, 178 58.5 C 178 62.5, 169 67, 154 67 L 33 67 C 33 57, 36 50, 41 50 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Subtle dark recessed underside plinth visible beneath right block -->
+  <path d="M 222 108 L 366 108 L 358 117 L 222 117 Z"
+        fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.2" stroke-linejoin="round"/>
+
+  <!-- LEFT HALF: Wider sloped-down front deck (55.5% width, sits slightly further forward) -->
+  <!-- Sloped top deck plane -->
+  <path d="M 54 39 L 219 39 L 219 96 L 8 96 Z"
+        fill="url(#nes101-left-top)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Thin light-grey vertical front nose of left slab with crisp bevel highlight -->
+  <path d="M 8 96 L 219 96 L 219 107 L 8 107 Z"
+        fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="11" y1="97.4" x2="216" y2="97.4" stroke="{{BODY_HI}}" stroke-width="1.4" opacity="0.88"/>
+
+  <!-- Medium-dark grey lower skirt of left slab with crisp black parting seam -->
+  <path d="M 8 107 L 219 107 L 217 115 Q 216 117 212 117 L 15 117 Q 11 117 10 115 Z"
+        fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="8" y1="107.2" x2="219" y2="107.2" stroke="{{OUTLINE}}" stroke-width="1.6"/>
+
+  <!-- Subtle drop shadow along base of cylindrical POWER / RESET switch bar -->
+  <path d="M 33 66.5 L 156 66.5 C 169 66.5, 177 63, 177 60.5 L 177 62.5 C 177 66, 168 69.5, 155 69.5 L 33 69.5 Z"
+        fill="{{OUTLINE}}" opacity="0.22"/>
+
+  <!-- Iconic NES-101 cylindrical POWER (red) + RESET (dark grey) bar flush with left sloped edge -->
+  <g clip-path="url(#nes101-pill-clip)">
+    <!-- Left light-grey curved bolster collar emerging from left slope -->
+    <rect x="32" y="50" width="25" height="17" fill="{{BODY}}"/>
+    <!-- Bright red-orange POWER cylindrical switch -->
+    <rect x="57" y="50" width="50" height="17" fill="{{LED}}"/>
+    <!-- Medium-dark grey RESET cylindrical switch -->
+    <rect x="107" y="50" width="46" height="17" fill="{{TRIM}}"/>
+    <!-- Right sleek bullet-nose light-grey dome end-cap -->
+    <rect x="153" y="50" width="27" height="17" fill="{{BODY_HI}}"/>
+    <!-- 3D cylindrical specular highlight & bottom rolloff -->
+    <rect x="32" y="50" width="148" height="17" fill="url(#nes101-pill-sheen)"/>
+    <!-- Crisp slightly curved vertical switch seams -->
+    <path d="M 58 50 Q 56 58.5 57 67" fill="none" stroke="{{OUTLINE}}" stroke-width="1.3"/>
+    <path d="M 108 50 Q 106 58.5 107 67" fill="none" stroke="{{OUTLINE}}" stroke-width="1.4"/>
+    <path d="M 153 50 L 153 67" fill="none" stroke="{{OUTLINE}}" stroke-width="1.6"/>
+  </g>
+  <path d="M 41 50 L 154 50 C 169 50, 178 54.5, 178 58.5 C 178 62.5, 169 67, 154 67 L 33 67 C 33 57, 36 50, 41 50 Z"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="1.35" stroke-linejoin="round"/>
+
+  <!-- RIGHT HALF: Chunkier, taller rectangular controller-port block (44.5% width) -->
+  <!-- Compact sloped top plane -->
+  <path d="M 222 39 L 346 39 L 390 58 L 222 58 Z"
+        fill="url(#nes101-right-top)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Tall flat vertical front wall -->
+  <path d="M 222 58 L 388 58 Q 392 58 392 62 L 392 103 L 222 103 Z"
+        fill="url(#nes101-right-face)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="225" y1="59.8" x2="388" y2="59.8" stroke="{{BODY_HI}}" stroke-width="1.5" opacity="0.88"/>
+
+  <!-- Medium-dark grey lower skirt of right block (sits slightly higher than left front skirt) -->
+  <path d="M 222 103 L 392 103 L 390 110 Q 389 111.5 385 111.5 L 226 111.5 Q 222 111.5 222 109 Z"
+        fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="222" y1="103.2" x2="392" y2="103.2" stroke="{{OUTLINE}}" stroke-width="1.6"/>
+
+  <!-- Deep tall dark-black controller port pocket set toward the left of the right block, flush to bottom seam -->
+  <path d="M 244 103 L 244 67 Q 244 64 248 64 L 328 64 Q 332 64 332 67 L 332 103 Z"
+        fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.3" stroke-linejoin="round"/>
+
+  <!-- Twin TALL VERTICAL rounded-stadium D-notched 7-pin NES controller sockets (upper-right chamfer) -->
+  <!-- Port 1 (left) -->
+  <path d="M 253 71 Q 253 67 257 67 L 266 67 Q 269 67 271 69 L 279 76 Q 281 78 281 81 L 281 95 Q 281 99 277 99 L 257 99 Q 253 99 253 95 Z"
+        fill="{{SLOT}}" stroke="{{DETAIL}}" stroke-opacity="0.58" stroke-width="1.15" stroke-linejoin="round"/>
+  <!-- Port 2 (right) -->
+  <path d="M 294 71 Q 294 67 298 67 L 307 67 Q 310 67 312 69 L 320 76 Q 322 78 322 81 L 322 95 Q 322 99 318 99 L 298 99 Q 294 99 294 95 Z"
+        fill="{{SLOT}}" stroke="{{DETAIL}}" stroke-opacity="0.58" stroke-width="1.15" stroke-linejoin="round"/>
+
+  <!-- 7-pin contact dots inside each vertical socket (4-pin left column, 3-pin right column) -->
+  <g fill="{{DETAIL}}" opacity="0.52">
+    <circle cx="261.5" cy="74" r="1.45"/><circle cx="261.5" cy="80.5" r="1.45"/><circle cx="261.5" cy="87" r="1.45"/><circle cx="261.5" cy="93.5" r="1.45"/>
+    <circle cx="272.5" cy="80.5" r="1.45"/><circle cx="272.5" cy="87" r="1.45"/><circle cx="272.5" cy="93.5" r="1.45"/>
+    <circle cx="302.5" cy="74" r="1.45"/><circle cx="302.5" cy="80.5" r="1.45"/><circle cx="302.5" cy="87" r="1.45"/><circle cx="302.5" cy="93.5" r="1.45"/>
+    <circle cx="313.5" cy="80.5" r="1.45"/><circle cx="313.5" cy="87" r="1.45"/><circle cx="313.5" cy="93.5" r="1.45"/>
+  </g>
+
+  <!-- Crisp deep vertical center canyon seam dividing left slab and right block -->
+  <line x1="220.5" y1="39" x2="220.5" y2="115" stroke="{{OUTLINE}}" stroke-width="1.8" opacity="0.90"/>
 </svg>

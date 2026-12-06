@@ -1,7 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
-  <path d="M 16 62 C 16 24, 48 12, 108 10 L 122 20 L 278 20 L 292 10 C 352 12, 384 24, 384 62 L 384 114 L 16 114 Z"
-        fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <path d="M 38 114 L 38 36 C 38 14, 72 8, 130 8 L 270 8 C 328 8, 362 14, 362 36 L 362 114 Z"
-        fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <rect x="106" y="23" width="188" height="25" rx="6" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <defs>
+    <linearGradient id="psp-top-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="100%" stop-color="{{BODY}}"/>
+    </linearGradient>
+    <linearGradient id="psp-trig-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{ACCENT}}"/>
+      <stop offset="100%" stop-color="{{BODY_HI}}"/>
+    </linearGradient>
+  </defs>
+  <path d="M 16 56 C 16 24, 42 12, 92 11 L 106 18 L 294 18 L 308 11 C 358 12, 384 24, 384 56 L 384 82 L 16 82 Z"
+        fill="url(#psp-trig-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 32 82 L 32 42 C 32 22, 58 14, 108 14 L 292 14 C 342 14, 368 22, 368 42 L 368 82 Z"
+        fill="url(#psp-top-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="94" y1="16.5" x2="306" y2="16.5" stroke="{{DETAIL}}" stroke-width="1.6" stroke-linecap="round" opacity="0.72"/>
+  <rect x="184" y="21" width="32" height="5" rx="2.5" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <rect x="104" y="33" width="192" height="13" rx="4" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
 </svg>

@@ -760,6 +760,10 @@ fn console_deck_kind_and_insert_depth_match_media_shape() {
     );
     assert_eq!(
         shape_from_tag("NES").console_deck_kind(),
+        ConsoleDeckKind::HomeTopLoader
+    );
+    assert_eq!(
+        shape_from_tag("SMS").console_deck_kind(),
         ConsoleDeckKind::HomeFrontLoader
     );
     assert_eq!(

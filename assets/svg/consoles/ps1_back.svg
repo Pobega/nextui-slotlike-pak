@@ -1,7 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
-  <rect x="16" y="10" width="368" height="104" rx="10" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
-  <circle cx="200" cy="48" r="94" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.4"/>
-  <rect x="28" y="18" width="48" height="10" rx="3" fill="{{DETAIL}}" opacity="0.5"/>
-  <rect x="324" y="18" width="48" height="10" rx="3" fill="{{DETAIL}}" opacity="0.5"/>
-  <rect x="86" y="25" width="228" height="24" rx="5" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <defs>
+    <linearGradient id="ps1-top-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="100%" stop-color="{{BODY}}"/>
+    </linearGradient>
+    <clipPath id="ps1-deck-clip">
+      <rect x="16" y="10" width="368" height="104" rx="8"/>
+    </clipPath>
+  </defs>
+  <rect x="16" y="10" width="368" height="104" rx="8" fill="url(#ps1-top-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <g clip-path="url(#ps1-deck-clip)">
+    <ellipse cx="200" cy="48" rx="106" ry="34" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+    <line x1="22" y1="12" x2="378" y2="12" stroke="{{BODY_HI}}" stroke-width="1.5" opacity="0.7"/>
+  </g>
+  <g fill="{{DETAIL}}" opacity="0.55">
+    <rect x="28" y="16" width="44" height="2.4" rx="1.2"/>
+    <rect x="28" y="21" width="44" height="2.4" rx="1.2"/>
+    <rect x="28" y="26" width="44" height="2.4" rx="1.2"/>
+    <rect x="328" y="16" width="44" height="2.4" rx="1.2"/>
+    <rect x="328" y="21" width="44" height="2.4" rx="1.2"/>
+    <rect x="328" y="26" width="44" height="2.4" rx="1.2"/>
+  </g>
+  <rect x="90" y="33" width="220" height="13" rx="4" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
 </svg>

@@ -1,15 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
   <defs>
-    <linearGradient id="snesBackGrad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="snes-rear-top" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="{{BODY_HI}}"/>
-      <stop offset="60%" stop-color="{{BODY}}"/>
+      <stop offset="55%" stop-color="{{BODY}}"/>
       <stop offset="100%" stop-color="{{BODY_LO}}"/>
     </linearGradient>
+    <linearGradient id="snes-rear-step" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
+    </linearGradient>
   </defs>
-  <path d="M 32 18 Q 32 8 48 8 L 352 8 Q 368 8 368 18 L 382 114 L 18 114 Z"
-        fill="url(#snesBackGrad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <rect x="44" y="13" width="312" height="24" rx="8" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="56" y="25" width="288" height="26" rx="5" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="76" y="15" width="76" height="4" rx="2" fill="{{DETAIL}}" opacity="0.55"/>
-  <rect x="248" y="15" width="76" height="4" rx="2" fill="{{DETAIL}}" opacity="0.55"/>
+
+  <!-- Narrower stepped-up rear SNS-001 cartridge housing (flares behind front wings) -->
+  <!-- Terminates cleanly at y=52 inside x=38..362 so zero slivers peek behind front wings -->
+  <path d="M 38 52 L 38 30 C 39 14, 46 5, 58 5 L 342 5 C 354 5, 361 14, 362 30 L 362 52 Z"
+        fill="url(#snes-rear-top)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Subtle upper rear step crease across the boxy deck -->
+  <line x1="42" y1="24" x2="358" y2="24" stroke="{{OUTLINE}}" stroke-width="1.0" opacity="0.34"/>
+  <line x1="46" y1="8.5" x2="354" y2="8.5" stroke="{{BODY_HI}}" stroke-width="1.5" opacity="0.80"/>
+
+  <!-- Signature vertical curved panel seams framing the center cartridge bay (x=66 & x=334) -->
+  <path d="M 71 5 C 67 14, 65 26, 65 45" fill="none" stroke="{{OUTLINE}}" stroke-width="1.35" opacity="0.82"/>
+  <path d="M 329 5 C 333 14, 335 26, 335 45" fill="none" stroke="{{OUTLINE}}" stroke-width="1.35" opacity="0.82"/>
+
+  <!-- Recessed cartridge slot opening snugly framing the inserted SNES cartridge -->
+  <rect x="69" y="34" width="262" height="10" rx="1.8" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
 </svg>

@@ -1,10 +1,90 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
-  <rect x="22" y="39" width="356" height="79" rx="8" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
-  <rect x="34" y="44" width="332" height="7" rx="2" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="108" y="55" width="184" height="10" rx="2" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="42" y="72" width="144" height="32" rx="4" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="200" y="72" width="158" height="32" rx="4" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="60" y="82" width="44" height="12" rx="3" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <circle cx="332" cy="88" r="9" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
-  <circle cx="332" cy="88" r="4" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <defs>
+    <linearGradient id="tg16-deck-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="100%" stop-color="{{BODY}}"/>
+    </linearGradient>
+    <linearGradient id="tg16-face-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <linearGradient id="tg16-well-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SLOT}}"/>
+      <stop offset="28%" stop-color="{{TRIM}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Subtle dark tapered underside base -->
+  <path d="M 24 106 L 376 106 L 368 114 L 32 114 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.1" stroke-linejoin="round"/>
+
+  <!-- Sloped matte-charcoal TurboGrafx-16 main top deck flaring forward (~20 deg shelf angle) -->
+  <path d="M 34 40 L 366 40 L 386 88 L 14 88 Z"
+        fill="url(#tg16-deck-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Vertical lower front lip (y=88..107) -->
+  <path d="M 14 88 L 386 88 L 384 103 Q 383.5 107 379 107 L 21 107 Q 16.5 107 16 103 Z"
+        fill="url(#tg16-face-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="18" y1="89.5" x2="382" y2="89.5" stroke="{{BODY_HI}}" stroke-width="1.25" opacity="0.46"/>
+
+  <!-- LEFT WING: Iconic rectangular TURBOGRAFX 16 badge (orange wordmark bar + round orange 16 dot!) -->
+  <rect x="42" y="45" width="76" height="15" rx="2" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
+  <rect x="47" y="50.2" width="52" height="4.4" rx="1.4" fill="{{ACCENT}}" opacity="0.92"/>
+  <circle cx="107.5" cy="52.4" r="4.5" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="0.7"/>
+
+  <!-- Iconic 4 parallel horizontal ribbed cooling grooves flanking the HuCard bay (left & right!) -->
+  <g stroke="{{SLOT}}" stroke-width="2.1" stroke-linecap="round" opacity="0.82">
+    <line x1="28" y1="65" x2="112" y2="65"/>
+    <line x1="26" y1="70" x2="112" y2="70"/>
+    <line x1="24" y1="75" x2="112" y2="75"/>
+    <line x1="22" y1="80" x2="112" y2="80"/>
+    <line x1="288" y1="65" x2="372" y2="65"/>
+    <line x1="288" y1="70" x2="374" y2="70"/>
+    <line x1="288" y1="75" x2="376" y2="75"/>
+    <line x1="288" y1="80" x2="378" y2="80"/>
+  </g>
+
+  <!-- CENTER: ICONIC DEEP U-SHAPED RECESSED HuCARD POCKET WITH VERTICAL RIBS & SEMICIRCULAR THUMB CUTOUT -->
+  <!-- Gently arched upper tunnel lip at y=40..44 -->
+  <path d="M 118 42 Q 200 39.5 282 42 L 282 95 L 118 95 Z"
+        fill="url(#tg16-well-grad)" stroke="{{OUTLINE}}" stroke-width="1.25" stroke-linejoin="round"/>
+  <!-- Deep dark card-entry slit right under the arched upper hood -->
+  <path d="M 122 43.5 Q 200 41.5 278 43.5 L 278 49 L 122 49 Z" fill="{{SLOT}}"/>
+  <!-- Parallel vertical guide ribs along the recessed HuCard tray floor (matches top photo!) -->
+  <g stroke="{{OUTLINE}}" stroke-width="1.05" opacity="0.52">
+    <line x1="134" y1="51" x2="134" y2="86"/><line x1="146" y1="51" x2="146" y2="84"/>
+    <line x1="158" y1="51" x2="158" y2="80"/><line x1="170" y1="51" x2="170" y2="76"/>
+    <line x1="182" y1="51" x2="182" y2="74"/><line x1="194" y1="51" x2="194" y2="73"/>
+    <line x1="206" y1="51" x2="206" y2="73"/><line x1="218" y1="51" x2="218" y2="74"/>
+    <line x1="230" y1="51" x2="230" y2="76"/><line x1="242" y1="51" x2="242" y2="80"/>
+    <line x1="254" y1="51" x2="254" y2="84"/><line x1="266" y1="51" x2="266" y2="86"/>
+  </g>
+  <!-- Small mechanical power-lock notch on the left front corner of the HuCard well -->
+  <rect x="122" y="88" width="16" height="4.5" rx="1" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.8"/>
+  <!-- Signature deep semicircular thumb-pull cutout centered at the bottom of the HuCard well -->
+  <path d="M 164 107 L 164 90 A 36 18 0 0 1 236 90 L 236 107 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.25" stroke-linejoin="round"/>
+  <path d="M 171 104 L 171 92 A 29 13 0 0 1 229 92 L 229 104 Z"
+        fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.9" opacity="0.85"/>
+
+  <!-- LEFT FRONT EDGE (exact photo placement!): POWER pointer + dot + sliding POWER lock switch -->
+  <path d="M 58 83 L 86 83 L 86 87.5" fill="none" stroke="{{DETAIL}}" stroke-width="1.1" opacity="0.55"/>
+  <circle cx="86" cy="86" r="1.6" fill="{{ACCENT}}"/>
+  <!-- Sliding black POWER switch recessed in lower-left front edge -->
+  <rect x="64" y="94" width="38" height="9" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
+  <rect x="78" y="92.8" width="12" height="11.2" rx="1.8" fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
+  <!-- Subtle glowing LED indicator beside POWER switch -->
+  <circle cx="52" cy="98.5" r="5.5" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <circle cx="52" cy="98.5" r="2.4" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="0.8"/>
+
+  <!-- RIGHT FRONT EDGE (exact photo placement!): PAD pointer + dot + circular 8-pin DIN PAD controller port -->
+  <path d="M 342 83 L 314 83 L 314 87.5" fill="none" stroke="{{DETAIL}}" stroke-width="1.1" opacity="0.55"/>
+  <circle cx="314" cy="86" r="1.6" fill="{{ACCENT}}"/>
+  <!-- Iconic single circular 8-pin DIN PAD socket on lower-right front edge -->
+  <ellipse cx="322" cy="99" rx="13" ry="6.2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <g fill="{{DETAIL}}" opacity="0.72">
+    <circle cx="315" cy="99" r="1.1"/><circle cx="319" cy="97.2" r="1.1"/><circle cx="325" cy="97.2" r="1.1"/>
+    <circle cx="329" cy="99" r="1.1"/><circle cx="322" cy="100.5" r="1.1"/>
+  </g>
 </svg>
