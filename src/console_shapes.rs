@@ -421,7 +421,7 @@ fn slot_fill_ratio(shape: MediaShape) -> f32 {
         MediaShape::NeoGeoPocket => 0.66,
         MediaShape::GameBoy | MediaShape::GameBoyColor | MediaShape::GameGear => 0.62,
         MediaShape::GenericCart => 0.62,
-        MediaShape::Pico8 => 0.60,
+        MediaShape::Pico8 | MediaShape::DsCard => 0.60,
         MediaShape::Nes => 0.68,
         MediaShape::VirtualBoy => 0.54,
         MediaShape::JewelCase
@@ -429,7 +429,6 @@ fn slot_fill_ratio(shape: MediaShape) -> f32 {
         | MediaShape::DreamcastCase
         | MediaShape::SegaCdCase => 0.54,
         MediaShape::AtariCart | MediaShape::FamicomDisk => 0.52,
-        MediaShape::DsCard => 0.50,
         MediaShape::UmdCase => 0.46,
         MediaShape::HuCard => 0.44,
     }

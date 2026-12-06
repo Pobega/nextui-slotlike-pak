@@ -137,11 +137,10 @@ impl MediaShape {
             Self::HuCard | Self::MsxCart | Self::GenericCart => 0.84,
             Self::GameBoy | Self::GameBoyColor => 0.82,
             Self::GameGear => 0.80,
-            Self::FamicomDisk | Self::Pico8 => 0.78,
+            Self::FamicomDisk | Self::Pico8 | Self::DsCard => 0.78,
             Self::VirtualBoy => 0.76,
             Self::NeoGeoPocket => 0.72,
             Self::GameBoyAdvance | Self::WonderSwan => 0.68,
-            Self::DsCard => 0.62,
         }
     }
 
