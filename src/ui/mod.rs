@@ -19,7 +19,7 @@ use crate::library::{
     write_next_launch_cmd, GameEntry, ShelfCollection, SystemFolder, DEFAULT_NEXT_PATH,
     DEFAULT_RESUME_SLOT_PATH,
 };
-use crate::media_style::MediaStyle;
+use crate::media_style::{MediaShape, MediaStyle};
 use crate::osd::HardwareOsd;
 use crate::power::{enter_sleep_and_wait_for_wake, PowerEvent, PowerMonitor};
 use crate::preview;
@@ -45,8 +45,9 @@ use crate::ui::draw::{
     console_rise_progress, draw_backdrop, draw_carousel, draw_console_back, draw_console_front,
     draw_empty_state, draw_focus_caption, draw_hardware_osd, draw_header,
     draw_label_printer_workbench, draw_menu_overlay, draw_overlay_footer_hints,
-    draw_picker_overlay, draw_shelf_bottom_rule, draw_toast, ErrorSheet, FlyingStickerView,
-    SystemStatus, TitlePickerSheet, UiMetrics, WifiStatus, WorkbenchView,
+    draw_picker_overlay, draw_psp_umd_door, draw_shelf_bottom_rule, draw_toast,
+    umd_door_close_progress, ErrorSheet, FlyingStickerView, SystemStatus, TitlePickerSheet,
+    UiMetrics, WifiStatus, WorkbenchView,
 };
 
 const FRAME_BUDGET_MS: u32 = 16;
@@ -1403,6 +1404,16 @@ fn render_frame(
         }
 
         draw_console_front(renderer, art_cache, m, theme, style.shape, led_active, rise);
+        if style.shape == MediaShape::UmdCase {
+            draw_psp_umd_door(
+                renderer,
+                art_cache,
+                m,
+                theme,
+                rise,
+                umd_door_close_progress(app.insert_phase),
+            );
+        }
 
         if let Some(game) = app.collection.games.get(app.game_idx) {
             draw_focus_caption(

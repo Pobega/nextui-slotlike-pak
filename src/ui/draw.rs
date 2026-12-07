@@ -6,7 +6,7 @@ use crate::art_cache::ArtCache;
 use crate::cart_renderer::{
     disc_well_layout, normalized_label_target, MediaRenderVariant, PixelCanvas,
 };
-use crate::console_shapes::seated_cart_bottom_y;
+use crate::console_shapes::{cart_slot_clip_y, psp_umd_door_rect, seated_cart_bottom_y};
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
 use crate::osd::{OsdKind, OsdView};
@@ -486,6 +486,70 @@ pub fn draw_console_front(
     }
 }
 
+pub fn umd_door_close_progress(phase: InsertPhase) -> f32 {
+    match phase {
+        InsertPhase::Inserting {
+            kind: LaunchAnimKind::Disc,
+            elapsed,
+            total,
+            ..
+        } => {
+            let p = normalized_progress(elapsed, total);
+            if p < 0.84 {
+                0.0
+            } else {
+                ease_out_cubic(((p - 0.84) / 0.14).clamp(0.0, 1.0))
+            }
+        }
+        InsertPhase::PreviewHold {
+            kind: LaunchAnimKind::Disc,
+            ..
+        } => 1.0,
+        InsertPhase::Ejecting {
+            kind: LaunchAnimKind::Disc,
+            elapsed,
+            total,
+            ..
+        } => {
+            let p = normalized_progress(elapsed, total);
+            if p < 0.09 {
+                1.0 - ease_out_cubic((p / 0.09).clamp(0.0, 1.0))
+            } else {
+                0.0
+            }
+        }
+        _ => 0.0,
+    }
+}
+
+pub fn draw_psp_umd_door(
+    renderer: &SdlRenderer,
+    cache: &mut ArtCache,
+    m: &UiMetrics,
+    theme: &Theme,
+    rise: f32,
+    close_progress: f32,
+) {
+    if rise <= 0.005 || close_progress <= 0.005 || theme.console_front_path().is_some() {
+        return;
+    }
+    let g = m.layout(theme);
+    let y_offset = ((1.0 - rise) * (g.console_h as f32 + 12.0)).round() as i32;
+    let (x, y, w, h) = psp_umd_door_rect(&g, theme, close_progress);
+    if let Some(tex) = cache.get_or_render_psp_umd_door(renderer, m.width, m.height, theme) {
+        renderer.copy(
+            tex,
+            None,
+            Some(SdlRect {
+                x,
+                y: y + y_offset,
+                w,
+                h,
+            }),
+        );
+    }
+}
+
 pub fn draw_header(
     renderer: &SdlRenderer,
     text: &mut TextEngine,
@@ -704,11 +768,12 @@ pub fn draw_carousel(
 
         let slot_clip = is_focused && drop_y > 4.0 && rise > 0.5;
         if slot_clip {
+            let clip_h = cart_slot_clip_y(&g, MediaStyle::for_game(game).shape);
             renderer.set_clip_rect(Some(SdlRect {
                 x: 0,
                 y: 0,
                 w: g.width,
-                h: g.console_slot_y + 4,
+                h: clip_h,
             }));
         }
 

@@ -13,7 +13,9 @@ use crate::cart_renderer::{
     render_disc_tray_for_theme, render_disc_with_art_override, MediaRenderVariant, PixelCanvas,
     RenderedCart,
 };
-use crate::console_shapes::{render_console_back_for_shape, render_console_front_for_shape};
+use crate::console_shapes::{
+    render_console_back_for_shape, render_console_front_for_shape, render_psp_umd_door,
+};
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
 use crate::osd::OsdKind;
@@ -385,6 +387,7 @@ pub struct ArtCache {
     backdrops: LruCache<BackdropKey, SdlTexture>,
     console_backs: LruCache<ConsoleBackKey, SdlTexture>,
     console_fronts: LruCache<ConsoleFrontKey, SdlTexture>,
+    psp_umd_doors: LruCache<ConsoleBackKey, SdlTexture>,
     wifi_icon: Option<(WifiIconKey, SdlTexture)>,
     osd_icon: Option<(OsdIconKey, SdlTexture)>,
     printer_preview: Option<(PrinterPreviewKey, SdlTexture)>,
@@ -428,6 +431,7 @@ impl ArtCache {
             backdrops: LruCache::new(MAX_BACKDROP_SLOTS),
             console_backs: LruCache::new(MAX_CONSOLE_BACK_SLOTS),
             console_fronts: LruCache::new(MAX_CONSOLE_FRONT_SLOTS),
+            psp_umd_doors: LruCache::new(MAX_CONSOLE_BACK_SLOTS),
             wifi_icon: None,
             osd_icon: None,
             printer_preview: None,
@@ -615,6 +619,7 @@ impl ArtCache {
         self.backdrops.clear();
         self.console_backs.clear();
         self.console_fronts.clear();
+        self.psp_umd_doors.clear();
         self.wifi_icon = None;
         self.osd_icon = None;
         self.printer_preview = None;
@@ -1155,6 +1160,31 @@ impl ArtCache {
             return self.console_fronts.peek(&key);
         }
         self.console_fronts.get(&key)
+    }
+
+    pub fn get_or_render_psp_umd_door(
+        &mut self,
+        renderer: &SdlRenderer,
+        width: i32,
+        height: i32,
+        theme: &Theme,
+    ) -> Option<&SdlTexture> {
+        let key = ConsoleBackKey {
+            width,
+            height,
+            theme_id: theme.cache_key(),
+            layout: theme.layout,
+            shape: MediaShape::UmdCase,
+        };
+        if !self.psp_umd_doors.contains(&key) {
+            let canvas = render_psp_umd_door(width, height, theme);
+            let tex = renderer
+                .create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
+                .ok()?;
+            self.psp_umd_doors.put(key.clone(), tex);
+            return self.psp_umd_doors.peek(&key);
+        }
+        self.psp_umd_doors.get(&key)
     }
 }
 
