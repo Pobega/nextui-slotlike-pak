@@ -30,7 +30,7 @@ Because having 2500 games on an SD card sometimes gives my ADHD too much to focu
 ## Installation
 
 1. Download `Slotlike.pak.zip` from the latest release (or build it with `make release`).
-2. Extract `Slotlike.pak` into `/mnt/SDCARD/Tools/<platform>/Slotlike.pak/` on your SD card (`h700` or `tg5040`), or push directly over ADB (`make push PUSH_PLATFORM=h700` or `make push PUSH_PLATFORM=tg5040`).
+2. Extract `Slotlike.pak` into `/mnt/SDCARD/Tools/<platform>/Slotlike.pak/` on your SD card (`h700`, `tg5040`, or `tg5050`), or push directly over ADB (`make push`, which defaults to `h700`, or `make push PLATFORM=tg5040`).
 3. Launch **Slotlike** from NextUI's **Tools** menu.
 
 ## Controls
@@ -109,15 +109,18 @@ make render-themes
 make render-consoles
 make render-samples
 
-# Cross-compile for h700 + tg5040 and build dist/Slotlike.pak.zip + dist/Tools/<platform>/Slotlike.pak/
+# Cross-compile for all platforms and build dist/Slotlike.pak.zip + dist/Tools/<platform>/Slotlike.pak/
 make release
 
-# Build and push to a handheld over ADB (PUSH_PLATFORM defaults to tg5040)
-make push PUSH_PLATFORM=h700
+# Build and push to a handheld over ADB (PLATFORM defaults to h700; also supports push-h700 / push-tg5040 / push-tg5050)
+make push
+make push PLATFORM=tg5040
 
 # Push an already-built package without rebuilding
-make push-only PUSH_PLATFORM=h700
+make push-only
 ```
+
+If you build inside a container/Toolbx or want a different default device, create an untracked `local.mk` alongside `Makefile` to override `PLATFORM`, `CONTAINER_RUNTIME`, or `ADB`.
 
 ## Special Thanks
 
