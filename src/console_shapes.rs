@@ -475,7 +475,7 @@ fn slot_fill_ratio(shape: MediaShape) -> f32 {
         | MediaShape::DreamcastCase
         | MediaShape::SegaCdCase => 0.54,
         MediaShape::AtariCart | MediaShape::FamicomDisk => 0.52,
-        MediaShape::UmdCase => 0.25,
+        MediaShape::UmdCase => 0.32,
         MediaShape::HuCard => 0.44,
     }
 }

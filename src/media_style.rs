@@ -134,10 +134,9 @@ impl MediaShape {
 
     pub fn relative_scale(self) -> f32 {
         match self {
-            Self::SaturnLongbox | Self::SegaCdCase => 1.18,
+            Self::SaturnLongbox | Self::SegaCdCase | Self::UmdCase => 1.18,
             Self::JewelCase | Self::DreamcastCase => 1.04,
             Self::Nes | Self::ArcadeMvs => 1.00,
-            Self::UmdCase => 0.96,
             Self::Snes | Self::N64 | Self::AtariCart => 0.88,
             Self::Genesis | Self::Sega32X | Self::MasterSystem => 0.86,
             Self::HuCard | Self::MsxCart | Self::GenericCart => 0.84,

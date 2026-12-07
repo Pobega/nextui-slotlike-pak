@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use image::RgbaImage;
 
 use crate::cart_renderer::{
-    render_cartridge_for_theme, render_disc_media_for_theme, MediaRenderVariant, PixelCanvas,
-    RenderedCart,
+    disc_well_layout, render_cartridge_for_theme, render_disc_media_for_theme, MediaRenderVariant,
+    PixelCanvas, RenderedCart,
 };
 use crate::config::AppearanceMode;
 use crate::console_shapes::{
@@ -183,7 +183,9 @@ fn render_console_closeup(text: &TextEngine, theme: &Theme, game: &GameEntry) ->
     let slot_clip_y = cart_slot_clip_y(&g, style.shape);
     if style.shape.is_disc_based() {
         let disc = render_disc_media_for_theme(game, text, theme);
-        let disc_size = (g.hero_h as f32) * style.shape.relative_scale() * 0.85;
+        let layout = disc_well_layout(&style);
+        let draw_h = (g.hero_h as f32) * style.shape.relative_scale();
+        let disc_size = draw_h * layout.disc_size_norm * 1.08;
         let dst_x = (g.width as f32 - disc_size) * 0.5;
         let dst_y = g.console_slot_y as f32 - disc_size * 0.55;
         let angle = if style.shape.flips_on_insert() {

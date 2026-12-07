@@ -1808,3 +1808,29 @@ fn picker_disambiguation_tags_and_scan_order_handle_duplicates() {
         ]
     );
 }
+
+#[test]
+fn umd_case_and_inserted_umd_scale_fit_psp_bay() {
+    use nextui_slotlike::console_shapes::{deck_and_slot_bounds, inserted_media_width};
+    use nextui_slotlike::media_style::MediaShape;
+    use nextui_slotlike::theme::{LayoutGeometry, LayoutMode, ThemeRegistry};
+
+    let themes = ThemeRegistry::builtin_only();
+    let theme = themes.get(themes.find_index("single-zen"));
+    let g = LayoutGeometry::new(640, 480, LayoutMode::SingleHero);
+
+    assert!(
+        (MediaShape::UmdCase.relative_scale() - MediaShape::SaturnLongbox.relative_scale()).abs()
+            < f32::EPSILON
+    );
+
+    let (_, deck_w, _, _) = deck_and_slot_bounds(&g, theme, MediaShape::UmdCase);
+    let umd_w = inserted_media_width(&g, theme, MediaShape::UmdCase);
+    let inner_rail_w = deck_w as f32 * (119.0 / 400.0);
+    let fill = umd_w / inner_rail_w;
+    assert!(
+        (0.80..1.00).contains(&fill),
+        "expected UMD width ({umd_w:.1}px) to fill 80%-100% of PSP inner rails ({inner_rail_w:.1}px), got {:.3}",
+        fill
+    );
+}

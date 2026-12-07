@@ -1626,6 +1626,7 @@ const TRAY_INTERIOR_COLOR: Color = Color::rgb(28, 31, 38);
 pub const DISC_OUTER_WIDTH_RATIO: f32 = (DISC_R_OUTER * 2.0) / DISC_TEXTURE_SIZE as f32;
 pub const FDS_FLOPPY_WIDTH_RATIO: f32 = 0.80;
 pub const UMD_SHELL_WIDTH_RATIO: f32 = 0.90;
+const UMD_TRAY_BAY_WIDTH_RATIO: f32 = 0.86;
 
 #[derive(Clone, Copy, Debug)]
 pub struct DiscWellLayout {
@@ -1638,12 +1639,15 @@ pub fn disc_well_layout(style: &MediaStyle) -> DiscWellLayout {
     let height = BASE_CART_HEIGHT;
     let width = ((height as f32) * style.aspect_ratio).round() as i32;
     let (well_cx, well_cy, well_r) = compute_well_geometry(style.shape, width, height);
-    let disc_outer_frac = (DISC_R_OUTER * 2.0) / DISC_TEXTURE_SIZE as f32;
+    let outer_frac = match style.shape {
+        MediaShape::UmdCase => UMD_SHELL_WIDTH_RATIO,
+        _ => DISC_OUTER_WIDTH_RATIO,
+    };
     let target_diam = (well_r - 2.0) * 2.0;
     DiscWellLayout {
         cx_norm: well_cx / width as f32,
         cy_norm: well_cy / height as f32,
-        disc_size_norm: (target_diam / disc_outer_frac) / height as f32,
+        disc_size_norm: (target_diam / outer_frac) / height as f32,
     }
 }
 
@@ -1673,7 +1677,8 @@ fn compute_well_geometry(shape: MediaShape, width: i32, height: i32) -> (f32, f3
     } else if shape == MediaShape::UmdCase {
         let cx = width as f32 * 0.5;
         let cy = height as f32 * 0.5;
-        let r = ((bw - 16).min(bh - 20) as f32 * 0.5).min(68.0);
+        let bay_w = (bw as f32 * UMD_TRAY_BAY_WIDTH_RATIO).round();
+        let r = (bay_w * 0.5).min((bh - 20) as f32 * 0.5);
         (cx, cy, r)
     } else {
         let cx = width as f32 * 0.5;
@@ -1759,7 +1764,7 @@ fn render_ink_disc_tray(
             ink.with_alpha(130),
         );
     } else if style.shape == MediaShape::UmdCase {
-        let bay_w = (bw as f32 * 0.80).round() as i32;
+        let bay_w = (bw as f32 * UMD_TRAY_BAY_WIDTH_RATIO).round() as i32;
         let bay_h = ((bay_w as f32 * 1.04).round() as i32).min(bh - 28);
         let bay_x = bx + (bw - bay_w) / 2;
         let bay_y = by + (bh - bay_h) / 2;
@@ -1818,7 +1823,7 @@ pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
             1.5,
             Color::rgba(255, 255, 255, 145),
         );
-        let bay_w = (bw as f32 * 0.80).round() as i32;
+        let bay_w = (bw as f32 * UMD_TRAY_BAY_WIDTH_RATIO).round() as i32;
         let bay_h = ((bay_w as f32 * 1.04).round() as i32).min(bh - 28);
         let bay_x = bx + (bw - bay_w) / 2;
         let bay_y = by + (bh - bay_h) / 2;
