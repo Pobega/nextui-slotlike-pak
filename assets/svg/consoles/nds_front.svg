@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="nds-front-body" x1="0" y1="40" x2="0" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <path id="nds-front-shell"
+          d="M 12 122 L 12 40 L 388 40 L 388 122 Z"/>
+    <clipPath id="nds-front-clip">
+      <use href="#nds-front-shell"/>
+    </clipPath>
+  </defs>
+
+  <!-- Glossy Polar White main rear housing (all geometry strictly y >= 40) -->
+  <use href="#nds-front-shell" fill="url(#nds-front-body)"/>
+
+  <g clip-path="url(#nds-front-clip)">
+    <!-- Soft glossy acrylic left-side highlight stripe and top edge sheen -->
+    <rect x="56" y="40" width="30" height="82" fill="{{BODY_HI}}" opacity="0.28"/>
+    <line x1="12" y1="41.5" x2="388" y2="41.5" stroke="{{BODY_HI}}" stroke-width="1.5" opacity="0.85"/>
+
+    <!-- Subtle far-right stylus housing seam -->
+    <line x1="383" y1="40" x2="383" y2="122" stroke="{{OUTLINE}}" stroke-width="0.7" opacity="0.45"/>
+  </g>
+
+  <!-- Open-bottom outer contour and horizontal shell parting seam -->
+  <path d="M 12 122 L 12 40 L 388 40 L 388 122"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Aspect-compensated upper-left circular rubber foot -->
+  <ellipse cx="46" cy="58" rx="6.0" ry="10.0" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
+  <ellipse cx="46" cy="58" rx="3.8" ry="6.3" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="0.7" opacity="0.65"/>
+
+  <!-- Right-side tall rectangular battery cover -->
+  <path d="M 266 122 L 266 57 Q 266 54, 269 54 L 371 54 Q 374 54, 374 57 L 374 122"
+        fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="1.1" stroke-linejoin="round"/>
+
+  <!-- Silkscreen rear markings (pure geometric vectors, no font dependency) -->
+  <g fill="{{DETAIL}}">
+    <!-- SLOT-1 PUSH CARD TO EJECT micro-bars + card icon -->
+    <rect x="190" y="44" width="20" height="2.2" rx="0.6" opacity="0.58"/>
+    <rect x="180" y="48.5" width="40" height="1.8" rx="0.5" opacity="0.45"/>
+    <rect x="196.5" y="53" width="7" height="10" rx="1" fill="none" stroke="{{DETAIL}}" stroke-width="0.9" opacity="0.65"/>
+    <polygon points="197.5,65.5 202.5,65.5 200,69.5" opacity="0.65"/>
+
+    <!-- 5.2V IN label above battery cover -->
+    <rect x="268" y="45" width="22" height="2.4" rx="0.6" opacity="0.52"/>
+
+    <!-- Nintendo DS Lite wordmark geometry -->
+    <rect x="114" y="84" width="34" height="10" rx="5" fill="none" stroke="{{DETAIL}}" stroke-width="0.95" opacity="0.62"/>
+    <rect x="119" y="87.8" width="24" height="2.4" rx="0.8" opacity="0.62"/>
+    <rect x="158" y="85.5" width="38" height="5.5" rx="0.9" opacity="0.68"/>
+    <rect x="199" y="83" width="7.5" height="5.5" rx="0.8" fill="none" stroke="{{DETAIL}}" stroke-width="1.05" opacity="0.72"/>
+    <rect x="199" y="90.5" width="7.5" height="5.5" rx="0.8" fill="none" stroke="{{DETAIL}}" stroke-width="1.05" opacity="0.72"/>
+    <rect x="210" y="84" width="24" height="10" rx="1.4" opacity="0.68"/>
+    <rect x="237" y="85.5" width="14" height="7" rx="1.2" opacity="0.48"/>
+
+    <!-- Regulatory compliance micro-text rows -->
+    <rect x="114" y="104" width="138" height="2.0" rx="0.5" opacity="0.36"/>
+    <rect x="114" y="110" width="134" height="2.0" rx="0.5" opacity="0.36"/>
+    <rect x="114" y="116" width="126" height="2.0" rx="0.5" opacity="0.36"/>
+  </g>
+</svg>

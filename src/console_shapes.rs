@@ -8,7 +8,14 @@ use crate::svg_assets::{apply_tokens, color_hex, render_svg_to_rgba};
 use crate::theme::{LayoutGeometry, LayoutMode, Theme};
 
 const GB_DECK_TOP_Y: i32 = 4;
-const VB_DECK_TOP_Y: i32 = 5;
+const GB_FRONT_LIP_Y_RATIO: f32 = 86.0 / 120.0;
+const GBC_FRONT_LIP_Y_RATIO: f32 = 85.0 / 120.0;
+const GG_DECK_TOP_Y: i32 = 8;
+const GG_FRONT_LIP_Y_RATIO: f32 = 68.0 / 120.0;
+const NGP_DECK_TOP_Y: i32 = 7;
+const NGP_FRONT_LIP_Y_RATIO: f32 = 68.0 / 120.0;
+const WS_DECK_TOP_Y: i32 = 7;
+const VB_CART_TOP_Y_RATIO: f32 = 25.0 / 120.0;
 const GBA_DECK_TOP_Y: i32 = 7;
 const CART_TOP_PAD_RATIO: f32 = 4.0 / 220.0;
 const DISC_LAUNCH_POP_SCALE: f32 = 1.08;
@@ -19,6 +26,10 @@ const OPTICAL_SLOT_CLEARANCE_PX: f32 = 12.0;
 const DECK_SCREEN_MARGIN_PX: i32 = 16;
 const MIN_DECK_SHOULDER_PAIR_PX: i32 = 24;
 const HANDHELD_FLUSH_SEATED_DEPTH: f32 = 0.85;
+const PSP_UMD_DOOR_X_RATIO: f32 = 116.0 / 400.0;
+const PSP_UMD_DOOR_W_RATIO: f32 = 168.0 / 400.0;
+const PSP_UMD_DOOR_OPEN_TOP_Y_RATIO: f32 = 38.5 / 120.0;
+const PSP_UMD_DOOR_CLOSED_TOP_Y_RATIO: f32 = 24.0 / 120.0;
 
 const SNES_SHELL_GREY: Color = Color::rgb(206, 205, 210);
 const SNES_CENTER_FACEPLATE: Color = Color::rgb(180, 178, 186);
@@ -48,15 +59,21 @@ const ATARI_SILVER_TOGGLE: Color = Color::rgb(200, 204, 210);
 const MSX_CHARCOAL: Color = Color::rgb(38, 41, 48);
 const MSX_CYAN_TRIM: Color = Color::rgb(52, 148, 212);
 const MSX_SILVER_TRIM: Color = Color::rgb(186, 192, 202);
-const VB_CRIMSON_RED: Color = Color::rgb(198, 28, 36);
+const VB_CRIMSON_RED: Color = Color::rgb(210, 32, 30);
 const VB_VISOR_BLACK: Color = Color::rgb(26, 28, 34);
+const VB_DIAL_GREY: Color = Color::rgb(138, 142, 148);
 const GB_PUTTY: Color = Color::rgb(200, 198, 188);
-const GBC_TEAL: Color = Color::rgb(15, 142, 155);
-const GBC_IR_WINDOW: Color = Color::rgb(29, 25, 36);
+const GB_STICKER_PAPER: Color = Color::rgb(228, 224, 212);
+const GBC_KIWI: Color = Color::rgb(130, 192, 46);
+const GBC_SERIAL_STICKER: Color = Color::rgb(220, 226, 228);
+const GBC_METAL_GLINT: Color = Color::rgb(198, 206, 210);
 const GBA_INDIGO: Color = Color::rgb(83, 75, 158);
 const GBA_TRIGGER_GREY: Color = Color::rgb(185, 186, 192);
+const GBA_STICKER_CHARCOAL: Color = Color::rgb(46, 50, 58);
 const DS_POLAR_WHITE: Color = Color::rgb(236, 238, 242);
-const DS_TRIGGER_GREY: Color = Color::rgb(216, 220, 226);
+const DS_TRIGGER_GREY: Color = Color::rgb(214, 213, 208);
+const DS_RUBBER_FOOT: Color = Color::rgb(198, 200, 206);
+const DS_PRINT_GREY: Color = Color::rgb(142, 146, 154);
 const PS1_GREY: Color = Color::rgb(191, 190, 194);
 const SATURN_CHARCOAL: Color = Color::rgb(40, 42, 48);
 const DC_ALABASTER: Color = Color::rgb(229, 228, 222);
@@ -69,15 +86,16 @@ const PSP_TRIGGER_SMOKE: Color = Color::rgb(58, 62, 72);
 const PSP_SILVER_TRIM: Color = Color::rgb(194, 198, 206);
 const TG16_CHARCOAL: Color = Color::rgb(37, 39, 45);
 const TG16_ORANGE: Color = Color::rgb(224, 100, 36);
-const GG_CHARCOAL: Color = Color::rgb(44, 46, 52);
-const GG_CYAN: Color = Color::rgb(43, 124, 233);
-const GG_CRIMSON: Color = Color::rgb(217, 56, 41);
-const NGPC_COBALT: Color = Color::rgb(54, 75, 110);
-const NGPC_SILVER: Color = Color::rgb(188, 196, 208);
-const WS_PEARL_BLUE: Color = Color::rgb(76, 124, 168);
+const GG_CHARCOAL: Color = Color::rgb(64, 70, 82);
+const GG_POWER_ORANGE: Color = Color::rgb(228, 102, 46);
+const GG_SERIAL_SILVER: Color = Color::rgb(214, 218, 224);
+const NGPC_PLATINUM_BLUE: Color = Color::rgb(166, 178, 198);
+const NGPC_STICKER_FOIL: Color = Color::rgb(212, 208, 196);
+const NGPC_METAL_GLINT: Color = Color::rgb(206, 212, 220);
+const WS_PEARL_BLUE: Color = Color::rgb(104, 146, 186);
 const MVS_BLACK: Color = Color::rgb(28, 30, 34);
 const MVS_GOLD: Color = Color::rgb(201, 164, 76);
-const PICO_SLATE_NAVY: Color = Color::rgb(40, 44, 62);
+const PICO_WARM_CREAM: Color = Color::rgb(223, 216, 200);
 const PICO_CORAL: Color = Color::rgb(255, 0, 77);
 const PICO_CYAN: Color = Color::rgb(41, 173, 255);
 const PICO_MINT_LED: Color = Color::rgb(41, 232, 168);
@@ -110,9 +128,17 @@ const GB_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/gb_back.svg"),
     include_str!("../assets/svg/consoles/gb_front.svg"),
 );
+const GBC_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/gbc_back.svg"),
+    include_str!("../assets/svg/consoles/gbc_front.svg"),
+);
 const GBA_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/gba_back.svg"),
     include_str!("../assets/svg/consoles/gba_front.svg"),
+);
+const NDS_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/nds_back.svg"),
+    include_str!("../assets/svg/consoles/nds_front.svg"),
 );
 const PS1_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/ps1_back.svg"),
@@ -134,13 +160,30 @@ const PSP_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/psp_back.svg"),
     include_str!("../assets/svg/consoles/psp_front.svg"),
 );
+const PSP_UMD_DOOR_SVG: &str = include_str!("../assets/svg/consoles/psp_umd_door.svg");
 const HUCARD_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/hucard_back.svg"),
     include_str!("../assets/svg/consoles/hucard_front.svg"),
 );
-const HANDHELD_RETRO_SVG: (&str, &str) = (
-    include_str!("../assets/svg/consoles/handheld_retro_back.svg"),
-    include_str!("../assets/svg/consoles/handheld_retro_front.svg"),
+const GAMEGEAR_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/gamegear_back.svg"),
+    include_str!("../assets/svg/consoles/gamegear_front.svg"),
+);
+const NGP_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/ngp_back.svg"),
+    include_str!("../assets/svg/consoles/ngp_front.svg"),
+);
+const WONDERSWAN_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/wonderswan_back.svg"),
+    include_str!("../assets/svg/consoles/wonderswan_front.svg"),
+);
+const PICO8_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/pico8_back.svg"),
+    include_str!("../assets/svg/consoles/pico8_front.svg"),
+);
+const VIRTUALBOY_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/virtualboy_back.svg"),
+    include_str!("../assets/svg/consoles/virtualboy_front.svg"),
 );
 const CLASSIC_TOP_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/classic_top_back.svg"),
@@ -217,37 +260,37 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             body: GB_PUTTY,
             trim: shift_color(GB_PUTTY, -16),
             detail: shift_color(GB_PUTTY, -44),
-            accent: shift_color(GB_PUTTY, -22),
-            accent2: shift_color(GB_PUTTY, -16),
+            accent: GB_STICKER_PAPER,
+            accent2: shift_color(GB_PUTTY, -28),
             led: LED_RED,
             svgs: GB_SVG,
         },
         MediaShape::GameBoyColor => SystemSpec {
-            body: GBC_TEAL,
-            trim: shift_color(GBC_TEAL, -18),
-            detail: shift_color(GBC_TEAL, 30),
-            accent: shift_color(GBC_TEAL, -26),
-            accent2: GBC_IR_WINDOW,
+            body: GBC_KIWI,
+            trim: shift_color(GBC_KIWI, -28),
+            detail: shift_color(GBC_KIWI, -60),
+            accent: GBC_SERIAL_STICKER,
+            accent2: GBC_METAL_GLINT,
             led: LED_RED,
-            svgs: GB_SVG,
+            svgs: GBC_SVG,
         },
         MediaShape::GameBoyAdvance => SystemSpec {
             body: GBA_INDIGO,
-            trim: shift_color(GBA_INDIGO, -18),
-            detail: GBA_TRIGGER_GREY,
+            trim: shift_color(GBA_INDIGO, -24),
+            detail: shift_color(GBA_INDIGO, -52),
             accent: GBA_TRIGGER_GREY,
-            accent2: shift_color(GBA_INDIGO, 22),
+            accent2: GBA_STICKER_CHARCOAL,
             led: LED_GREEN,
             svgs: GBA_SVG,
         },
         MediaShape::DsCard => SystemSpec {
             body: DS_POLAR_WHITE,
-            trim: DS_TRIGGER_GREY,
-            detail: shift_color(DS_TRIGGER_GREY, -36),
+            trim: DS_RUBBER_FOOT,
+            detail: DS_PRINT_GREY,
             accent: DS_TRIGGER_GREY,
-            accent2: shift_color(DS_POLAR_WHITE, -12),
+            accent2: shift_color(DS_POLAR_WHITE, -10),
             led: LED_GREEN,
-            svgs: GBA_SVG,
+            svgs: NDS_SVG,
         },
         MediaShape::JewelCase => SystemSpec {
             body: PS1_GREY,
@@ -314,48 +357,48 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
         },
         MediaShape::GameGear => SystemSpec {
             body: GG_CHARCOAL,
-            trim: shift_color(GG_CHARCOAL, -12),
-            detail: shift_color(GG_CHARCOAL, 30),
-            accent: GG_CRIMSON,
-            accent2: GG_CYAN,
+            trim: shift_color(GG_CHARCOAL, -20),
+            detail: shift_color(GG_CHARCOAL, -42),
+            accent: GG_POWER_ORANGE,
+            accent2: GG_SERIAL_SILVER,
             led: LED_RED,
-            svgs: HANDHELD_RETRO_SVG,
+            svgs: GAMEGEAR_SVG,
         },
         MediaShape::NeoGeoPocket => SystemSpec {
-            body: NGPC_COBALT,
-            trim: shift_color(NGPC_COBALT, -16),
-            detail: NGPC_SILVER,
-            accent: NGPC_SILVER,
-            accent2: shift_color(NGPC_COBALT, 24),
+            body: NGPC_PLATINUM_BLUE,
+            trim: shift_color(NGPC_PLATINUM_BLUE, -22),
+            detail: shift_color(NGPC_PLATINUM_BLUE, -68),
+            accent: NGPC_STICKER_FOIL,
+            accent2: NGPC_METAL_GLINT,
             led: LED_RED,
-            svgs: HANDHELD_RETRO_SVG,
+            svgs: NGP_SVG,
         },
         MediaShape::WonderSwan => SystemSpec {
             body: WS_PEARL_BLUE,
-            trim: shift_color(WS_PEARL_BLUE, -16),
-            detail: shift_color(WS_PEARL_BLUE, 34),
-            accent: shift_color(WS_PEARL_BLUE, 28),
-            accent2: shift_color(WS_PEARL_BLUE, -28),
+            trim: shift_color(WS_PEARL_BLUE, -24),
+            detail: shift_color(WS_PEARL_BLUE, -68),
+            accent: shift_color(WS_PEARL_BLUE, 18),
+            accent2: shift_color(WS_PEARL_BLUE, -14),
             led: LED_RED,
-            svgs: HANDHELD_RETRO_SVG,
+            svgs: WONDERSWAN_SVG,
         },
         MediaShape::VirtualBoy => SystemSpec {
             body: VB_CRIMSON_RED,
-            trim: VB_VISOR_BLACK,
-            detail: shift_color(VB_CRIMSON_RED, -34),
+            trim: shift_color(VB_CRIMSON_RED, -28),
+            detail: VB_VISOR_BLACK,
             accent: VB_VISOR_BLACK,
-            accent2: shift_color(VB_CRIMSON_RED, 20),
+            accent2: VB_DIAL_GREY,
             led: LED_RED,
-            svgs: HANDHELD_RETRO_SVG,
+            svgs: VIRTUALBOY_SVG,
         },
         MediaShape::Pico8 => SystemSpec {
-            body: PICO_SLATE_NAVY,
-            trim: shift_color(PICO_SLATE_NAVY, -12),
-            detail: shift_color(PICO_SLATE_NAVY, 32),
+            body: PICO_WARM_CREAM,
+            trim: shift_color(PICO_WARM_CREAM, -18),
+            detail: shift_color(PICO_WARM_CREAM, -48),
             accent: PICO_CORAL,
             accent2: PICO_CYAN,
             led: PICO_MINT_LED,
-            svgs: HANDHELD_RETRO_SVG,
+            svgs: PICO8_SVG,
         },
         MediaShape::AtariCart => SystemSpec {
             body: ATARI_BLACK,
@@ -416,20 +459,23 @@ fn slot_fill_ratio(shape: MediaShape) -> f32 {
         MediaShape::Snes | MediaShape::N64 | MediaShape::Genesis => 0.72,
         MediaShape::Sega32X | MediaShape::MasterSystem | MediaShape::MsxCart => 0.70,
         MediaShape::ArcadeMvs => 0.68,
-        MediaShape::WonderSwan => 0.74,
-        MediaShape::GameBoyAdvance => 0.72,
-        MediaShape::NeoGeoPocket => 0.66,
-        MediaShape::GameBoy | MediaShape::GameBoyColor | MediaShape::GameGear => 0.62,
+        MediaShape::WonderSwan => 0.54,
+        MediaShape::GameBoyColor => 0.72,
+        MediaShape::GameBoyAdvance => 0.50,
+        MediaShape::NeoGeoPocket => 0.44,
+        MediaShape::GameBoy => 0.62,
+        MediaShape::GameGear => 0.36,
         MediaShape::GenericCart => 0.62,
-        MediaShape::Pico8 | MediaShape::DsCard => 0.60,
+        MediaShape::Pico8 => 0.48,
+        MediaShape::DsCard => 0.32,
         MediaShape::Nes => 0.68,
-        MediaShape::VirtualBoy => 0.54,
+        MediaShape::VirtualBoy => 0.34,
         MediaShape::JewelCase
         | MediaShape::SaturnLongbox
         | MediaShape::DreamcastCase
         | MediaShape::SegaCdCase => 0.54,
         MediaShape::AtariCart | MediaShape::FamicomDisk => 0.52,
-        MediaShape::UmdCase => 0.46,
+        MediaShape::UmdCase => 0.25,
         MediaShape::HuCard => 0.44,
     }
 }
@@ -480,15 +526,43 @@ pub fn seated_cart_bottom_y(g: &LayoutGeometry, shape: MediaShape, draw_h: f32) 
             (g.console_y + GBA_DECK_TOP_Y) as f32 + draw_h * (1.0 - CART_TOP_PAD_RATIO)
         }
         MediaShape::VirtualBoy => {
-            (g.console_y + VB_DECK_TOP_Y) as f32 + draw_h * (1.0 - CART_TOP_PAD_RATIO)
+            g.console_y as f32
+                + (g.console_h as f32) * VB_CART_TOP_Y_RATIO
+                + draw_h * (1.0 - CART_TOP_PAD_RATIO)
         }
-        MediaShape::GameGear
-        | MediaShape::HuCard
-        | MediaShape::NeoGeoPocket
-        | MediaShape::WonderSwan
-        | MediaShape::DsCard
-        | MediaShape::Pico8 => g.console_slot_y as f32 + HANDHELD_FLUSH_SEATED_DEPTH * draw_h,
+        MediaShape::GameGear => {
+            (g.console_y + GG_DECK_TOP_Y) as f32 + draw_h * (1.0 - CART_TOP_PAD_RATIO)
+        }
+        MediaShape::NeoGeoPocket => {
+            (g.console_y + NGP_DECK_TOP_Y) as f32 + draw_h * (1.0 - CART_TOP_PAD_RATIO)
+        }
+        MediaShape::WonderSwan => {
+            (g.console_y + WS_DECK_TOP_Y) as f32 + draw_h * (1.0 - CART_TOP_PAD_RATIO)
+        }
+        MediaShape::HuCard | MediaShape::DsCard => {
+            g.console_slot_y as f32 + HANDHELD_FLUSH_SEATED_DEPTH * draw_h
+        }
         _ => g.console_slot_y as f32 + shape.cart_insert_depth_ratio() * draw_h,
+    }
+}
+
+pub fn cart_slot_clip_y(g: &LayoutGeometry, shape: MediaShape) -> i32 {
+    match shape {
+        MediaShape::GameBoy => {
+            g.console_y + ((g.console_h as f32) * GB_FRONT_LIP_Y_RATIO).round() as i32 + 4
+        }
+        MediaShape::GameBoyColor => {
+            g.console_y + ((g.console_h as f32) * GBC_FRONT_LIP_Y_RATIO).round() as i32 + 4
+        }
+        MediaShape::GameGear => {
+            g.console_y + ((g.console_h as f32) * GG_FRONT_LIP_Y_RATIO).round() as i32 + 4
+        }
+        MediaShape::NeoGeoPocket => {
+            g.console_y + ((g.console_h as f32) * NGP_FRONT_LIP_Y_RATIO).round() as i32 + 4
+        }
+        MediaShape::WonderSwan => g.height - 1,
+        MediaShape::VirtualBoy => g.console_slot_y + 9,
+        _ => g.console_slot_y + 4,
     }
 }
 
@@ -509,6 +583,47 @@ pub fn render_console_front_for_shape(
     led_active: bool,
 ) -> PixelCanvas {
     render_console_layer(width, height, theme, shape, true, led_active)
+}
+
+pub fn psp_umd_door_rect(
+    g: &LayoutGeometry,
+    theme: &Theme,
+    close_progress: f32,
+) -> (i32, i32, i32, i32) {
+    let (deck_x, deck_w, _, _) = deck_and_slot_bounds(g, theme, MediaShape::UmdCase);
+    let p = close_progress.clamp(0.0, 1.0);
+    let top_y_ratio = PSP_UMD_DOOR_OPEN_TOP_Y_RATIO
+        + (PSP_UMD_DOOR_CLOSED_TOP_Y_RATIO - PSP_UMD_DOOR_OPEN_TOP_Y_RATIO) * p;
+    let door_x = deck_x + ((deck_w as f32) * PSP_UMD_DOOR_X_RATIO).round() as i32;
+    let door_w = ((deck_w as f32) * PSP_UMD_DOOR_W_RATIO).round() as i32;
+    let door_y = g.console_y + ((g.console_h as f32) * top_y_ratio).round() as i32;
+    let door_h = (g.console_y + g.console_h) - door_y;
+    (door_x, door_y, door_w.max(1), door_h.max(1))
+}
+
+pub fn render_psp_umd_door(width: i32, height: i32, theme: &Theme) -> PixelCanvas {
+    if theme.console_front_path().is_some() {
+        return PixelCanvas::new(1, 1);
+    }
+    let g = LayoutGeometry::new(width, height, theme.layout);
+    let (_, _, door_w, door_h) = psp_umd_door_rect(&g, theme, 1.0);
+    let mut canvas = PixelCanvas::new(door_w, door_h);
+    if let Some(rgba) = render_templated_console_svg(
+        PSP_UMD_DOOR_SVG,
+        door_w as u32,
+        door_h as u32,
+        theme,
+        MediaShape::UmdCase,
+        false,
+    ) {
+        let door_canvas = PixelCanvas {
+            width: door_w,
+            height: door_h,
+            data: rgba,
+        };
+        canvas.blit_canvas(&door_canvas, 0, 0);
+    }
+    canvas
 }
 
 fn render_console_layer(
@@ -539,16 +654,36 @@ fn render_console_layer(
     let cw_pos = cw.max(1);
 
     let spec = system_spec(shape, theme);
+    let template = if is_front { spec.svgs.1 } else { spec.svgs.0 };
+
+    if let Some(rgba) =
+        render_templated_console_svg(template, cw_pos as u32, ch as u32, theme, shape, led_active)
+    {
+        let deck_canvas = PixelCanvas {
+            width: cw_pos,
+            height: ch,
+            data: rgba,
+        };
+        canvas.blit_canvas(&deck_canvas, cx, 0);
+    }
+
+    canvas
+}
+
+fn render_templated_console_svg(
+    template: &str,
+    width: u32,
+    height: u32,
+    theme: &Theme,
+    shape: MediaShape,
+    led_active: bool,
+) -> Option<Vec<u8>> {
+    let spec = system_spec(shape, theme);
     let is_ink = theme.layout == LayoutMode::EditorialInk;
     let hw_led = if is_ink { theme.led_color } else { spec.led };
 
     let (body_col, body_hi, body_lo, trim, detail, accent, accent2, slot, outline, outline_w) =
         if is_ink {
-            let ink_accent2 = if shape == MediaShape::GameBoyColor {
-                theme.console_outline
-            } else {
-                theme.console_body
-            };
             (
                 theme.console_body,
                 theme.console_body,
@@ -556,7 +691,7 @@ fn render_console_layer(
                 theme.console_body,
                 theme.console_outline,
                 theme.console_body,
-                ink_accent2,
+                theme.console_body,
                 theme.console_slot,
                 theme.console_outline,
                 "2.2",
@@ -597,7 +732,6 @@ fn render_console_layer(
     let led_hex = color_hex(led_col);
     let led_glow_hex = color_hex(hw_led);
 
-    let template = if is_front { spec.svgs.1 } else { spec.svgs.0 };
     let svg = apply_tokens(
         template,
         &[
@@ -617,16 +751,7 @@ fn render_console_layer(
         ],
     );
 
-    if let Some(rgba) = render_svg_to_rgba(&svg, cw_pos as u32, ch as u32, false) {
-        let deck_canvas = PixelCanvas {
-            width: cw_pos,
-            height: ch,
-            data: rgba,
-        };
-        canvas.blit_canvas(&deck_canvas, cx, 0);
-    }
-
-    canvas
+    render_svg_to_rgba(&svg, width, height, false)
 }
 
 #[cfg(test)]
@@ -753,6 +878,43 @@ mod tests {
             assert!(
                 upper_px.iter().all(|px| px[3] == 0),
                 "{shape:?} front SVG drew non-transparent pixels above slot_y={slot_local_y}"
+            );
+            let clip_y = cart_slot_clip_y(&g, shape);
+            assert!(clip_y > g.console_y && clip_y < g.height);
+            let clear_local_y = (clip_y - 8 - g.console_y).max(1) as usize;
+            let clear_bytes = clear_local_y * front.width as usize * 4;
+            let (clear_px, _) = front.data[..clear_bytes].as_chunks::<4>();
+            assert!(
+                clear_px.iter().all(|px| px[3] == 0),
+                "{shape:?} front SVG drew non-transparent pixels above clip clear_y={clear_local_y}"
+            );
+        }
+    }
+
+    #[test]
+    fn psp_umd_door_closes_over_umd_bay_and_renders() {
+        let registry = ThemeRegistry::builtin_only();
+        for theme_id in ["single-zen", "editorial-ink"] {
+            let theme = registry
+                .get(registry.find_index(theme_id))
+                .resolved_for_appearance(AppearanceMode::Light);
+            let g = LayoutGeometry::new(640, 480, theme.layout);
+            let (ox, oy, ow, oh) = psp_umd_door_rect(&g, &theme, 0.0);
+            let (cx, cy, cw, ch) = psp_umd_door_rect(&g, &theme, 1.0);
+            assert_eq!(ox, cx);
+            assert_eq!(ow, cw);
+            assert!(
+                cy < oy && ch > oh,
+                "{theme_id}: door must rise as it closes"
+            );
+            assert_eq!(oy + oh, g.console_y + g.console_h);
+            assert_eq!(cy + ch, g.console_y + g.console_h);
+
+            let door = render_psp_umd_door(640, 480, &theme);
+            assert_eq!((door.width, door.height), (cw, ch));
+            assert!(
+                door.data.chunks_exact(4).any(|px| px[3] > 200),
+                "{theme_id}: rendered PSP UMD door must contain opaque pixels"
             );
         }
     }

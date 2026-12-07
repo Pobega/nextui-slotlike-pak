@@ -9,7 +9,8 @@ use crate::cart_renderer::{
 };
 use crate::config::AppearanceMode;
 use crate::console_shapes::{
-    render_console_back_for_shape, render_console_front_for_shape, seated_cart_bottom_y,
+    cart_slot_clip_y, render_console_back_for_shape, render_console_front_for_shape,
+    seated_cart_bottom_y,
 };
 use crate::library::GameEntry;
 use crate::media_style::MediaStyle;
@@ -179,12 +180,17 @@ fn render_console_closeup(text: &TextEngine, theme: &Theme, game: &GameEntry) ->
     let back = render_console_back_for_shape(g.width, g.height, theme, style.shape);
     full.blit_canvas(&back, 0, g.console_y);
 
-    let slot_clip_y = g.console_slot_y + 4;
+    let slot_clip_y = cart_slot_clip_y(&g, style.shape);
     if style.shape.is_disc_based() {
         let disc = render_disc_media_for_theme(game, text, theme);
         let disc_size = (g.hero_h as f32) * style.shape.relative_scale() * 0.85;
         let dst_x = (g.width as f32 - disc_size) * 0.5;
         let dst_y = g.console_slot_y as f32 - disc_size * 0.55;
+        let angle = if style.shape.flips_on_insert() {
+            180.0
+        } else {
+            0.0
+        };
         blit_cart_rotated_clipped(
             &mut full,
             &disc,
@@ -192,7 +198,7 @@ fn render_console_closeup(text: &TextEngine, theme: &Theme, game: &GameEntry) ->
             dst_y,
             disc_size,
             disc_size,
-            0.0,
+            angle,
             1.0,
             1.0,
             slot_clip_y,

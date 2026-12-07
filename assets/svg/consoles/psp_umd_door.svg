@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 96">
+  <defs>
+    <linearGradient id="psp-closed-door-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="22%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <linearGradient id="psp-closed-ring-silver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="{{ACCENT2}}"/>
+      <stop offset="50%" stop-color="{{ACCENT2}}" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="{{ACCENT2}}"/>
+    </linearGradient>
+    <path id="psp-closed-door-shape" d="M 0.8 96 L 0.8 4 Q 0.8 0.8 4.8 0.8 L 163.2 0.8 Q 167.2 0.8 167.2 4 L 167.2 96 Z"/>
+    <clipPath id="psp-closed-door-clip">
+      <use href="#psp-closed-door-shape"/>
+    </clipPath>
+  </defs>
+
+  <use href="#psp-closed-door-shape" fill="url(#psp-closed-door-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="5" y1="2.6" x2="163" y2="2.6" stroke="{{DETAIL}}" stroke-width="1.0" stroke-linecap="round" opacity="0.34"/>
+  <rect x="148" y="7.5" width="10" height="2.4" rx="1" fill="{{DETAIL}}" opacity="0.45"/>
+
+  <g clip-path="url(#psp-closed-door-clip)">
+    <ellipse cx="84" cy="116.0" rx="60.0" ry="95.1" fill="url(#psp-closed-ring-silver)" stroke="{{OUTLINE}}" stroke-width="1.35"/>
+    <ellipse cx="84" cy="116.0" rx="41.5" ry="65.8" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="1.25"/>
+  </g>
+</svg>

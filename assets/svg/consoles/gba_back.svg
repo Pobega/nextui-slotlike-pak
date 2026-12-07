@@ -1,14 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
   <defs>
-    <linearGradient id="gbaBackGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="{{BODY_HI}}"/>
-      <stop offset="55%" stop-color="{{BODY}}"/>
-      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    <linearGradient id="gba-collar-grad" x1="0" y1="7" x2="0" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY_LO}}"/>
+      <stop offset="68%" stop-color="{{TRIM}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
     </linearGradient>
+    <path id="gba-collar-silhouette"
+          d="M 9.5 122 C 9.6 96, 10.6 70, 13 52 C 15 40, 21 34, 34 31 C 54 27, 66 20, 74 13 Q 80 8.5, 90 8 L 105 7 L 295 7 L 310 8 Q 320 8.5, 326 13 C 334 20, 346 27, 366 31 C 379 34, 385 40, 387 52 C 389.4 70, 390.4 96, 390.5 122 Z"/>
+    <clipPath id="gba-collar-clip">
+      <use href="#gba-collar-silhouette"/>
+    </clipPath>
   </defs>
-  <path d="M 14 58 C 14 26, 38 14, 98 12 L 106 24 L 294 24 L 302 12 C 362 14, 386 26, 386 58 L 386 114 L 14 114 Z"
+
+  <!-- Curved grey L and R shoulder triggers seated behind the recessed upper collar -->
+  <path d="M 13 42 C 13 24, 34 11, 78 11 L 78 38 L 13 48 Z"
         fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <path d="M 32 114 L 32 34 C 32 16 58 8 106 8 L 294 8 C 342 8 368 16 368 34 L 368 114 Z"
-        fill="url(#gbaBackGrad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <rect x="64" y="22" width="272" height="26" rx="4" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <path d="M 16 37 C 19 25, 38 14.5, 75 14.5"
+        fill="none" stroke="{{DETAIL}}" stroke-width="1.1" opacity="0.32" stroke-linecap="round"/>
+
+  <path d="M 387 42 C 387 24, 366 11, 322 11 L 322 38 L 387 48 Z"
+        fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 384 37 C 381 25, 362 14.5, 325 14.5"
+        fill="none" stroke="{{DETAIL}}" stroke-width="1.1" opacity="0.32" stroke-linecap="round"/>
+
+  <!-- Recessed lower-Z Indigo perimeter and upper collar -->
+  <use href="#gba-collar-silhouette" fill="url(#gba-collar-grad)"/>
+
+  <g clip-path="url(#gba-collar-clip)">
+    <rect x="105.5" y="10" width="189" height="34" rx="3" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
+  </g>
+
+  <!-- Open-bottom outer contour flaring gently outward toward bottom grips -->
+  <path d="M 9.5 122 C 9.6 96, 10.6 70, 13 52 C 15 40, 21 34, 34 31 C 54 27, 66 20, 74 13 Q 80 8.5, 90 8 L 105 7 L 295 7 L 310 8 Q 320 8.5, 326 13 C 334 20, 346 27, 366 31 C 379 34, 385 40, 387 52 C 389.4 70, 390.4 96, 390.5 122"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Aspect-compensated upper-collar screw wells (unified size, closer to cartridge, vertically centered) -->
+  <ellipse cx="96" cy="25.5" rx="6.2" ry="10.3" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <ellipse cx="96" cy="25.5" rx="4.2" ry="7.0" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <ellipse cx="304" cy="25.5" rx="6.2" ry="10.3" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <ellipse cx="304" cy="25.5" rx="4.2" ry="7.0" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
 </svg>

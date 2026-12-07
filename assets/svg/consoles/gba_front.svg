@@ -1,11 +1,88 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
-  <path d="M 12 46 Q 12 39 24 39 L 376 39 Q 388 39 388 46 L 388 118 L 12 118 Z"
-        fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <rect x="26" y="42" width="52" height="14" rx="6" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="322" y="42" width="52" height="14" rx="6" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="92" y="42" width="216" height="12" rx="4" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="74" y="64" width="252" height="46" rx="10" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="116" y="72" width="168" height="30" rx="5" fill="{{DETAIL}}" opacity="0.22" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <circle cx="348" cy="76" r="9" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
-  <circle cx="348" cy="76" r="4" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <defs>
+    <linearGradient id="gba-front-body" x1="0" y1="39.5" x2="0" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <linearGradient id="gba-blend-left" x1="9.5" y1="0" x2="28" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{TRIM}}" stop-opacity="1.0"/>
+      <stop offset="32%" stop-color="{{TRIM}}" stop-opacity="0.72"/>
+      <stop offset="65%" stop-color="{{BODY_LO}}" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="{{BODY}}" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="gba-blend-right" x1="390.5" y1="0" x2="372" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{TRIM}}" stop-opacity="1.0"/>
+      <stop offset="32%" stop-color="{{TRIM}}" stop-opacity="0.72"/>
+      <stop offset="65%" stop-color="{{BODY_LO}}" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="{{BODY}}" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="gba-ridge-fade" x1="0" y1="51" x2="0" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{OUTLINE}}" stop-opacity="1.0"/>
+      <stop offset="45%" stop-color="{{OUTLINE}}" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="{{OUTLINE}}" stop-opacity="0.0"/>
+    </linearGradient>
+    <path id="gba-front-shell"
+          d="M 9.5 122 C 9.6 96, 10.6 70, 13 52 Q 17 51, 32 51 L 60 51 C 84 51, 96 39.5, 105 39.5 L 295 39.5 C 304 39.5, 316 51, 340 51 L 368 51 Q 383 51, 387 52 C 389.4 70, 390.4 96, 390.5 122 Z"/>
+    <clipPath id="gba-front-clip">
+      <use href="#gba-front-shell"/>
+    </clipPath>
+  </defs>
+
+  <!-- Foreground AGB-001 rear shell matching gently outward-flaring flanks (all y >= 39.5) -->
+  <use href="#gba-front-shell" fill="url(#gba-front-body)"/>
+
+  <g clip-path="url(#gba-front-clip)">
+    <!-- Smooth depth blend from raised closer-layer into lower recessed perimeter -->
+    <rect x="9" y="50" width="20" height="74" fill="url(#gba-blend-left)"/>
+    <rect x="371" y="50" width="20" height="74" fill="url(#gba-blend-right)"/>
+
+    <!-- Clean top-gullwing specular bevel highlight -->
+    <path d="M 28 52.3 L 60 52.3 C 84 52.3, 96 40.8, 105 40.8 L 295 40.8 C 304 40.8, 316 52.3, 340 52.3 L 372 52.3"
+          fill="none" stroke="{{BODY_HI}}" stroke-width="1.3" opacity="0.65" stroke-linecap="round"/>
+  </g>
+
+  <!-- Clean outer flank outlines + fading gullwing crease -->
+  <path d="M 9.5 122 C 9.6 96, 10.6 70, 13 52"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linecap="round"/>
+  <path d="M 387 52 C 389.4 70, 390.4 96, 390.5 122"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linecap="round"/>
+  <path d="M 16.5 76 C 17 59, 20 51, 32 51 L 60 51 C 84 51, 96 39.5, 105 39.5 L 295 39.5 C 304 39.5, 316 51, 340 51 L 368 51 C 380 51, 383 59, 383.5 76"
+        fill="none" stroke="url(#gba-ridge-fade)" stroke-width="{{OUTLINE_W}}" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Centered recessed blank molded rectangle under the cartridge lip -->
+  <rect x="109" y="46" width="182" height="36" rx="2.5" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="0.95" opacity="0.65"/>
+  <line x1="112" y1="81" x2="288" y2="81" stroke="{{BODY_HI}}" stroke-width="1" opacity="0.45"/>
+
+  <!-- Aspect-compensated lower-shoulder screw wells (identical unified size to upper pair) -->
+  <ellipse cx="64" cy="66" rx="6.2" ry="10.3" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <ellipse cx="64" cy="66" rx="4.2" ry="7.0" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <ellipse cx="336" cy="66" rx="6.2" ry="10.3" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <ellipse cx="336" cy="66" rx="4.2" ry="7.0" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+
+  <!-- Dark charcoal AGB-001 spec sticker + silver serial box cropped cleanly at bottom edge -->
+  <path d="M 94 89 L 306 89 Q 310 89, 310 93 L 304 122 L 96 122 L 90 93 Q 90 89, 94 89 Z"
+        fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="1.15" stroke-linejoin="round"/>
+
+  <rect x="220" y="93" width="82" height="15" rx="1.5" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <g fill="{{DETAIL}}" opacity="0.78">
+    <rect x="226" y="97.5" width="4.2" height="6" rx="0.6"/>
+    <rect x="233" y="97.5" width="4.2" height="6" rx="0.6"/>
+    <rect x="240" y="97.5" width="2.8" height="6" rx="0.6"/>
+    <rect x="245.5" y="97.5" width="2.8" height="6" rx="0.6"/>
+    <rect x="251" y="97.5" width="2.8" height="6" rx="0.6"/>
+    <rect x="256.5" y="97.5" width="4.2" height="6" rx="0.6"/>
+    <rect x="263.5" y="97.5" width="4.2" height="6" rx="0.6"/>
+    <rect x="270.5" y="97.5" width="4.2" height="6" rx="0.6"/>
+    <rect x="277.5" y="97.5" width="4.2" height="6" rx="0.6"/>
+    <rect x="284.5" y="97.5" width="2.8" height="6" rx="0.6"/>
+    <rect x="290" y="97.5" width="4.2" height="6" rx="0.6"/>
+  </g>
+
+  <g fill="{{ACCENT}}">
+    <rect x="100" y="94" width="66" height="4" rx="0.8" opacity="0.68"/>
+    <rect x="170" y="94.5" width="42" height="3" rx="0.8" opacity="0.68"/>
+    <rect x="100" y="102" width="110" height="2" rx="0.5" opacity="0.42"/>
+    <rect x="100" y="107" width="112" height="2" rx="0.5" opacity="0.42"/>
+    <rect x="100" y="112" width="96" height="2" rx="0.5" opacity="0.42"/>
+  </g>
 </svg>

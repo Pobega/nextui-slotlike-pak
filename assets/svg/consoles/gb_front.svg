@@ -1,9 +1,67 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
-  <rect x="20" y="39" width="360" height="79" rx="14" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
-  <rect x="36" y="43" width="328" height="12" rx="4" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="44" y="65" width="312" height="44" rx="8" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <rect x="90" y="72" width="220" height="30" rx="4" fill="{{DETAIL}}" opacity="0.24" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="304" y="43" width="44" height="12" rx="5" fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <circle cx="64" cy="87" r="9" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
-  <circle cx="64" cy="87" r="4" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1"/>
+  <defs>
+    <linearGradient id="dmg-front-panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="28%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <clipPath id="dmg-front-clip">
+      <rect x="62" y="86" width="276" height="36"/>
+    </clipPath>
+  </defs>
+
+  <!-- Raised T-stepped central rear panel (1:1 lip at y=86, exposing cart header + upper label) -->
+  <rect x="62" y="86" width="276" height="36" fill="url(#dmg-front-panel)"/>
+
+  <g clip-path="url(#dmg-front-clip)">
+    <line x1="63" y1="87.6" x2="337" y2="87.6" stroke="{{BODY_HI}}" stroke-width="1.35" opacity="0.76"/>
+    <line x1="63.5" y1="86.5" x2="63.5" y2="120" stroke="{{DETAIL}}" stroke-width="1.2" opacity="0.28"/>
+    <line x1="336.5" y1="86.5" x2="336.5" y2="120" stroke="{{DETAIL}}" stroke-width="1.2" opacity="0.28"/>
+  </g>
+
+  <!-- Crisp panel border along left, top lip, and right (open at bottom) -->
+  <path d="M 62 122 L 62 87 Q 62 86 63 86 L 337 86 Q 338 86 338 87 L 338 122"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Wide true-scale barcode serial sticker centered right below raised lip -->
+  <rect x="80" y="90.5" width="240" height="23" rx="2.5" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
+  <g fill="{{DETAIL}}" opacity="0.88">
+    <rect x="114" y="93.2" width="2.8" height="13.2"/>
+    <rect x="120" y="93.2" width="5.2" height="13.2"/>
+    <rect x="128.5" y="93.2" width="2.2" height="13.2"/>
+    <rect x="134" y="93.2" width="4.4" height="13.2"/>
+    <rect x="141.5" y="93.2" width="2.2" height="13.2"/>
+    <rect x="147" y="93.2" width="6.0" height="13.2"/>
+    <rect x="156.5" y="93.2" width="2.6" height="13.2"/>
+    <rect x="162.5" y="93.2" width="2.4" height="13.2"/>
+    <rect x="168.5" y="93.2" width="5.6" height="13.2"/>
+    <rect x="177.5" y="93.2" width="2.4" height="13.2"/>
+    <rect x="183.5" y="93.2" width="4.6" height="13.2"/>
+    <rect x="191.5" y="93.2" width="2.8" height="13.2"/>
+    <rect x="197.5" y="93.2" width="5.8" height="13.2"/>
+    <rect x="206.5" y="93.2" width="2.2" height="13.2"/>
+    <rect x="212" y="93.2" width="4.4" height="13.2"/>
+    <rect x="220" y="93.2" width="2.4" height="13.2"/>
+    <rect x="225.5" y="93.2" width="5.8" height="13.2"/>
+    <rect x="234.5" y="93.2" width="2.2" height="13.2"/>
+    <rect x="240" y="93.2" width="4.2" height="13.2"/>
+    <rect x="247.5" y="93.2" width="2.6" height="13.2"/>
+    <rect x="253.5" y="93.2" width="5.6" height="13.2"/>
+    <rect x="262.5" y="93.2" width="2.2" height="13.2"/>
+    <rect x="268" y="93.2" width="4.8" height="13.2"/>
+    <rect x="276" y="93.2" width="2.8" height="13.2"/>
+    <rect x="282" y="93.2" width="4.0" height="13.2"/>
+  </g>
+  <g fill="{{DETAIL}}" opacity="0.72">
+    <rect x="148" y="108.8" width="7.2" height="2.0" rx="0.6"/>
+    <rect x="159" y="108.8" width="6.0" height="2.0" rx="0.6"/>
+    <rect x="169" y="108.8" width="6.0" height="2.0" rx="0.6"/>
+    <rect x="179" y="108.8" width="6.0" height="2.0" rx="0.6"/>
+    <rect x="189" y="108.8" width="6.0" height="2.0" rx="0.6"/>
+    <rect x="199" y="108.8" width="6.0" height="2.0" rx="0.6"/>
+    <rect x="209" y="108.8" width="6.0" height="2.0" rx="0.6"/>
+    <rect x="219" y="108.8" width="6.0" height="2.0" rx="0.6"/>
+    <rect x="229" y="108.8" width="6.0" height="2.0" rx="0.6"/>
+    <rect x="239" y="108.8" width="7.2" height="2.0" rx="0.6"/>
+  </g>
 </svg>

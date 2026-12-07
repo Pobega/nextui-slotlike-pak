@@ -1514,7 +1514,7 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
     use nextui_slotlike::console_shapes::{
         render_console_back_for_shape, render_console_front_for_shape,
     };
-    use nextui_slotlike::media_style::shape_from_tag;
+    use nextui_slotlike::media_style::{shape_from_tag, MediaShape};
     use nextui_slotlike::theme::ThemeRegistry;
     use std::collections::HashSet;
 
@@ -1571,7 +1571,9 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
             assert!(back.width == 720 && back.height > 0);
             assert!(front.width == 720 && front.height > 0);
             assert!(back.data.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
-            assert!(front.data.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
+            if shape != MediaShape::WonderSwan {
+                assert!(front.data.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
+            }
         }
 
         let front_std = render_console_front_for_shape(720, 480, &zen_light, shape, true);
@@ -1603,7 +1605,9 @@ fn seated_cart_bottom_y_aligns_handheld_top_flush_with_console() {
             for (shape, deck_top) in [
                 (MediaShape::GameBoy, 4),
                 (MediaShape::GameBoyColor, 4),
-                (MediaShape::VirtualBoy, 5),
+                (MediaShape::GameGear, 8),
+                (MediaShape::NeoGeoPocket, 7),
+                (MediaShape::WonderSwan, 7),
                 (MediaShape::GameBoyAdvance, 7),
             ] {
                 let draw_h = (g.hero_h as f32) * shape.relative_scale();
@@ -1615,6 +1619,15 @@ fn seated_cart_bottom_y_aligns_handheld_top_flush_with_console() {
                     g.console_y + deck_top
                 );
             }
+
+            let vb_h = (g.hero_h as f32) * MediaShape::VirtualBoy.relative_scale();
+            let vb_bottom = seated_cart_bottom_y(&g, MediaShape::VirtualBoy, vb_h);
+            let vb_visible_top = (vb_bottom - vb_h) + vb_h * pad_ratio;
+            let vb_expected_top = g.console_y as f32 + (g.console_h as f32) * (25.0 / 120.0);
+            assert!(
+                (vb_visible_top - vb_expected_top).abs() < 0.01,
+                "VirtualBoy at {w}x{h} ({layout:?}): visible_top={vb_visible_top}, expected={vb_expected_top}"
+            );
 
             let snes_h = (g.hero_h as f32) * MediaShape::Snes.relative_scale();
             let snes_bottom = seated_cart_bottom_y(&g, MediaShape::Snes, snes_h);

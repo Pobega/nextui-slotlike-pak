@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="ngp-front-body" x1="0" y1="68" x2="0" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <path id="ngp-front-shell"
+          d="M 12 122 L 12 68 L 388 68 L 388 122 Z"/>
+    <clipPath id="ngp-front-clip">
+      <use href="#ngp-front-shell"/>
+    </clipPath>
+  </defs>
+
+  <!-- Seamless lower Platinum Blue NGPC rear housing (all geometry strictly y >= 68) -->
+  <use href="#ngp-front-shell" fill="url(#ngp-front-body)"/>
+
+  <g clip-path="url(#ngp-front-clip)">
+    <!-- Lower continuation of left AA battery door inner vertical grip panel -->
+    <rect x="43" y="68" width="39" height="54" fill="{{BODY_LO}}"/>
+    <line x1="43" y1="68" x2="43" y2="122" stroke="{{OUTLINE}}" stroke-width="0.85" opacity="0.55"/>
+    <line x1="82" y1="68" x2="82" y2="122" stroke="{{OUTLINE}}" stroke-width="0.85" opacity="0.55"/>
+
+    <!-- Subtle raised bevel catchlight under cartridge-bay lip -->
+    <line x1="122" y1="70.2" x2="278" y2="70.2" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.65"/>
+  </g>
+
+  <!-- Left AA battery door vertical seam grooves (seamless at y=68) -->
+  <line x1="19" y1="68" x2="19" y2="122" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <line x1="106" y1="68" x2="106" y2="122" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+
+  <!-- Outer flanks + cartridge-bay horizontal bottom lip ONLY -->
+  <path d="M 12 122 L 12 68" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <path d="M 388 68 L 388 122" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <line x1="118" y1="68" x2="282" y2="68" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linecap="round"/>
+
+  <!-- Center champagne-silver foil SNK compliance label (open at bottom) -->
+  <path d="M 126 122 L 126 81 Q 126 78, 129 78 L 271 78 Q 274 78, 274 81 L 274 122"
+        fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.05" stroke-linejoin="round"/>
+  <g fill="{{DETAIL}}">
+    <rect x="133" y="84" width="30" height="8" rx="1.2" opacity="0.82"/>
+    <rect x="171" y="85" width="53" height="2.4" rx="0.6" opacity="0.62"/>
+    <rect x="171" y="90" width="46" height="2.4" rx="0.6" opacity="0.62"/>
+    <rect x="232" y="84" width="14" height="8" rx="1.4" fill="none" stroke="{{DETAIL}}" stroke-width="1.1" opacity="0.72"/>
+    <rect x="133" y="100" width="132" height="2.2" rx="0.5" opacity="0.45"/>
+    <rect x="133" y="106" width="128" height="2.2" rx="0.5" opacity="0.45"/>
+    <rect x="133" y="112" width="118" height="2.2" rx="0.5" opacity="0.45"/>
+  </g>
+
+  <!-- Right-side recessed metallic serial number sticker -->
+  <rect x="294" y="79" width="80" height="19" rx="1.8" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
+  <g fill="{{DETAIL}}" opacity="0.80">
+    <rect x="301" y="84" width="5.5" height="9" rx="0.8"/>
+    <rect x="311" y="84" width="5.5" height="9" rx="0.8"/>
+    <rect x="321" y="84" width="5.5" height="9" rx="0.8"/>
+    <rect x="331" y="84" width="5.5" height="9" rx="0.8"/>
+    <rect x="341" y="84" width="5.5" height="9" rx="0.8"/>
+    <rect x="351" y="84" width="5.5" height="9" rx="0.8"/>
+    <rect x="361" y="84" width="5.5" height="9" rx="0.8"/>
+  </g>
+</svg>

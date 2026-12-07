@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="gbc-ear-grad" x1="0" y1="2" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY_LO}}"/>
+      <stop offset="75%" stop-color="{{BODY_LO}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
+    </linearGradient>
+    <path id="gbc-outer-silhouette"
+          d="M 20 122 L 20 14 Q 20 2 32 2 L 69 2 L 69 3.5 L 331 3.5 L 331 2 L 368 2 Q 380 2 380 14 L 380 122 Z"/>
+    <clipPath id="gbc-outer-clip">
+      <use href="#gbc-outer-silhouette"/>
+    </clipPath>
+  </defs>
+
+  <!-- Mid-depth recessed upper outer ears behind foreground lower body/wings -->
+  <use href="#gbc-outer-silhouette" fill="url(#gbc-ear-grad)"/>
+
+  <g clip-path="url(#gbc-outer-clip)">
+    <!-- Deepest center cartridge bay backwall behind the cart -->
+    <rect x="69" y="3.5" width="262" height="84.5" fill="{{TRIM}}"/>
+    <line x1="70.2" y1="3.5" x2="70.2" y2="66.5" stroke="{{DETAIL}}" stroke-width="1.2" opacity="0.45"/>
+    <line x1="329.8" y1="3.5" x2="329.8" y2="66.5" stroke="{{DETAIL}}" stroke-width="1.2" opacity="0.45"/>
+
+    <!-- Recessed metallic connector glint & slot shadow tucked cleanly behind cart width -->
+    <rect x="96" y="81" width="208" height="3.2" rx="1" fill="{{ACCENT2}}" opacity="0.68"/>
+    <rect x="74" y="84" width="252" height="4" fill="{{SLOT}}"/>
+  </g>
+
+  <!-- Outer housing contour stroke + bay side step seams terminating cleanly at wing ridges -->
+  <path d="M 20 122 L 20 14 Q 20 2 32 2 L 69 2 L 69 3.5 L 331 3.5 L 331 2 L 368 2 Q 380 2 380 14 L 380 122"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="69" y1="3.5" x2="69" y2="66.5" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <line x1="331" y1="3.5" x2="331" y2="66.5" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+
+  <!-- Top-right recessed side notch -->
+  <path d="M 380 14 L 364 14 Q 360 14 360 18 L 360 22 Q 360 26 364 26 L 380 26 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.05" stroke-linejoin="round"/>
+
+  <!-- Compact circular upper screw wells centered in mid-depth upper ears above wing crest -->
+  <ellipse cx="44" cy="43" rx="8.4" ry="6.1" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <ellipse cx="44" cy="43" rx="5.4" ry="3.9" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <ellipse cx="356" cy="43" rx="8.4" ry="6.1" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <ellipse cx="356" cy="43" rx="5.4" ry="3.9" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+
+  <!-- Foreground raised lower-body wings: 90-deg inner walls at x=69/331, flat crest at y=63, curved outer edge -->
+  <path d="M 20 86.5 L 20 79 C 20 69 25 63 36 63 L 65 63 Q 69 63 69 66.5 L 69 86.5 Z"
+        fill="{{BODY}}"/>
+  <path d="M 22 79 C 22 70.5 26.5 64.6 36 64.6 L 65 64.6"
+        fill="none" stroke="{{BODY_HI}}" stroke-width="1.25" opacity="0.72"/>
+  <path d="M 20 79 C 20 69 25 63 36 63 L 65 63 Q 69 63 69 66.5 L 69 85"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <path d="M 331 86.5 L 331 66.5 Q 331 63 335 63 L 364 63 C 375 63 380 69 380 79 L 380 86.5 Z"
+        fill="{{BODY}}"/>
+  <path d="M 335 64.6 L 364 64.6 C 373.5 64.6 378 70.5 378 79"
+        fill="none" stroke="{{BODY_HI}}" stroke-width="1.25" opacity="0.72"/>
+  <path d="M 331 85 L 331 66.5 Q 331 63 335 63 L 364 63 C 375 63 380 69 380 79"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

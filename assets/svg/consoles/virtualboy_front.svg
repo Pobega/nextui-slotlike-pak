@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="vb-visor-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="32%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
+    </linearGradient>
+    <linearGradient id="vb-pod-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="48%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
+    </linearGradient>
+    <path id="vb-visor-path" d="M 6 120 C 6 70, 14 48, 48 40 Q 94 38.5, 134 39.5 C 156 40.5, 178 46.5, 200 47.0 C 222 46.5, 244 40.5, 266 39.5 Q 306 38.5, 352 40 C 386 48, 394 70, 394 120 Z"/>
+  </defs>
+
+  <use href="#vb-visor-path" fill="url(#vb-visor-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <path d="M 38 46 Q 94 42.5, 134 44 C 156 45, 178 51, 200 51.5 C 222 51, 244 45, 266 44 Q 306 42.5, 362 46"
+        fill="none" stroke="{{BODY_HI}}" stroke-width="4.0" stroke-linecap="round" opacity="0.48"/>
+  <path d="M 46 42.5 Q 94 40, 134 41 C 156 42, 178 48, 200 48.5 C 222 48, 244 42, 266 41 Q 306 40, 354 42.5"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="1.0" stroke-linecap="round" opacity="0.38"/>
+
+  <path d="M 32 45 C 26 68, 26 94, 30 120" fill="none" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.52"/>
+  <path d="M 368 45 C 374 68, 374 94, 370 120" fill="none" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.52"/>
+
+  <path d="M 36 86 Q 90 92, 136 98" fill="none" stroke="{{TRIM}}" stroke-width="2.2" opacity="0.65"/>
+  <path d="M 364 86 Q 310 92, 264 98" fill="none" stroke="{{TRIM}}" stroke-width="2.2" opacity="0.65"/>
+
+  <g transform="translate(314, 67) rotate(176)" stroke="{{DETAIL}}" stroke-width="1.55" stroke-linecap="square" stroke-linejoin="miter" fill="none">
+    <path d="M -33 -5 L -30.8 5 L -28.6 -5"/>
+    <path d="M -25.6 -5 L -25.6 5"/>
+    <path d="M -22.4 5 L -22.4 -5 L -19.2 -5 Q -18 -5 -18 -2.3 Q -18 0 -19.5 0 L -22.4 0 M -20 0 L -17.8 5"/>
+    <path d="M -15.4 -5 L -10.8 -5 M -13.1 -5 L -13.1 5"/>
+    <path d="M -8.6 -5 L -8.6 2.5 Q -8.6 5 -6.4 5 Q -4.2 5 -4.2 2.5 L -4.2 -5"/>
+    <path d="M -2 5 L 0.2 -5 L 2.4 5 M -1.2 1.5 L 1.6 1.5"/>
+    <path d="M 4.6 -5 L 4.6 5 L 8.2 5"/>
+    <path d="M 12.2 -5 L 12.2 5 L 15.2 5 Q 16.5 5 16.5 2.4 Q 16.5 0 15.0 0 L 12.2 0 L 15.0 0 Q 16.2 0 16.2 -2.5 Q 16.2 -5 15.0 -5 Z"/>
+    <path d="M 21.0 -5 Q 23.2 -5 23.2 0 Q 23.2 5 21.0 5 Q 18.8 5 18.8 0 Q 18.8 -5 21.0 -5 Z"/>
+    <path d="M 25.4 -5 L 27.6 0 L 29.8 -5 M 27.6 0 L 27.6 5"/>
+  </g>
+
+  <path d="M 131 120 L 140 82 C 143 70, 152 65, 170 65 L 230 65 C 248 65, 257 70, 260 82 L 269 120 Z"
+        fill="{{DETAIL}}" opacity="0.20"/>
+  <path d="M 134 120 L 143 83 C 146 72, 154 67, 170 67 L 230 67 C 246 67, 254 72, 257 83 L 266 120 Z"
+        fill="url(#vb-pod-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 162 69.5 L 238 69.5" stroke="{{BODY_HI}}" stroke-width="1.3" stroke-linecap="round" opacity="0.65"/>
+
+  <ellipse cx="200" cy="96.5" rx="13.6" ry="23.0" fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="1.35"/>
+  <ellipse cx="200" cy="96.5" rx="10.6" ry="17.9" fill="none" stroke="{{OUTLINE}}" stroke-width="1.0" opacity="0.52"/>
+  <polygon points="196.8,85.0 203.2,85.0 200,79.8" fill="{{DETAIL}}"/>
+  <path d="M 173 94 L 184 89.5 L 216 89.5 L 227 94 L 227 99 L 216 103.5 L 184 103.5 L 173 99 Z"
+        fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="1.35" stroke-linejoin="round"/>
+  <path d="M 179 94.5 L 186.5 91.5 L 213.5 91.5 L 221 94.5 L 221 98 L 213.5 101 L 186.5 101 L 179 98 Z"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="0.9" opacity="0.42"/>
+  <line x1="186" y1="92.5" x2="214" y2="92.5" stroke="{{BODY_HI}}" stroke-width="1.0" opacity="0.45"/>
+</svg>

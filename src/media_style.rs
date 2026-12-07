@@ -80,7 +80,10 @@ impl MediaShape {
     }
 
     pub fn flips_on_insert(self) -> bool {
-        matches!(self, MediaShape::HuCard | MediaShape::FamicomDisk)
+        matches!(
+            self,
+            MediaShape::HuCard | MediaShape::FamicomDisk | MediaShape::UmdCase
+        )
     }
 
     pub fn cart_insert_depth_ratio(self) -> f32 {
@@ -88,9 +91,12 @@ impl MediaShape {
             // Top-loaders whose label runs down most of the front sit shallower
             // in the slot so the title and artwork stay clearly above the lip.
             Self::Nes => NES_TOP_LOADER_DEPTH,
-            Self::N64 | Self::AtariCart | Self::MsxCart | Self::ArcadeMvs | Self::GenericCart => {
-                FULL_LABEL_TOP_LOADER_DEPTH
-            }
+            Self::N64
+            | Self::AtariCart
+            | Self::MsxCart
+            | Self::ArcadeMvs
+            | Self::Pico8
+            | Self::GenericCart => FULL_LABEL_TOP_LOADER_DEPTH,
             Self::Genesis | Self::Sega32X => GENESIS_TOP_LOADER_DEPTH,
             _ => self.console_deck_kind().cart_insert_depth_ratio(),
         }
@@ -104,8 +110,7 @@ impl MediaShape {
             | Self::GameGear
             | Self::HuCard
             | Self::NeoGeoPocket
-            | Self::WonderSwan
-            | Self::Pico8 => ConsoleDeckKind::HandheldFlush,
+            | Self::WonderSwan => ConsoleDeckKind::HandheldFlush,
             Self::GameBoy | Self::GameBoyColor => ConsoleDeckKind::HandheldTall,
             Self::Nes
             | Self::Snes
@@ -115,6 +120,7 @@ impl MediaShape {
             | Self::AtariCart
             | Self::MsxCart
             | Self::ArcadeMvs
+            | Self::Pico8
             | Self::GenericCart => ConsoleDeckKind::HomeTopLoader,
             Self::MasterSystem => ConsoleDeckKind::HomeFrontLoader,
             Self::JewelCase

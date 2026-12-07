@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="gbc-front-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <path id="gbc-front-fill"
+          d="M 20 85 L 380 85 L 380 96 Q 385 100 385 107 Q 385 114 380 118 L 380 122 L 20 122 Z"/>
+    <clipPath id="gbc-front-clip">
+      <use href="#gbc-front-fill"/>
+    </clipPath>
+  </defs>
+
+  <!-- Continuous lower CGB-001 rear housing (strictly y >= 85; seamless under shoulder wings) -->
+  <use href="#gbc-front-fill" fill="url(#gbc-front-body)"/>
+
+  <g clip-path="url(#gbc-front-clip)">
+    <line x1="66" y1="86.6" x2="334" y2="86.6" stroke="{{BODY_HI}}" stroke-width="1.25" opacity="0.72"/>
+    <line x1="22" y1="85" x2="22" y2="122" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.48"/>
+    <line x1="378" y1="85" x2="378" y2="122" stroke="{{DETAIL}}" stroke-width="1.2" opacity="0.32"/>
+  </g>
+
+  <!-- Stroke ONLY horizontal cart-slot lip + outer flanks & right power-switch thumb bump -->
+  <line x1="69" y1="85" x2="331" y2="85" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linecap="round"/>
+  <path d="M 20 85 L 20 122" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <path d="M 380 85 L 380 96 Q 385 100 385 107 Q 385 114 380 118 L 380 122"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Compact centered recessed serial number sticker -->
+  <rect x="128" y="95" width="144" height="16" rx="2.5" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
+  <g fill="{{DETAIL}}" opacity="0.78">
+    <rect x="142" y="99.5" width="7" height="7" rx="1"/>
+    <rect x="155" y="99.5" width="7" height="7" rx="1"/>
+    <rect x="168" y="99.5" width="7" height="7" rx="1"/>
+    <rect x="181" y="99.5" width="5" height="7" rx="1"/>
+    <rect x="192" y="99.5" width="7" height="7" rx="1"/>
+    <rect x="205" y="99.5" width="7" height="7" rx="1"/>
+    <rect x="218" y="99.5" width="5" height="7" rx="1"/>
+    <rect x="229" y="99.5" width="5" height="7" rx="1"/>
+    <rect x="240" y="99.5" width="7" height="7" rx="1"/>
+  </g>
+</svg>

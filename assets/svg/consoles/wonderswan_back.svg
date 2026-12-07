@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="ws-top-sheen" x1="0" y1="4" x2="0" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY_LO}}"/>
+      <stop offset="14%" stop-color="{{BODY_HI}}"/>
+      <stop offset="40%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <linearGradient id="ws-taper-left" x1="44" y1="0" x2="64" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY_LO}}" stop-opacity="1.0"/>
+      <stop offset="38%" stop-color="{{TRIM}}" stop-opacity="0.72"/>
+      <stop offset="78%" stop-color="{{BODY_HI}}" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="{{BODY}}" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="ws-taper-right" x1="356" y1="0" x2="336" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY_LO}}" stop-opacity="1.0"/>
+      <stop offset="38%" stop-color="{{TRIM}}" stop-opacity="0.72"/>
+      <stop offset="78%" stop-color="{{BODY_HI}}" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="{{BODY}}" stop-opacity="0.0"/>
+    </linearGradient>
+    <path id="ws-outer-shell"
+          d="M 12 122 L 12 28 C 12 13, 18 6.5, 34 6.5 L 44 6.5 C 50 6.5, 55 5, 62 5 L 96 5 Q 99 5, 99 8.5 L 301 8.5 Q 301 5, 304 5 L 338 5 C 345 5, 350 6.5, 356 6.5 L 366 6.5 C 380 6.5, 385 13, 387.5 32 Q 389.5 54, 389.8 74 Q 390.1 98, 388.5 122 Z"/>
+    <clipPath id="ws-outer-clip">
+      <use href="#ws-outer-shell"/>
+    </clipPath>
+  </defs>
+
+  <!-- Flush continuous WonderSwan shell -->
+  <use href="#ws-outer-shell" fill="url(#ws-top-sheen)"/>
+
+  <g clip-path="url(#ws-outer-clip)">
+    <!-- Stepped-back outer wings sloping smoothly via Z-taper bevels into raised rails -->
+    <rect x="10" y="4" width="34" height="120" fill="{{BODY_LO}}"/>
+    <rect x="356" y="4" width="36" height="120" fill="{{BODY_LO}}"/>
+    <rect x="44" y="4" width="20" height="120" fill="url(#ws-taper-left)"/>
+    <rect x="336" y="4" width="20" height="120" fill="url(#ws-taper-right)"/>
+
+    <!-- Deep full-height open rear cartridge bay extending off-screen -->
+    <rect x="99" y="8.5" width="202" height="115" fill="{{TRIM}}"/>
+    <line x1="100.3" y1="8.5" x2="100.3" y2="122" stroke="{{DETAIL}}" stroke-width="1.2" opacity="0.38"/>
+    <line x1="299.7" y1="8.5" x2="299.7" y2="122" stroke="{{DETAIL}}" stroke-width="1.2" opacity="0.38"/>
+
+    <!-- Molded guide ribs & lower side locking tabs inside open bay -->
+    <rect x="124" y="16" width="3.8" height="102" rx="1.8" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="0.65" opacity="0.72"/>
+    <rect x="272.2" y="16" width="3.8" height="102" rx="1.8" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="0.65" opacity="0.72"/>
+    <path d="M 99 122 L 99 86 Q 99 84, 101 84 L 104 84 L 104 122"
+          fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="0.85" stroke-linejoin="round"/>
+    <path d="M 296 122 L 296 84 L 299 84 Q 301 84, 301 86 L 301 122"
+          fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="0.85" stroke-linejoin="round"/>
+
+    <!-- Bay side walls extending cleanly to bottom edge -->
+    <line x1="99" y1="8.5" x2="99" y2="122" stroke="{{OUTLINE}}" stroke-width="1.25"/>
+    <line x1="301" y1="8.5" x2="301" y2="122" stroke="{{OUTLINE}}" stroke-width="1.25"/>
+  </g>
+
+  <!-- Upper pair of aspect-compensated circular screw wells centered on raised rails -->
+  <ellipse cx="79" cy="18" rx="5.4" ry="8.6" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <ellipse cx="79" cy="18" rx="3.5" ry="5.6" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <ellipse cx="321" cy="18" rx="5.4" ry="8.6" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <ellipse cx="321" cy="18" rx="3.5" ry="5.6" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+
+  <!-- Open-bottom outer contour -->
+  <path d="M 12 122 L 12 28 C 12 13, 18 6.5, 34 6.5 L 44 6.5 C 50 6.5, 55 5, 62 5 L 96 5 Q 99 5, 99 8.5 L 301 8.5 Q 301 5, 304 5 L 338 5 C 345 5, 350 6.5, 356 6.5 L 366 6.5 C 380 6.5, 385 13, 387.5 32 Q 389.5 54, 389.8 74 Q 390.1 98, 388.5 122"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+</svg>

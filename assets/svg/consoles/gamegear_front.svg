@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="gg-front-body" x1="0" y1="68" x2="0" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <radialGradient id="gg-door-sheen-l" cx="56" cy="100" r="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY_HI}}" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="{{BODY_HI}}" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gg-door-sheen-r" cx="344" cy="100" r="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY_HI}}" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="{{BODY_HI}}" stop-opacity="0"/>
+    </radialGradient>
+    <path id="gg-front-shell"
+          d="M 10.5 122 C 10 102, 10 82, 13 68 L 387 68 C 390 82, 390 102, 389.5 122 Z"/>
+    <clipPath id="gg-front-clip">
+      <use href="#gg-front-shell"/>
+    </clipPath>
+    <path id="gg-door-l"
+          d="M 14 122 L 14 91 C 14 82, 18 79.5, 29 79 Q 58 77.5, 90 79.5 C 98 80, 102 83.5, 102 91 L 102 122 Z"/>
+    <path id="gg-door-r"
+          d="M 298 122 L 298 91 C 298 83.5, 302 80, 310 79.5 Q 342 77.5, 371 79 C 382 79.5, 386 82, 386 91 L 386 122 Z"/>
+  </defs>
+
+  <!-- Seamless outward-swelling lower Game Gear housing (all geometry strictly y >= 68) -->
+  <use href="#gg-front-shell" fill="url(#gg-front-body)"/>
+
+  <g clip-path="url(#gg-front-clip)">
+    <!-- Matching recessed center valley dividing the raised palm grips -->
+    <path d="M 113 122 C 116 102, 117 84, 117 68 L 283 68 C 283 84, 284 102, 287 122 Z"
+          fill="{{BODY_LO}}"/>
+
+    <!-- Continuous sweeping curved palm-grip valley lines down around T-notches -->
+    <path d="M 115 68 C 115.5 84, 114 102, 110 122"
+          fill="none" stroke="{{BODY_HI}}" stroke-width="2.2" opacity="0.52" stroke-linecap="butt"/>
+    <path d="M 119 68 C 119.5 84, 118 102, 114 122"
+          fill="none" stroke="{{TRIM}}" stroke-width="1.8" opacity="0.65" stroke-linecap="butt"/>
+    <path d="M 117 68 C 117.5 84, 116 102, 112 122"
+          fill="none" stroke="{{OUTLINE}}" stroke-width="0.9" opacity="0.45" stroke-linecap="butt"/>
+
+    <path d="M 285 68 C 284.5 84, 286 102, 290 122"
+          fill="none" stroke="{{BODY_HI}}" stroke-width="2.2" opacity="0.52" stroke-linecap="butt"/>
+    <path d="M 281 68 C 280.5 84, 282 102, 286 122"
+          fill="none" stroke="{{TRIM}}" stroke-width="1.8" opacity="0.65" stroke-linecap="butt"/>
+    <path d="M 283 68 C 282.5 84, 284 102, 288 122"
+          fill="none" stroke="{{OUTLINE}}" stroke-width="0.9" opacity="0.45" stroke-linecap="butt"/>
+
+    <!-- Subtle horizontal shoulder parting crease above battery doors -->
+    <path d="M 13 73 Q 56 71.5, 104 75" fill="none" stroke="{{TRIM}}" stroke-width="1.1" opacity="0.55" stroke-linecap="round"/>
+    <path d="M 387 73 Q 344 71.5, 296 75" fill="none" stroke="{{TRIM}}" stroke-width="1.1" opacity="0.55" stroke-linecap="round"/>
+
+    <!-- Curved bevel catchlight under filleted cartridge-bay lip -->
+    <path d="M 140 74.6 L 260 74.6" fill="none" stroke="{{BODY_HI}}" stroke-width="1.15" opacity="0.52" stroke-linecap="round"/>
+  </g>
+
+  <!-- Curved outer flanks + smoothly filleted cartridge-bay lip ONLY -->
+  <path d="M 10.5 122 C 10 102, 10 82, 13 68" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <path d="M 387 68 C 390 82, 390 102, 389.5 122" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <path d="M 132.5 68 C 133 71, 136 73, 145 73 L 255 73 C 264 73, 267 71, 267.5 68"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Molded CARTRIDGE bar & wide downward chevron under slot lip -->
+  <rect x="180" y="77" width="40" height="2.2" rx="0.6" fill="{{DETAIL}}" opacity="0.48"/>
+  <path d="M 186 82 L 200 89.5 L 214 82"
+        fill="none" stroke="{{DETAIL}}" stroke-width="1.15" opacity="0.58" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Centered silver-white serial sticker -->
+  <rect x="166" y="94" width="68" height="21" rx="2" fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
+  <g fill="{{DETAIL}}" opacity="0.78">
+    <rect x="172" y="97.5" width="3.8" height="7" rx="0.6"/>
+    <rect x="178" y="97.5" width="3.8" height="7" rx="0.6"/>
+    <rect x="184" y="97.5" width="3.8" height="7" rx="0.6"/>
+    <rect x="190" y="97.5" width="3.8" height="7" rx="0.6"/>
+    <rect x="196" y="97.5" width="3.8" height="7" rx="0.6"/>
+    <rect x="202" y="97.5" width="3.8" height="7" rx="0.6"/>
+    <rect x="208" y="97.5" width="3.8" height="7" rx="0.6"/>
+    <rect x="214" y="97.5" width="3.8" height="7" rx="0.6"/>
+    <rect x="220" y="97.5" width="3.8" height="7" rx="0.6"/>
+    <rect x="176" y="108.5" width="48" height="2.0" rx="0.5" opacity="0.55"/>
+  </g>
+
+  <!-- Twin dark T-shaped accessory locking notches tucked neatly beside curved valley -->
+  <path d="M 122 88 L 137 88 L 137 94.5 L 132 94.5 L 132 116 L 127 116 L 127 94.5 L 122 94.5 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.95" stroke-linejoin="round"/>
+  <path d="M 263 88 L 278 88 L 278 94.5 L 273 94.5 L 273 116 L 268 116 L 268 94.5 L 263 94.5 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.95" stroke-linejoin="round"/>
+
+  <!-- Arched-top bulbous AA battery compartment doors -->
+  <use href="#gg-door-l" fill="{{BODY}}"/>
+  <use href="#gg-door-l" fill="url(#gg-door-sheen-l)"/>
+  <path d="M 16 90.5 C 16 83.5, 20 81.2, 30 80.7 Q 58 79.3, 89 81.2 C 96 81.7, 100 84.5, 100 90.5"
+        fill="none" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.52" stroke-linecap="round"/>
+  <path d="M 14 122 L 14 91 C 14 82, 18 79.5, 29 79 Q 58 77.5, 90 79.5 C 98 80, 102 83.5, 102 91 L 102 122"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="1.15" stroke-linejoin="round"/>
+
+  <use href="#gg-door-r" fill="{{BODY}}"/>
+  <use href="#gg-door-r" fill="url(#gg-door-sheen-r)"/>
+  <path d="M 300 90.5 C 300 84.5, 304 81.7, 311 81.2 Q 342 79.3, 370 80.7 C 380 81.2, 384 83.5, 384 90.5"
+        fill="none" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.52" stroke-linecap="round"/>
+  <path d="M 298 122 L 298 91 C 298 83.5, 302 80, 310 79.5 Q 342 77.5, 371 79 C 382 79.5, 386 82, 386 91 L 386 122"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="1.15" stroke-linejoin="round"/>
+</svg>

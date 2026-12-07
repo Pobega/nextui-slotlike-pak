@@ -1,19 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
   <defs>
-    <linearGradient id="psp-top-grad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="psp-silver-rail" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="{{ACCENT2}}" stop-opacity="0.88"/>
+      <stop offset="35%" stop-color="{{ACCENT2}}"/>
+      <stop offset="50%" stop-color="{{ACCENT2}}" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="{{ACCENT2}}" stop-opacity="0.86"/>
+    </linearGradient>
+    <linearGradient id="psp-trigger-cap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{ACCENT2}}"/>
+      <stop offset="100%" stop-color="{{ACCENT2}}" stop-opacity="0.78"/>
+    </linearGradient>
+    <linearGradient id="psp-back-shell" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="{{BODY_HI}}"/>
       <stop offset="100%" stop-color="{{BODY}}"/>
     </linearGradient>
-    <linearGradient id="psp-trig-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="{{ACCENT}}"/>
-      <stop offset="100%" stop-color="{{BODY_HI}}"/>
-    </linearGradient>
   </defs>
-  <path d="M 16 56 C 16 24, 42 12, 92 11 L 106 18 L 294 18 L 308 11 C 358 12, 384 24, 384 56 L 384 82 L 16 82 Z"
-        fill="url(#psp-trig-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <path d="M 32 82 L 32 42 C 32 22, 58 14, 108 14 L 292 14 C 342 14, 368 22, 368 42 L 368 82 Z"
-        fill="url(#psp-top-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <line x1="94" y1="16.5" x2="306" y2="16.5" stroke="{{DETAIL}}" stroke-width="1.6" stroke-linecap="round" opacity="0.72"/>
-  <rect x="184" y="21" width="32" height="5" rx="2.5" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1"/>
-  <rect x="104" y="33" width="192" height="13" rx="4" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+
+  <path d="M 24 48 C 28 32, 36 16, 48 12 L 102 12 L 106 28 L 24 48 Z"
+        fill="url(#psp-trigger-cap)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 376 48 C 372 32, 364 16, 352 12 L 298 12 L 294 28 L 376 48 Z"
+        fill="url(#psp-trigger-cap)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 42 20 C 46 15, 56 14, 96 14" fill="none" stroke="{{ACCENT2}}" stroke-width="1.2" stroke-linecap="round" opacity="0.72"/>
+  <path d="M 358 20 C 354 15, 344 14, 304 14" fill="none" stroke="{{ACCENT2}}" stroke-width="1.2" stroke-linecap="round" opacity="0.72"/>
+
+  <path d="M 24 56 L 24 46 C 28 34, 48 26, 94 22 L 98 12 L 302 12 L 306 22 C 352 26, 372 34, 376 46 L 376 56 Z"
+        fill="url(#psp-back-shell)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <rect x="124" y="12.5" width="152" height="10" rx="2.5" fill="url(#psp-silver-rail)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <rect x="128" y="14.2" width="18" height="6.5" rx="1.5" fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <g stroke="{{OUTLINE}}" stroke-width="0.8" opacity="0.65">
+    <line x1="132" y1="15.5" x2="132" y2="19.3"/>
+    <line x1="136" y1="15.5" x2="136" y2="19.3"/>
+    <line x1="140" y1="15.5" x2="140" y2="19.3"/>
+  </g>
+
+  <ellipse cx="174" cy="17.5" rx="2.0" ry="3.2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <rect x="190" y="14.5" width="20" height="6" rx="1.2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <rect x="193" y="16.8" width="14" height="1.4" rx="0.5" fill="{{ACCENT2}}" opacity="0.65"/>
+  <ellipse cx="226" cy="17.5" rx="2.0" ry="3.2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+
+  <rect x="254" y="14.5" width="18" height="6" rx="3" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+
+  <rect x="134" y="25" width="132" height="31" rx="3" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <rect x="137" y="27" width="3.5" height="25" rx="1.2" fill="{{ACCENT2}}" opacity="0.52"/>
+  <rect x="259.5" y="27" width="3.5" height="25" rx="1.2" fill="{{ACCENT2}}" opacity="0.52"/>
 </svg>
