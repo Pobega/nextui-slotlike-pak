@@ -913,7 +913,7 @@ mod tests {
             let door = render_psp_umd_door(640, 480, &theme);
             assert_eq!((door.width, door.height), (cw, ch));
             assert!(
-                door.data.chunks_exact(4).any(|px| px[3] > 200),
+                door.data.as_chunks::<4>().0.iter().any(|px| px[3] > 200),
                 "{theme_id}: rendered PSP UMD door must contain opaque pixels"
             );
         }
