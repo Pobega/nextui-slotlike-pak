@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::config::NextUiPaths;
 
@@ -97,7 +97,8 @@ pub fn load_collection(
             continue;
         };
 
-        let Some((sys_dir, system_name, tag, subfolder_name)) = find_system_parent(&rom_path)
+        let Some((sys_dir, system_name, tag, subfolder_name)) =
+            find_system_parent(&paths.roms, &rom_path)
         else {
             continue;
         };
@@ -347,25 +348,52 @@ fn write_lines(path: &Path, lines: &[String]) -> io::Result<()> {
     fs::write(path, body)
 }
 
-fn find_system_parent(rom_path: &Path) -> Option<(PathBuf, String, String, Option<String>)> {
-    let parent = rom_path.parent()?;
-    if let Some((sys_name, tag)) = parent
-        .file_name()
-        .and_then(|s| s.to_str())
-        .and_then(parse_system_folder)
-    {
-        return Some((parent.to_path_buf(), sys_name, tag, None));
+fn find_system_parent(
+    roms_root: &Path,
+    rom_path: &Path,
+) -> Option<(PathBuf, String, String, Option<String>)> {
+    if let Ok(rel) = rom_path.strip_prefix(roms_root) {
+        let mut comps = rel.components();
+        let first = match comps.next() {
+            Some(Component::Normal(s)) => s,
+            _ => return None,
+        };
+        // Require at least one component beneath the system folder.
+        comps.next()?;
+        let sys_folder = first.to_str()?;
+        let (sys_name, tag) = parse_system_folder(sys_folder)?;
+        let sys_dir = roms_root.join(first);
+        let parent = rom_path.parent()?;
+        let subfolder = if parent == sys_dir {
+            None
+        } else {
+            parent
+                .file_name()
+                .and_then(|s| s.to_str())
+                .map(str::to_string)
+        };
+        return Some((sys_dir, sys_name, tag, subfolder));
     }
-    let grand = parent.parent()?;
-    let (sys_name, tag) = grand
+
+    let parent = rom_path.parent()?;
+    if let Some(grand) = parent.parent() {
+        if let Some((sys_name, tag)) = grand
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(parse_system_folder)
+        {
+            let subfolder = parent
+                .file_name()
+                .and_then(|s| s.to_str())
+                .map(str::to_string);
+            return Some((grand.to_path_buf(), sys_name, tag, subfolder));
+        }
+    }
+    let (sys_name, tag) = parent
         .file_name()
         .and_then(|s| s.to_str())
         .and_then(parse_system_folder)?;
-    let subfolder = parent
-        .file_name()
-        .and_then(|s| s.to_str())
-        .map(str::to_string);
-    Some((grand.to_path_buf(), sys_name, tag, subfolder))
+    Some((parent.to_path_buf(), sys_name, tag, None))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -721,7 +749,7 @@ pub fn try_consume_auto_resume(
     if !full_rom.exists() {
         return false;
     }
-    let Some((_, _, tag, _)) = find_system_parent(&full_rom) else {
+    let Some((_, _, tag, _)) = find_system_parent(&paths.roms, &full_rom) else {
         return false;
     };
     let Some(emu_path) = resolve_emulator_path(paths, &tag, mock_emus) else {

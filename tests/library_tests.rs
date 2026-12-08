@@ -8,7 +8,7 @@ use nextui_slotlike::config::{CliOptions, NextUiPaths, UserConfig};
 use nextui_slotlike::library::{
     add_to_collection, bump_recent, clean_display_title, list_rom_systems, load_collection,
     load_recents, parse_system_folder, remove_from_collection, resolve_boxart, scan_system_games,
-    write_launch_cmd_to, MAX_RECENTS,
+    try_consume_auto_resume, write_launch_cmd_to, MAX_RECENTS,
 };
 use nextui_slotlike::preview;
 
@@ -605,6 +605,80 @@ fn m3u_launch_resolves_first_disc_and_keeps_m3u_recent() {
     let recents = load_recents(&paths.recent_path());
     assert_eq!(recents.len(), 1);
     assert_eq!(recents[0].rel_path, game.rel_path);
+}
+
+#[test]
+fn loads_and_resumes_subfolder_m3u_with_parentheses_in_folder_name() {
+    let sd = TempSd::new("m3u_parens_subfolder");
+    let paths = sd.paths();
+
+    let sys_ps_emu = sd.touch(".system/h700/paks/Emus/PS.pak/launch.sh", b"#!/bin/sh\n");
+
+    let pe_m3u = sd.touch(
+        "Roms/Sony PlayStation (PS)/Parasite Eve (USA)/Parasite Eve (USA).m3u",
+        b"Parasite Eve (USA) (Disc 1).chd\nParasite Eve (USA) (Disc 2).chd\n",
+    );
+    sd.touch(
+        "Roms/Sony PlayStation (PS)/Parasite Eve (USA)/Parasite Eve (USA) (Disc 1).chd",
+        b"chd1",
+    );
+    sd.touch(
+        "Roms/Sony PlayStation (PS)/Parasite Eve (USA)/Parasite Eve (USA) (Disc 2).chd",
+        b"chd2",
+    );
+    let pe_art = sd.touch(
+        "Roms/Sony PlayStation (PS)/.media/Parasite Eve (USA).png",
+        b"png",
+    );
+
+    let pe2_m3u = sd.touch(
+        "Roms/Sony PlayStation (PS)/Parasite Eve II (USA)/Parasite Eve II (USA).m3u",
+        b"Parasite Eve II (USA) (Disc 1).chd\n",
+    );
+    sd.touch(
+        "Roms/Sony PlayStation (PS)/Parasite Eve II (USA)/Parasite Eve II (USA) (Disc 1).chd",
+        b"chd1",
+    );
+
+    sd.touch(
+        "Collections/Slotlike.txt",
+        b"/Roms/Sony PlayStation (PS)/Parasite Eve (USA)/Parasite Eve (USA).m3u\n\
+          /Roms/Sony PlayStation (PS)/Parasite Eve II (USA)\n",
+    );
+
+    let shelf = load_collection(&paths, "Slotlike", false);
+    assert_eq!(shelf.games.len(), 2);
+
+    assert_eq!(shelf.games[0].system_tag, "PS");
+    assert_eq!(shelf.games[0].emu_path, sys_ps_emu);
+    assert_eq!(shelf.games[0].title, "Parasite Eve");
+    assert_eq!(shelf.games[0].rom_path, pe_m3u);
+    assert_eq!(shelf.games[0].boxart_path, Some(pe_art));
+
+    assert_eq!(shelf.games[1].system_tag, "PS");
+    assert_eq!(shelf.games[1].emu_path, sys_ps_emu);
+    assert_eq!(shelf.games[1].title, "Parasite Eve II");
+    assert_eq!(shelf.games[1].rom_path, pe2_m3u);
+
+    fs::create_dir_all(paths.auto_resume_path().parent().unwrap()).unwrap();
+    fs::write(
+        paths.auto_resume_path(),
+        "/Roms/Sony PlayStation (PS)/Parasite Eve (USA)/Parasite Eve (USA).m3u\n",
+    )
+    .unwrap();
+    let next_file = sd.root.join("tmp_next");
+    let resume_slot_file = sd.root.join("tmp_resume_slot");
+    assert!(try_consume_auto_resume(
+        &paths,
+        &next_file,
+        &resume_slot_file,
+        false
+    ));
+    let cmd = fs::read_to_string(&next_file).unwrap();
+    assert_eq!(
+        cmd,
+        format!("'{}' '{}'\n", sys_ps_emu.display(), pe_m3u.display())
+    );
 }
 
 #[test]
