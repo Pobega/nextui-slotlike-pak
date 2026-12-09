@@ -69,15 +69,19 @@ parse_hook_cmd() {
 read_shim_flags() {
 	DISABLE_EMU_MENUS=1
 	SIMPLE_MODE=0
-	[ -n "$USERDATA_PATH" ] || return 0
-	_cfg="$USERDATA_PATH/slotlike.cfg"
+	_userdata="$USERDATA_PATH"
+	if [ -z "$_userdata" ]; then
+		_sdcard="${SDCARD_PATH:-/mnt/SDCARD}"
+		_userdata="$_sdcard/.userdata/$PLATFORM_NAME"
+	fi
+	_cfg="$_userdata/slotlike.cfg"
 	[ -f "$_cfg" ] || return 0
 	_disable_val=""
 	_legacy_val=""
 	_simple_val=""
 	while IFS='=' read -r _k _v || [ -n "$_k" ]; do
-		_k=$(printf '%s' "$_k" | tr -d '[:space:]')
-		_v=$(printf '%s' "$_v" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+		_k=$(printf '%s' "$_k" | tr -d ' \t\r\n')
+		_v=$(printf '%s' "$_v" | tr -d ' \t\r\n' | tr 'A-Z' 'a-z')
 		case "$_k" in
 			disable_emu_menus) _disable_val="$_v" ;;
 			pure_slot_mode) _legacy_val="$_v" ;;

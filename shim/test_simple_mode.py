@@ -3,6 +3,7 @@
 
 import ctypes
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -91,7 +92,63 @@ assert read_evdev(os.environ["SLOTLIKE_TEST_EVDEV_PATH"]) == expected_evdev
 """
 
 
+def test_launch_sh_read_shim_flags():
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    launch_path = os.path.join(repo_root, "launch.sh")
+    with open(launch_path, "r", encoding="utf-8") as f:
+        launch_src = f.read()
+
+    for forbidden in ("[:space:]", "[:upper:]", "[:lower:]"):
+        assert forbidden not in launch_src, (
+            f"launch.sh must not use {forbidden} (incompatible with BusyBox tr)"
+        )
+
+    match = re.search(r"(?m)^read_shim_flags\(\)\s*\{\n.*?^\}", launch_src, re.DOTALL)
+    assert match is not None, "Could not locate read_shim_flags() in launch.sh"
+    read_shim_fn = match.group(0)
+
+    def run_case(env_vars):
+        script = f"{read_shim_fn}\nread_shim_flags\nprintf '%s,%s\\n' \"$DISABLE_EMU_MENUS\" \"$SIMPLE_MODE\"\n"
+        out = subprocess.check_output(["sh", "-c", script], env=env_vars, text=True)
+        disable_str, simple_str = out.strip().split(",")
+        return int(disable_str), int(simple_str)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        userdata = os.path.join(tmp, ".userdata", "tg5040")
+        os.makedirs(userdata, exist_ok=True)
+        cfg_path = os.path.join(userdata, "slotlike.cfg")
+
+        base_env = {"PATH": os.environ.get("PATH", "/bin:/usr/bin"), "PLATFORM_NAME": "tg5040"}
+
+        with open(cfg_path, "wb") as f:
+            f.write(b"disable_emu_menus=0\nsimple_mode=0\n")
+        assert run_case({**base_env, "USERDATA_PATH": userdata}) == (0, 0)
+
+        with open(cfg_path, "wb") as f:
+            f.write(b"disable_emu_menus=0\nsimple_mode=1\n")
+        assert run_case({**base_env, "USERDATA_PATH": userdata}) == (0, 1)
+
+        with open(cfg_path, "wb") as f:
+            f.write(b" disable_emu_menus = FALSE \r\n simple_mode = ON \r\n")
+        assert run_case({**base_env, "USERDATA_PATH": userdata}) == (0, 1)
+
+        with open(cfg_path, "wb") as f:
+            f.write(b"pure_slot_mode=0\n")
+        assert run_case({**base_env, "USERDATA_PATH": userdata}) == (0, 0)
+
+        # Unset USERDATA_PATH falls back to $SDCARD_PATH/.userdata/$PLATFORM_NAME
+        with open(cfg_path, "wb") as f:
+            f.write(b"disable_emu_menus=0\nsimple_mode=1\n")
+        assert run_case({**base_env, "SDCARD_PATH": tmp}) == (0, 1)
+
+        # Missing slotlike.cfg falls back to defaults
+        os.remove(cfg_path)
+        assert run_case({**base_env, "USERDATA_PATH": userdata}) == (1, 0)
+
+
 def main():
+    test_launch_sh_read_shim_flags()
+
     shim_path = os.path.abspath(
         sys.argv[1] if len(sys.argv) > 1 else "build/host/libslotlike_simple.so"
     )
