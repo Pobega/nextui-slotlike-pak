@@ -52,9 +52,10 @@ impl ConsoleDeckKind {
     }
 }
 
-const NES_TOP_LOADER_DEPTH: f32 = 0.31;
+const NES_TOP_LOADER_DEPTH: f32 = 0.345;
 const FULL_LABEL_TOP_LOADER_DEPTH: f32 = 0.26;
-const GENESIS_TOP_LOADER_DEPTH: f32 = 0.28;
+const GENESIS_TOP_LOADER_DEPTH: f32 = 0.46;
+const SMS_TOP_LOADER_DEPTH: f32 = 0.62;
 
 impl MediaShape {
     pub fn is_disc_based(self) -> bool {
@@ -86,18 +87,20 @@ impl MediaShape {
         )
     }
 
+    pub fn flips_to_back_on_insert(self) -> bool {
+        matches!(self, MediaShape::AtariCart)
+    }
+
     pub fn cart_insert_depth_ratio(self) -> f32 {
         match self {
             // Top-loaders whose label runs down most of the front sit shallower
             // in the slot so the title and artwork stay clearly above the lip.
             Self::Nes => NES_TOP_LOADER_DEPTH,
-            Self::N64
-            | Self::AtariCart
-            | Self::MsxCart
-            | Self::ArcadeMvs
-            | Self::Pico8
-            | Self::GenericCart => FULL_LABEL_TOP_LOADER_DEPTH,
+            Self::AtariCart | Self::MsxCart | Self::ArcadeMvs | Self::Pico8 | Self::GenericCart => {
+                FULL_LABEL_TOP_LOADER_DEPTH
+            }
             Self::Genesis | Self::Sega32X => GENESIS_TOP_LOADER_DEPTH,
+            Self::MasterSystem => SMS_TOP_LOADER_DEPTH,
             _ => self.console_deck_kind().cart_insert_depth_ratio(),
         }
     }
@@ -137,12 +140,13 @@ impl MediaShape {
             Self::SaturnLongbox | Self::SegaCdCase | Self::UmdCase => 1.18,
             Self::JewelCase | Self::DreamcastCase => 1.04,
             Self::Nes | Self::ArcadeMvs => 1.00,
+            Self::FamicomDisk => 0.90,
             Self::Snes | Self::N64 | Self::AtariCart => 0.88,
             Self::Genesis | Self::Sega32X | Self::MasterSystem => 0.86,
             Self::HuCard | Self::MsxCart | Self::GenericCart => 0.84,
             Self::GameBoy | Self::GameBoyColor => 0.82,
             Self::GameGear => 0.80,
-            Self::FamicomDisk | Self::Pico8 | Self::DsCard => 0.78,
+            Self::Pico8 | Self::DsCard => 0.78,
             Self::VirtualBoy => 0.76,
             Self::NeoGeoPocket => 0.72,
             Self::GameBoyAdvance | Self::WonderSwan => 0.68,

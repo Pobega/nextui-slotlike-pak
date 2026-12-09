@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="s32x-back-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="55%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Dead-on curved rear cartridge slot rim tucked behind the top of the 32X mushroom -->
+  <path d="M 98 56 L 98 42.5 C 122 38.2, 160 37.2, 200 37.2 C 240 37.2, 278 38.2, 302 42.5 L 302 56 Z"
+        fill="url(#s32x-back-grad)" stroke="{{OUTLINE}}" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 100 56 L 100 43.8 C 124 39.8, 160 38.8, 200 38.8 C 240 38.8, 276 39.8, 300 43.8 L 300 56 Z"
+        fill="{{SLOT}}"/>
+</svg>

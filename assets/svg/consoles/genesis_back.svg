@@ -5,22 +5,11 @@
       <stop offset="55%" stop-color="{{BODY}}"/>
       <stop offset="100%" stop-color="{{BODY_LO}}"/>
     </linearGradient>
-    <clipPath id="gen-back-clip">
-      <path d="M 38 54 L 42 24 C 44 15, 52 11, 66 11 L 334 11 C 348 11, 356 15, 358 24 L 362 54 Z"/>
-    </clipPath>
   </defs>
 
-  <!-- Sleek rear matte-black Genesis Model 1 upper shell (~20 deg elevated shelf angle) -->
-  <path d="M 38 54 L 42 24 C 44 15, 52 11, 66 11 L 334 11 C 348 11, 356 15, 358 24 L 362 54 Z"
-        fill="url(#gen-back-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-
-  <g clip-path="url(#gen-back-clip)">
-    <line x1="58" y1="14" x2="342" y2="14" stroke="{{BODY_HI}}" stroke-width="1.3" opacity="0.48"/>
-    <!-- Raised Model 1 circular dome contour arching smoothly behind the cartridge slot -->
-    <path d="M 80 48 A 126 30 0 0 1 320 48" fill="none" stroke="{{ACCENT}}" stroke-width="2.2" opacity="0.65"/>
-    <path d="M 74 48 A 132 33 0 0 1 326 48" fill="none" stroke="{{OUTLINE}}" stroke-width="1.1" opacity="0.65"/>
-  </g>
-
-  <!-- Snug recessed cartridge slot tucked cleanly behind the inserted Genesis / 32X cart -->
-  <rect x="65" y="34" width="270" height="10" rx="2.5" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
+  <!-- Dead-on curved rear slot rim centered directly on the 16-BIT dome and cartridge -->
+  <path d="M 138 64 L 138 48.5 C 156 41, 178 37.2, 200 37.2 C 222 37.2, 244 41, 262 48.5 L 262 64 Z"
+        fill="url(#gen-back-grad)" stroke="{{OUTLINE}}" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 140 64 L 140 49.5 C 158 42.2, 179 38.8, 200 38.8 C 221 38.8, 242 42.2, 260 49.5 L 260 64 Z"
+        fill="{{SLOT}}"/>
 </svg>

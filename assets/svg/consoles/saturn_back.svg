@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="sat-back-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="55%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Smooth continuous rounded matte-black Sega Saturn rear dome -->
+  <path d="M 24 54 L 24 38 C 24 30, 32 27, 46 27 L 354 27 C 368 27, 376 30, 376 38 L 376 54 Z"
+        fill="url(#sat-back-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="42" y1="29.4" x2="358" y2="29.4" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.42"/>
+  <line x1="72" y1="27.5" x2="68" y2="42" stroke="{{OUTLINE}}" stroke-width="1.05" opacity="0.45"/>
+  <line x1="328" y1="27.5" x2="332" y2="42" stroke="{{OUTLINE}}" stroke-width="1.05" opacity="0.45"/>
+
+  <!-- Snug recessed optical disc cavity behind the 120mm CD -->
+  <rect x="110" y="33" width="180" height="12" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+</svg>

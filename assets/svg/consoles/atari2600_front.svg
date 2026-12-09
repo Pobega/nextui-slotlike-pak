@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="a26-front-body-grad" x1="0" y1="6" x2="0" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="35%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <linearGradient id="a26-wood-grad" x1="0" y1="69.5" x2="0" y2="106.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{ACCENT2}}"/>
+      <stop offset="22%" stop-color="{{TRIM}}"/>
+      <stop offset="76%" stop-color="{{TRIM}}"/>
+      <stop offset="100%" stop-color="{{ACCENT2}}"/>
+    </linearGradient>
+    <clipPath id="a26-wood-clip">
+      <path d="M 18 69.5 L 382 69.5 L 382 96.5 Q 382 106.5 372 106.5 L 28 106.5 Q 18 106.5 18 96.5 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Seamless middle ribbed deck & Heavy Sixer lower housing strictly below y=42.5 -->
+  <path d="M 13.1 128 L 13.1 66 Q 13.1 52 17 42.5 L 383 42.5 Q 386.9 52 386.9 66 L 386.9 128 Z"
+        fill="url(#a26-front-body-grad)"/>
+  <!-- Outer left/right side walls only (no seam across switch deck) -->
+  <path d="M 13.1 128 L 13.1 66 Q 13.1 52 17 42.5" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 383 42.5 Q 386.9 52 386.9 66 L 386.9 128" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <!-- Bottom amber-orange switch-panel pinstripe framing front of slot + switches -->
+  <line x1="38" y1="43.2" x2="362" y2="43.2" stroke="{{ACCENT}}" stroke-width="2.0"/>
+  <line x1="38" y1="44.2" x2="362" y2="44.2" stroke="{{OUTLINE}}" stroke-width="0.7" opacity="0.32"/>
+
+  <!-- Front lip of recessed cartridge slot -->
+  <line x1="155.4" y1="42.5" x2="244.6" y2="42.5" stroke="{{OUTLINE}}" stroke-width="1.45"/>
+
+  <!-- Middle horizontal matte-black ribbed slats (in front of cartridge & switches) -->
+  <g stroke-linecap="round">
+    <line x1="31" y1="47.0" x2="369" y2="47.0" stroke="{{SLOT}}" stroke-width="1.65"/>
+    <line x1="31" y1="46.2" x2="369" y2="46.2" stroke="{{BODY_HI}}" stroke-width="0.65" opacity="0.48"/>
+    <line x1="31" y1="47.0" x2="369" y2="47.0" stroke="{{OUTLINE}}" stroke-width="0.55" opacity="0.28"/>
+
+    <line x1="29" y1="50.2" x2="371" y2="50.2" stroke="{{SLOT}}" stroke-width="1.65"/>
+    <line x1="29" y1="49.4" x2="371" y2="49.4" stroke="{{BODY_HI}}" stroke-width="0.65" opacity="0.48"/>
+    <line x1="29" y1="50.2" x2="371" y2="50.2" stroke="{{OUTLINE}}" stroke-width="0.55" opacity="0.28"/>
+
+    <line x1="27" y1="53.4" x2="373" y2="53.4" stroke="{{SLOT}}" stroke-width="1.65"/>
+    <line x1="27" y1="52.6" x2="373" y2="52.6" stroke="{{BODY_HI}}" stroke-width="0.65" opacity="0.48"/>
+    <line x1="27" y1="53.4" x2="373" y2="53.4" stroke="{{OUTLINE}}" stroke-width="0.55" opacity="0.28"/>
+
+    <line x1="25" y1="56.6" x2="375" y2="56.6" stroke="{{SLOT}}" stroke-width="1.65"/>
+    <line x1="25" y1="55.8" x2="375" y2="55.8" stroke="{{BODY_HI}}" stroke-width="0.65" opacity="0.48"/>
+    <line x1="25" y1="56.6" x2="375" y2="56.6" stroke="{{OUTLINE}}" stroke-width="0.55" opacity="0.28"/>
+
+    <line x1="23" y1="59.8" x2="377" y2="59.8" stroke="{{SLOT}}" stroke-width="1.65"/>
+    <line x1="23" y1="59.0" x2="377" y2="59.0" stroke="{{BODY_HI}}" stroke-width="0.65" opacity="0.48"/>
+    <line x1="23" y1="59.8" x2="377" y2="59.8" stroke="{{OUTLINE}}" stroke-width="0.55" opacity="0.28"/>
+
+    <line x1="21" y1="63.0" x2="379" y2="63.0" stroke="{{SLOT}}" stroke-width="1.65"/>
+    <line x1="21" y1="62.2" x2="379" y2="62.2" stroke="{{BODY_HI}}" stroke-width="0.65" opacity="0.48"/>
+    <line x1="21" y1="63.0" x2="379" y2="63.0" stroke="{{OUTLINE}}" stroke-width="0.55" opacity="0.28"/>
+
+    <line x1="19" y1="66.2" x2="381" y2="66.2" stroke="{{SLOT}}" stroke-width="1.65"/>
+    <line x1="19" y1="65.4" x2="381" y2="65.4" stroke="{{BODY_HI}}" stroke-width="0.65" opacity="0.48"/>
+    <line x1="19" y1="66.2" x2="381" y2="66.2" stroke="{{OUTLINE}}" stroke-width="0.55" opacity="0.28"/>
+  </g>
+
+  <!-- Iconic Heavy Sixer rounded-corner front walnut woodgrain fascia -->
+  <path d="M 18 69.5 L 382 69.5 L 382 96.5 Q 382 106.5 372 106.5 L 28 106.5 Q 18 106.5 18 96.5 Z"
+        fill="url(#a26-wood-grad)"/>
+  <g clip-path="url(#a26-wood-clip)" fill="none" stroke-linecap="round">
+    <line x1="18" y1="70.5" x2="382" y2="70.5" stroke="{{SLOT}}" stroke-width="1.6" opacity="0.42"/>
+    <path d="M 18 75.2 Q 112 73.0 202 75.8 T 382 74.8" stroke="{{ACCENT2}}" stroke-width="1.5" opacity="0.54"/>
+    <path d="M 18 81.0 Q 132 83.2 226 80.2 T 382 82.0" stroke="{{ACCENT2}}" stroke-width="1.8" opacity="0.50"/>
+    <path d="M 18 86.5 C 98 84.5 168 88.5 262 85.8 S 335 87.6 382 86.2" stroke="{{ACCENT2}}" stroke-width="1.4" opacity="0.52"/>
+    <path d="M 18 92.2 Q 108 94.4 208 91.6 T 382 93.2" stroke="{{ACCENT2}}" stroke-width="1.9" opacity="0.52"/>
+    <path d="M 18 98.2 Q 124 96.5 218 99.2 T 382 97.6" stroke="{{ACCENT2}}" stroke-width="1.5" opacity="0.50"/>
+    <path d="M 18 103.5 Q 98 105.0 198 102.6 T 382 104.2" stroke="{{ACCENT2}}" stroke-width="1.6" opacity="0.52"/>
+
+    <!-- Fine subtle grain lines so wood texture reads cleanly in Editorial Ink -->
+    <path d="M 18 78.0 Q 142 76.8 262 78.8 T 382 77.6" stroke="{{OUTLINE}}" stroke-width="0.7" opacity="0.16"/>
+    <path d="M 18 84.2 Q 118 85.8 238 83.4 T 382 84.8" stroke="{{OUTLINE}}" stroke-width="0.7" opacity="0.16"/>
+    <path d="M 18 95.0 Q 136 93.5 248 95.8 T 382 94.6" stroke="{{OUTLINE}}" stroke-width="0.7" opacity="0.16"/>
+    <path d="M 18 101.0 Q 112 102.4 224 100.2 T 382 101.6" stroke="{{OUTLINE}}" stroke-width="0.7" opacity="0.16"/>
+  </g>
+  <path d="M 18 69.5 L 382 69.5 L 382 96.5 Q 382 106.5 372 106.5 L 28 106.5 Q 18 106.5 18 96.5 Z"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="1.35"/>
+
+  <!-- Brushed-silver Atari Fuji emblem + ATARI mark directly on the walnut woodgrain (no dark box!) -->
+  <g stroke="{{BODY_LO}}" stroke-width="0.55" stroke-linejoin="round">
+    <rect x="353.1" y="74.5" width="1.8" height="17.8" rx="0.5" fill="{{DETAIL}}"/>
+    <path d="M 352.1 74.5 L 352.1 80.0 Q 351.8 87.2 345.0 90.2 L 345.0 92.3 Q 352.4 89.4 352.9 80.5 L 352.9 74.5 Z" fill="{{DETAIL}}"/>
+    <path d="M 355.9 74.5 L 355.9 80.0 Q 356.2 87.2 363.0 90.2 L 363.0 92.3 Q 355.6 89.4 355.1 80.5 L 355.1 74.5 Z" fill="{{DETAIL}}"/>
+    <rect x="345.0" y="95.8" width="18.0" height="4.2" rx="0.8" fill="{{DETAIL}}"/>
+  </g>
+
+  <!-- Heavy Sixer thick curved matte-black lower rim + recessed under-chassis shadow -->
+  <line x1="25" y1="115.5" x2="375" y2="115.5" stroke="{{BODY_HI}}" stroke-width="0.85" opacity="0.28"/>
+  <path d="M 22 115.5 L 378 115.5 L 372 128 L 28 128 Z" fill="{{BODY_LO}}" opacity="0.65"/>
+</svg>

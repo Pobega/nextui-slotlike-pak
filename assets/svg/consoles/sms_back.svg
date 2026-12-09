@@ -7,12 +7,11 @@
     </linearGradient>
   </defs>
 
-  <!-- Sleek low-profile 1986 Master System Power Base rear wedge (~20 deg shelf angle) -->
-  <!-- Terminates cleanly at y=54 inside x=48..352 so zero slivers peek behind flared front wings -->
-  <path d="M 48 54 L 58 20 L 66 15 L 334 15 L 342 20 L 352 54 Z"
+  <!-- Rear flat deck extending smoothly off-left with collinear right side wing -->
+  <path d="M -10 54 L -10 28 L 264.5 28 L 278.5 40.5 L 292 54 Z"
         fill="url(#sms-back-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <line x1="68" y1="17.5" x2="332" y2="17.5" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.45"/>
+  <line x1="-8" y1="30.5" x2="262.5" y2="30.5" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.42"/>
 
-  <!-- Snug recessed top cartridge slot tucked cleanly behind the inserted SMS cartridge -->
-  <rect x="66" y="35" width="268" height="9" rx="1.6" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
+  <!-- Snug recessed top cartridge bay cavity directly above the red panel -->
+  <rect x="147" y="32.5" width="106" height="13.5" rx="1.4" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
 </svg>

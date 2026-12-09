@@ -1,24 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
-  <defs>
-    <linearGradient id="fds-top-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="{{BODY_HI}}"/>
-      <stop offset="100%" stop-color="{{BODY}}"/>
-    </linearGradient>
-    <clipPath id="fds-deck-clip">
-      <rect x="18" y="10" width="364" height="104" rx="8"/>
-    </clipPath>
-  </defs>
-  <rect x="18" y="10" width="364" height="104" rx="8" fill="url(#fds-top-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
-  <g clip-path="url(#fds-deck-clip)">
-    <line x1="24" y1="12" x2="376" y2="12" stroke="{{BODY_HI}}" stroke-width="1.5" opacity="0.55"/>
-    <!-- Subtle top recessed shoulder panels flanking the disk bay -->
-    <rect x="30" y="16" width="54" height="2.4" rx="1.2" fill="{{ACCENT}}" opacity="0.72"/>
-    <rect x="30" y="21" width="54" height="2.4" rx="1.2" fill="{{ACCENT}}" opacity="0.72"/>
-    <rect x="30" y="26" width="54" height="2.4" rx="1.2" fill="{{ACCENT}}" opacity="0.72"/>
-    <rect x="316" y="16" width="54" height="2.4" rx="1.2" fill="{{ACCENT}}" opacity="0.72"/>
-    <rect x="316" y="21" width="54" height="2.4" rx="1.2" fill="{{ACCENT}}" opacity="0.72"/>
-    <rect x="316" y="26" width="54" height="2.4" rx="1.2" fill="{{ACCENT}}" opacity="0.72"/>
-  </g>
-  <!-- Crisp disk bay slot matching FDS floppy width (0.52 = 208px) -->
-  <rect x="94" y="33" width="212" height="13" rx="3.5" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <!-- Dead-on thin black front bezel lip framing the off-center floppy slot -->
+  <path d="M 54 54 L 54 46.5 Q 54 44.5 56.5 44.5 L 375.5 44.5 Q 378 44.5 378 46.5 L 378 54 Z"
+        fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <rect x="113.5" y="45.8" width="173" height="8" rx="1.5" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
 </svg>

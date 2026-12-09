@@ -863,8 +863,8 @@ fn console_deck_kind_and_insert_depth_match_media_shape() {
     let md_depth = shape_from_tag("MD").cart_insert_depth_ratio();
     let atari_depth = shape_from_tag("A2600").cart_insert_depth_ratio();
     assert!((snes_depth - 0.50).abs() < 0.001);
-    assert!(n64_depth < 0.30);
-    assert!(md_depth < 0.30);
+    assert!((n64_depth - 0.50).abs() < 0.001);
+    assert!((md_depth - 0.46).abs() < 0.001);
     assert!(atari_depth < 0.30);
     assert!((shape_from_tag("GBA").cart_insert_depth_ratio() - flush).abs() < 0.001);
 }
@@ -1697,10 +1697,15 @@ fn seated_cart_bottom_y_aligns_handheld_top_flush_with_console() {
             let vb_h = (g.hero_h as f32) * MediaShape::VirtualBoy.relative_scale();
             let vb_bottom = seated_cart_bottom_y(&g, MediaShape::VirtualBoy, vb_h);
             let vb_visible_top = (vb_bottom - vb_h) + vb_h * pad_ratio;
-            let vb_expected_top = g.console_y as f32 + (g.console_h as f32) * (25.0 / 120.0);
+            let vb_expected_top = g.console_y as f32 + (g.console_h as f32) * (43.0 / 120.0);
             assert!(
                 (vb_visible_top - vb_expected_top).abs() < 0.01,
                 "VirtualBoy at {w}x{h} ({layout:?}): visible_top={vb_visible_top}, expected={vb_expected_top}"
+            );
+            assert!(
+                vb_visible_top > g.console_slot_y as f32,
+                "VirtualBoy seated cart ({vb_visible_top}) must tuck behind visor lip (> {})",
+                g.console_slot_y
             );
 
             let snes_h = (g.hero_h as f32) * MediaShape::Snes.relative_scale();

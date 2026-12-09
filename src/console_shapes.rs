@@ -15,7 +15,11 @@ const GG_FRONT_LIP_Y_RATIO: f32 = 68.0 / 120.0;
 const NGP_DECK_TOP_Y: i32 = 7;
 const NGP_FRONT_LIP_Y_RATIO: f32 = 68.0 / 120.0;
 const WS_DECK_TOP_Y: i32 = 7;
-const VB_CART_TOP_Y_RATIO: f32 = 25.0 / 120.0;
+const VB_CART_TOP_Y_RATIO: f32 = 43.0 / 120.0;
+const N64_CART_CLIP_Y_RATIO: f32 = 58.0 / 120.0;
+const FDS_CART_CLIP_Y_RATIO: f32 = 53.0 / 120.0;
+const GENESIS_CART_CLIP_Y_RATIO: f32 = 61.0 / 120.0;
+const SEGA32X_CART_CLIP_Y_RATIO: f32 = 52.0 / 120.0;
 const GBA_DECK_TOP_Y: i32 = 7;
 const CART_TOP_PAD_RATIO: f32 = 4.0 / 220.0;
 const DISC_LAUNCH_POP_SCALE: f32 = 1.08;
@@ -24,8 +28,10 @@ const CART_SLOT_CLEARANCE_PX: f32 = 10.0;
 const OPTICAL_SLOT_SCALE: f32 = 1.08;
 const OPTICAL_SLOT_CLEARANCE_PX: f32 = 12.0;
 const DECK_SCREEN_MARGIN_PX: i32 = 16;
+const MAX_HOME_CONSOLE_WIDTH_MULTIPLIER: f32 = 2.4;
 const MIN_DECK_SHOULDER_PAIR_PX: i32 = 24;
 const HANDHELD_FLUSH_SEATED_DEPTH: f32 = 0.85;
+const HUCARD_DECK_TOP_Y: i32 = 6;
 const PSP_UMD_DOOR_X_RATIO: f32 = 116.0 / 400.0;
 const PSP_UMD_DOOR_W_RATIO: f32 = 168.0 / 400.0;
 const PSP_UMD_DOOR_OPEN_TOP_Y_RATIO: f32 = 38.5 / 120.0;
@@ -42,26 +48,31 @@ const N64_BADGE_BLACK: Color = Color::rgb(18, 20, 24);
 const NES_UPPER_GREY: Color = Color::rgb(214, 212, 206);
 const NES_LOWER_GREY: Color = Color::rgb(138, 134, 136);
 const NES_JET_BLACK: Color = Color::rgb(32, 34, 38);
+const NES_POWER_RED: Color = Color::rgb(208, 42, 38);
 const FDS_CRIMSON: Color = Color::rgb(178, 28, 34);
-const FDS_CREAM: Color = Color::rgb(236, 228, 210);
+const FDS_BEZEL_BLACK: Color = Color::rgb(30, 32, 36);
+const FDS_EJECT_YELLOW: Color = Color::rgb(252, 224, 64);
 const GENESIS_BLACK: Color = Color::rgb(32, 34, 38);
 const GENESIS_METALLIC_RING: Color = Color::rgb(152, 157, 168);
 const GENESIS_GOLD: Color = Color::rgb(201, 164, 76);
-const SEGA32X_BLACK: Color = Color::rgb(30, 32, 37);
-const SEGA32X_GOLD: Color = Color::rgb(228, 178, 32);
-const SEGA32X_RED_STRIPE: Color = Color::rgb(206, 44, 48);
-const SMS_BLACK: Color = Color::rgb(30, 32, 36);
-const SMS_CRIMSON: Color = Color::rgb(204, 38, 46);
+const SEGA32X_BLACK: Color = Color::rgb(44, 46, 52);
+const SEGA32X_SILVER: Color = Color::rgb(196, 200, 208);
+const SEGA32X_GLOSS_BLACK: Color = Color::rgb(11, 12, 15);
+const SMS_BLACK: Color = Color::rgb(34, 36, 42);
+const SMS_CRIMSON: Color = Color::rgb(208, 36, 44);
+const SMS_SILVER: Color = Color::rgb(206, 210, 216);
 const ATARI_BLACK: Color = Color::rgb(30, 32, 36);
 const ATARI_GOLD_TRIM: Color = Color::rgb(214, 122, 40);
 const ATARI_WALNUT: Color = Color::rgb(123, 74, 38);
 const ATARI_SILVER_TOGGLE: Color = Color::rgb(200, 204, 210);
-const MSX_CHARCOAL: Color = Color::rgb(38, 41, 48);
-const MSX_CYAN_TRIM: Color = Color::rgb(52, 148, 212);
-const MSX_SILVER_TRIM: Color = Color::rgb(186, 192, 202);
+const MSX_CHARCOAL: Color = Color::rgb(32, 34, 38);
+const MSX_KEYCAP_ICE: Color = Color::rgb(210, 218, 222);
+const MSX_FKEY_BLUE: Color = Color::rgb(112, 174, 232);
+const MSX_SILVER_TRIM: Color = Color::rgb(204, 210, 218);
+const MSX_HITBIT_RED: Color = Color::rgb(216, 48, 52);
 const VB_CRIMSON_RED: Color = Color::rgb(210, 32, 30);
 const VB_VISOR_BLACK: Color = Color::rgb(26, 28, 34);
-const VB_DIAL_GREY: Color = Color::rgb(138, 142, 148);
+const VB_DIAL_GREY: Color = Color::rgb(106, 110, 118);
 const GB_PUTTY: Color = Color::rgb(200, 198, 188);
 const GB_STICKER_PAPER: Color = Color::rgb(228, 224, 212);
 const GBC_KIWI: Color = Color::rgb(130, 192, 46);
@@ -75,17 +86,22 @@ const DS_TRIGGER_GREY: Color = Color::rgb(214, 213, 208);
 const DS_RUBBER_FOOT: Color = Color::rgb(198, 200, 206);
 const DS_PRINT_GREY: Color = Color::rgb(142, 146, 154);
 const PS1_GREY: Color = Color::rgb(191, 190, 194);
-const SATURN_CHARCOAL: Color = Color::rgb(40, 42, 48);
+const SATURN_CHARCOAL: Color = Color::rgb(36, 38, 44);
+const SATURN_SILVER: Color = Color::rgb(206, 210, 218);
+const SATURN_BUTTON_GREY: Color = Color::rgb(116, 120, 128);
+const SATURN_GLOSS_BLACK: Color = Color::rgb(16, 18, 22);
 const DC_ALABASTER: Color = Color::rgb(229, 228, 222);
 const DC_ORANGE_LED: Color = Color::rgb(240, 100, 24);
-const SEGACD_BLACK: Color = Color::rgb(28, 30, 36);
-const SEGACD_BLUE_TRIM: Color = Color::rgb(42, 108, 212);
-const SEGACD_SILVER_TRIM: Color = Color::rgb(174, 182, 196);
+const SEGACD_BLACK: Color = Color::rgb(36, 38, 44);
+const SEGACD_GLOSS_BLACK: Color = Color::rgb(16, 18, 22);
+const SEGACD_SILVER_TRIM: Color = Color::rgb(206, 210, 218);
 const PSP_BLACK: Color = Color::rgb(27, 29, 34);
 const PSP_TRIGGER_SMOKE: Color = Color::rgb(58, 62, 72);
 const PSP_SILVER_TRIM: Color = Color::rgb(194, 198, 206);
 const TG16_CHARCOAL: Color = Color::rgb(37, 39, 45);
 const TG16_ORANGE: Color = Color::rgb(224, 100, 36);
+const TG16_YELLOW: Color = Color::rgb(236, 198, 52);
+const TG16_SILVER: Color = Color::rgb(176, 182, 192);
 const GG_CHARCOAL: Color = Color::rgb(64, 70, 82);
 const GG_POWER_ORANGE: Color = Color::rgb(228, 102, 46);
 const GG_SERIAL_SILVER: Color = Color::rgb(214, 218, 224);
@@ -94,7 +110,7 @@ const NGPC_STICKER_FOIL: Color = Color::rgb(212, 208, 196);
 const NGPC_METAL_GLINT: Color = Color::rgb(206, 212, 220);
 const WS_PEARL_BLUE: Color = Color::rgb(104, 146, 186);
 const MVS_BLACK: Color = Color::rgb(28, 30, 34);
-const MVS_GOLD: Color = Color::rgb(201, 164, 76);
+const MVS_GOLD: Color = Color::rgb(212, 174, 78);
 const PICO_WARM_CREAM: Color = Color::rgb(223, 216, 200);
 const PICO_CORAL: Color = Color::rgb(255, 0, 77);
 const PICO_CYAN: Color = Color::rgb(41, 173, 255);
@@ -120,6 +136,10 @@ const GENESIS_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/genesis_back.svg"),
     include_str!("../assets/svg/consoles/genesis_front.svg"),
 );
+const SEGA32X_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/sega32x_back.svg"),
+    include_str!("../assets/svg/consoles/sega32x_front.svg"),
+);
 const SMS_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/sms_back.svg"),
     include_str!("../assets/svg/consoles/sms_front.svg"),
@@ -143,6 +163,10 @@ const NDS_SVG: (&str, &str) = (
 const PS1_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/ps1_back.svg"),
     include_str!("../assets/svg/consoles/ps1_front.svg"),
+);
+const SATURN_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/saturn_back.svg"),
+    include_str!("../assets/svg/consoles/saturn_front.svg"),
 );
 const DREAMCAST_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/dreamcast_back.svg"),
@@ -185,6 +209,18 @@ const VIRTUALBOY_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/virtualboy_back.svg"),
     include_str!("../assets/svg/consoles/virtualboy_front.svg"),
 );
+const ATARI2600_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/atari2600_back.svg"),
+    include_str!("../assets/svg/consoles/atari2600_front.svg"),
+);
+const MSX_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/msx_back.svg"),
+    include_str!("../assets/svg/consoles/msx_front.svg"),
+);
+const MVS_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/mvs_back.svg"),
+    include_str!("../assets/svg/consoles/mvs_front.svg"),
+);
 const CLASSIC_TOP_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/classic_top_back.svg"),
     include_str!("../assets/svg/consoles/classic_top_front.svg"),
@@ -225,7 +261,7 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             trim: NES_LOWER_GREY,
             detail: shift_color(NES_LOWER_GREY, -30),
             accent: NES_JET_BLACK,
-            accent2: NES_JET_BLACK,
+            accent2: NES_POWER_RED,
             led: LED_RED,
             svgs: NES_SVG,
         },
@@ -240,20 +276,20 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
         },
         MediaShape::Sega32X => SystemSpec {
             body: SEGA32X_BLACK,
-            trim: shift_color(SEGA32X_BLACK, 14),
-            detail: SEGA32X_GOLD,
-            accent: SEGA32X_RED_STRIPE,
-            accent2: SEGA32X_GOLD,
+            trim: shift_color(SEGA32X_BLACK, 12),
+            detail: SEGA32X_SILVER,
+            accent: GENESIS_METALLIC_RING,
+            accent2: SEGA32X_GLOSS_BLACK,
             led: LED_RED,
-            svgs: GENESIS_SVG,
+            svgs: SEGA32X_SVG,
         },
         MediaShape::MasterSystem => SystemSpec {
             body: SMS_BLACK,
             trim: shift_color(SMS_BLACK, 12),
-            detail: shift_color(SMS_BLACK, 38),
+            detail: SMS_SILVER,
             accent: SMS_CRIMSON,
             accent2: shift_color(SMS_CRIMSON, -24),
-            led: LED_RED,
+            led: LED_GREEN,
             svgs: SMS_SVG,
         },
         MediaShape::GameBoy => SystemSpec {
@@ -295,7 +331,7 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
         MediaShape::JewelCase => SystemSpec {
             body: PS1_GREY,
             trim: shift_color(PS1_GREY, -16),
-            detail: shift_color(PS1_GREY, -38),
+            detail: shift_color(PS1_GREY, -62),
             accent: shift_color(PS1_GREY, -26),
             accent2: shift_color(PS1_GREY, 12),
             led: LED_GREEN,
@@ -303,17 +339,17 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
         },
         MediaShape::SaturnLongbox => SystemSpec {
             body: SATURN_CHARCOAL,
-            trim: shift_color(SATURN_CHARCOAL, -10),
-            detail: shift_color(SATURN_CHARCOAL, 28),
-            accent: shift_color(SATURN_CHARCOAL, 18),
-            accent2: shift_color(SATURN_CHARCOAL, 36),
+            trim: shift_color(SATURN_CHARCOAL, 14),
+            detail: SATURN_SILVER,
+            accent: SATURN_BUTTON_GREY,
+            accent2: SATURN_GLOSS_BLACK,
             led: LED_GREEN,
-            svgs: PS1_SVG,
+            svgs: SATURN_SVG,
         },
         MediaShape::DreamcastCase => SystemSpec {
             body: DC_ALABASTER,
             trim: shift_color(DC_ALABASTER, -14),
-            detail: shift_color(DC_ALABASTER, -38),
+            detail: shift_color(DC_ALABASTER, -68),
             accent: DC_ORANGE_LED,
             accent2: shift_color(DC_ALABASTER, -22),
             led: DC_ORANGE_LED,
@@ -323,17 +359,17 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             body: SEGACD_BLACK,
             trim: shift_color(SEGACD_BLACK, 12),
             detail: SEGACD_SILVER_TRIM,
-            accent: SEGACD_BLUE_TRIM,
-            accent2: SEGACD_SILVER_TRIM,
+            accent: LED_RED,
+            accent2: SEGACD_GLOSS_BLACK,
             led: LED_GREEN,
             svgs: SEGACD_SVG,
         },
         MediaShape::FamicomDisk => SystemSpec {
             body: FDS_CRIMSON,
-            trim: FDS_CREAM,
-            detail: shift_color(FDS_CREAM, -38),
-            accent: shift_color(FDS_CRIMSON, -24),
-            accent2: FDS_CREAM,
+            trim: FDS_BEZEL_BLACK,
+            detail: shift_color(FDS_EJECT_YELLOW, -32),
+            accent: FDS_EJECT_YELLOW,
+            accent2: shift_color(FDS_EJECT_YELLOW, 12),
             led: LED_RED,
             svgs: FDS_SVG,
         },
@@ -349,9 +385,9 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
         MediaShape::HuCard => SystemSpec {
             body: TG16_CHARCOAL,
             trim: shift_color(TG16_CHARCOAL, -10),
-            detail: shift_color(TG16_CHARCOAL, 28),
+            detail: TG16_SILVER,
             accent: TG16_ORANGE,
-            accent2: shift_color(TG16_CHARCOAL, 18),
+            accent2: TG16_YELLOW,
             led: LED_GREEN,
             svgs: HUCARD_SVG,
         },
@@ -386,7 +422,7 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             body: VB_CRIMSON_RED,
             trim: shift_color(VB_CRIMSON_RED, -28),
             detail: VB_VISOR_BLACK,
-            accent: VB_VISOR_BLACK,
+            accent: shift_color(VB_DIAL_GREY, -28),
             accent2: VB_DIAL_GREY,
             led: LED_RED,
             svgs: VIRTUALBOY_SVG,
@@ -405,27 +441,27 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             trim: ATARI_WALNUT,
             detail: ATARI_SILVER_TOGGLE,
             accent: ATARI_GOLD_TRIM,
-            accent2: ATARI_SILVER_TOGGLE,
+            accent2: shift_color(ATARI_WALNUT, -22),
             led: LED_RED,
-            svgs: CLASSIC_TOP_SVG,
+            svgs: ATARI2600_SVG,
         },
         MediaShape::MsxCart => SystemSpec {
             body: MSX_CHARCOAL,
-            trim: shift_color(MSX_CHARCOAL, -10),
+            trim: MSX_KEYCAP_ICE,
             detail: MSX_SILVER_TRIM,
-            accent: MSX_CYAN_TRIM,
-            accent2: MSX_SILVER_TRIM,
+            accent: MSX_FKEY_BLUE,
+            accent2: MSX_HITBIT_RED,
             led: LED_GREEN,
-            svgs: CLASSIC_TOP_SVG,
+            svgs: MSX_SVG,
         },
         MediaShape::ArcadeMvs => SystemSpec {
             body: MVS_BLACK,
-            trim: shift_color(MVS_BLACK, 12),
+            trim: shift_color(MVS_BLACK, 10),
             detail: MVS_GOLD,
             accent: MVS_GOLD,
-            accent2: shift_color(MVS_BLACK, 32),
+            accent2: shift_color(MVS_BLACK, 26),
             led: LED_RED,
-            svgs: CLASSIC_TOP_SVG,
+            svgs: MVS_SVG,
         },
         MediaShape::GenericCart => SystemSpec {
             body: theme.console_body,
@@ -454,12 +490,32 @@ fn resolve_shell_outline(shell: Color, theme: &Theme) -> Color {
     }
 }
 
+fn deck_may_overflow_screen_width(shape: MediaShape) -> bool {
+    !matches!(
+        shape,
+        MediaShape::GameBoy
+            | MediaShape::GameBoyColor
+            | MediaShape::GameBoyAdvance
+            | MediaShape::GameGear
+            | MediaShape::NeoGeoPocket
+            | MediaShape::WonderSwan
+            | MediaShape::DsCard
+            | MediaShape::UmdCase
+            | MediaShape::VirtualBoy
+    )
+}
+
 fn slot_fill_ratio(shape: MediaShape) -> f32 {
     match shape {
-        MediaShape::Snes | MediaShape::N64 | MediaShape::Genesis => 0.72,
-        MediaShape::Sega32X | MediaShape::MasterSystem | MediaShape::MsxCart => 0.70,
-        MediaShape::ArcadeMvs => 0.68,
+        MediaShape::Genesis => 0.33,
+        MediaShape::Sega32X => 0.55,
+        MediaShape::MasterSystem => 0.28,
+        MediaShape::MsxCart => 0.24,
+        MediaShape::ArcadeMvs => 0.55,
+        MediaShape::Snes => 0.66,
+        MediaShape::Nes => 0.76,
         MediaShape::WonderSwan => 0.54,
+        MediaShape::N64 => 0.48,
         MediaShape::GameBoyColor => 0.72,
         MediaShape::GameBoyAdvance => 0.50,
         MediaShape::NeoGeoPocket => 0.44,
@@ -468,15 +524,15 @@ fn slot_fill_ratio(shape: MediaShape) -> f32 {
         MediaShape::GenericCart => 0.62,
         MediaShape::Pico8 => 0.48,
         MediaShape::DsCard => 0.32,
-        MediaShape::Nes => 0.68,
         MediaShape::VirtualBoy => 0.34,
-        MediaShape::JewelCase
-        | MediaShape::SaturnLongbox
-        | MediaShape::DreamcastCase
-        | MediaShape::SegaCdCase => 0.54,
-        MediaShape::AtariCart | MediaShape::FamicomDisk => 0.52,
+        MediaShape::JewelCase => 0.44,
+        MediaShape::DreamcastCase => 0.58,
+        MediaShape::SaturnLongbox => 0.48,
+        MediaShape::SegaCdCase => 0.44,
+        MediaShape::AtariCart => 0.25,
+        MediaShape::FamicomDisk => 0.50,
         MediaShape::UmdCase => 0.32,
-        MediaShape::HuCard => 0.44,
+        MediaShape::HuCard => 0.15,
     }
 }
 
@@ -508,12 +564,17 @@ pub fn deck_and_slot_bounds(
     } else {
         (media_w * CART_SLOT_SCALE + CART_SLOT_CLEARANCE_PX).round() as i32
     };
-    let max_deck_w = (g.width - DECK_SCREEN_MARGIN_PX).max(120);
-    let slot_w = raw_slot_w.min(max_deck_w - MIN_DECK_SHOULDER_PAIR_PX);
+    let max_slot_container_w = (g.width - DECK_SCREEN_MARGIN_PX).max(120);
+    let slot_w = raw_slot_w.min(max_slot_container_w - MIN_DECK_SHOULDER_PAIR_PX);
+    let max_deck_w = if deck_may_overflow_screen_width(shape) {
+        ((g.width as f32) * MAX_HOME_CONSOLE_WIDTH_MULTIPLIER).round() as i32
+    } else {
+        max_slot_container_w
+    };
     let desired_deck_w = (slot_w as f32 / slot_fill_ratio(shape)).round() as i32;
     let deck_w = desired_deck_w.clamp(slot_w + MIN_DECK_SHOULDER_PAIR_PX, max_deck_w);
     let deck_x = (g.width - deck_w) / 2;
-    let slot_x = deck_x + (deck_w - slot_w) / 2;
+    let slot_x = (g.width - slot_w) / 2;
     (deck_x, deck_w, slot_x, slot_w)
 }
 
@@ -539,9 +600,10 @@ pub fn seated_cart_bottom_y(g: &LayoutGeometry, shape: MediaShape, draw_h: f32) 
         MediaShape::WonderSwan => {
             (g.console_y + WS_DECK_TOP_Y) as f32 + draw_h * (1.0 - CART_TOP_PAD_RATIO)
         }
-        MediaShape::HuCard | MediaShape::DsCard => {
-            g.console_slot_y as f32 + HANDHELD_FLUSH_SEATED_DEPTH * draw_h
+        MediaShape::HuCard => {
+            (g.console_y + HUCARD_DECK_TOP_Y) as f32 + draw_h * (1.0 - CART_TOP_PAD_RATIO)
         }
+        MediaShape::DsCard => g.console_slot_y as f32 + HANDHELD_FLUSH_SEATED_DEPTH * draw_h,
         _ => g.console_slot_y as f32 + shape.cart_insert_depth_ratio() * draw_h,
     }
 }
@@ -561,7 +623,20 @@ pub fn cart_slot_clip_y(g: &LayoutGeometry, shape: MediaShape) -> i32 {
             g.console_y + ((g.console_h as f32) * NGP_FRONT_LIP_Y_RATIO).round() as i32 + 4
         }
         MediaShape::WonderSwan => g.height - 1,
-        MediaShape::VirtualBoy => g.console_slot_y + 9,
+        MediaShape::VirtualBoy => g.console_slot_y + 7,
+        MediaShape::N64 => {
+            g.console_y + ((g.console_h as f32) * N64_CART_CLIP_Y_RATIO).round() as i32
+        }
+        MediaShape::FamicomDisk => {
+            g.console_y + ((g.console_h as f32) * FDS_CART_CLIP_Y_RATIO).round() as i32
+        }
+        MediaShape::Genesis => {
+            g.console_y + ((g.console_h as f32) * GENESIS_CART_CLIP_Y_RATIO).round() as i32
+        }
+        MediaShape::Sega32X => {
+            g.console_y + ((g.console_h as f32) * SEGA32X_CART_CLIP_Y_RATIO).round() as i32
+        }
+        MediaShape::HuCard => g.height - 1,
         _ => g.console_slot_y + 4,
     }
 }
@@ -848,10 +923,29 @@ mod tests {
                     "{shape:?} at {width}x{height}: deck_w={deck_w} too tight for slot_w={slot_w}"
                 );
                 assert!(
-                    deck_x >= 4 && deck_x + deck_w <= width - 4,
-                    "{shape:?} at {width}x{height}: deck [{deck_x}..{}] out of screen bounds",
-                    deck_x + deck_w
+                    slot_x >= 4 && slot_x + slot_w <= width - 4,
+                    "{shape:?} at {width}x{height}: slot [{slot_x}..{}] out of screen bounds",
+                    slot_x + slot_w
                 );
+                if deck_may_overflow_screen_width(shape) {
+                    let max_home_w =
+                        ((width as f32) * MAX_HOME_CONSOLE_WIDTH_MULTIPLIER).round() as i32;
+                    assert!(
+                        deck_w <= max_home_w,
+                        "{shape:?} at {width}x{height}: deck_w={deck_w} exceeds max={max_home_w}"
+                    );
+                    assert!(
+                        (deck_x + (deck_x + deck_w) - width).abs() <= 1,
+                        "{shape:?} at {width}x{height}: deck [{deck_x}..{}] must stay centered",
+                        deck_x + deck_w
+                    );
+                } else {
+                    assert!(
+                        deck_x >= 4 && deck_x + deck_w <= width - 4,
+                        "{shape:?} at {width}x{height}: deck [{deck_x}..{}] out of screen bounds",
+                        deck_x + deck_w
+                    );
+                }
                 assert!(
                     slot_x >= deck_x + 10 && slot_x + slot_w <= deck_x + deck_w - 10,
                     "{shape:?} at {width}x{height}: slot [{slot_x}..{}] out of deck [{deck_x}..{}]",
@@ -881,13 +975,33 @@ mod tests {
             );
             let clip_y = cart_slot_clip_y(&g, shape);
             assert!(clip_y > g.console_y && clip_y < g.height);
-            let clear_local_y = (clip_y - 8 - g.console_y).max(1) as usize;
-            let clear_bytes = clear_local_y * front.width as usize * 4;
-            let (clear_px, _) = front.data[..clear_bytes].as_chunks::<4>();
-            assert!(
-                clear_px.iter().all(|px| px[3] == 0),
-                "{shape:?} front SVG drew non-transparent pixels above clip clear_y={clear_local_y}"
-            );
+            if matches!(
+                shape,
+                MediaShape::N64
+                    | MediaShape::FamicomDisk
+                    | MediaShape::Genesis
+                    | MediaShape::Sega32X
+            ) {
+                let (_, _, slot_x, slot_w) = deck_and_slot_bounds(&g, &theme, shape);
+                let clip_local_y = (clip_y - g.console_y) as usize;
+                let row_start = clip_local_y * front.width as usize * 4;
+                let (row_px, _) = front.data[row_start..].as_chunks::<4>();
+                assert!(
+                    row_px[slot_x as usize..(slot_x + slot_w) as usize]
+                        .iter()
+                        .all(|px| px[3] > 200),
+                    "{shape:?} front SVG must mask clipped cartridge bottom across slot_x={slot_x}..{}",
+                    slot_x + slot_w
+                );
+            } else {
+                let clear_local_y = (clip_y - 8 - g.console_y).max(1) as usize;
+                let clear_bytes = clear_local_y * front.width as usize * 4;
+                let (clear_px, _) = front.data[..clear_bytes].as_chunks::<4>();
+                assert!(
+                    clear_px.iter().all(|px| px[3] == 0),
+                    "{shape:?} front SVG drew non-transparent pixels above clip clear_y={clear_local_y}"
+                );
+            }
         }
     }
 

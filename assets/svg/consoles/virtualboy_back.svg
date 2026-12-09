@@ -1,15 +1,3 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
-  <defs>
-    <linearGradient id="vb-rim-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="{{DETAIL}}"/>
-      <stop offset="100%" stop-color="{{SLOT}}"/>
-    </linearGradient>
-  </defs>
-
-  <path d="M 14 66 C 16 42, 34 32, 68 31 L 128 31 L 130 25 Q 131 22 135 22 L 265 22 Q 269 22 270 25 L 272 31 L 332 31 C 366 32, 384 42, 386 66 Z"
-        fill="url(#vb-rim-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-
-  <line x1="133" y1="24" x2="267" y2="24" stroke="{{BODY_HI}}" stroke-width="1.0" opacity="0.28"/>
-
-  <rect x="132" y="27" width="136" height="24" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <rect x="136" y="44" width="128" height="28" rx="3" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
 </svg>

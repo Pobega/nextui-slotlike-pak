@@ -1,39 +1,44 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
   <defs>
-    <linearGradient id="fds-front-grad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="fds-body-grad" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="{{BODY_HI}}"/>
-      <stop offset="22%" stop-color="{{BODY}}"/>
+      <stop offset="14%" stop-color="{{BODY}}"/>
       <stop offset="100%" stop-color="{{BODY_LO}}"/>
     </linearGradient>
-    <linearGradient id="fds-face-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="{{TRIM}}"/>
-      <stop offset="100%" stop-color="{{ACCENT2}}"/>
+    <linearGradient id="fds-eject-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{ACCENT2}}"/>
+      <stop offset="70%" stop-color="{{ACCENT}}"/>
+      <stop offset="100%" stop-color="{{DETAIL}}"/>
     </linearGradient>
   </defs>
-  <!-- Iconic Famicom crimson outer casing -->
-  <path d="M 18 42 Q 18 39 21 39 L 379 39 Q 382 39 382 42 L 382 107 Q 382 115 374 115 L 26 115 Q 18 115 18 107 Z"
-        fill="url(#fds-front-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <line x1="22" y1="40.5" x2="378" y2="40.5" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.55"/>
 
-  <!-- Recessed Famicom cream/off-white front faceplate -->
-  <rect x="28" y="48" width="344" height="56" rx="4.5" fill="url(#fds-face-grad)" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <!-- Top-center recessed disk thumb-pull notch under the loading slot -->
-  <path d="M 156 48 Q 162 59 174 59 L 226 59 Q 238 59 244 48 Z" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
-  <line x1="94" y1="48.5" x2="306" y2="48.5" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <!-- Wider yellow EJECT button sticking up on the right side of the floppy slot -->
+  <path d="M 231 51 L 231 41.5 Q 231 39.5 233 39.5 L 261 39.5 Q 263 39.5 263 41.5 L 263 51 Z"
+        fill="url(#fds-eject-grad)" stroke="{{OUTLINE}}" stroke-width="1.35" stroke-linejoin="round"/>
+  <line x1="233.5" y1="41.4" x2="260.5" y2="41.4" stroke="{{ACCENT2}}" stroke-width="1.1" opacity="0.75" stroke-linecap="round"/>
 
-  <!-- Left: classic FDS ACCESS / BATTERY red rectangular LED indicator -->
-  <rect x="44" y="72" width="22" height="14" rx="2.5" fill="{{DETAIL}}" opacity="0.45" stroke="{{OUTLINE}}" stroke-width="1.0"/>
-  <rect x="46" y="74" width="18" height="10" rx="2.0" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
-  <rect x="49" y="76" width="12" height="6" rx="1.2" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <!-- Clean solid red body (shifted slightly right so centered floppy enters off-center to the left) -->
+  <path d="M 54 52.5 Q 54 49 57.5 49 L 374.5 49 Q 378 49 378 52.5 L 378 123 L 54 123 Z"
+        fill="url(#fds-body-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="58" y1="51.2" x2="374" y2="51.2" stroke="{{BODY_HI}}" stroke-width="1.4" opacity="0.58" stroke-linecap="round"/>
+  <line x1="57.5" y1="54" x2="57.5" y2="120" stroke="{{BODY_HI}}" stroke-width="1.1" opacity="0.22"/>
+  <line x1="374.5" y1="54" x2="374.5" y2="120" stroke="{{BODY_LO}}" stroke-width="1.1" opacity="0.28"/>
 
-  <!-- Subtle Famicom horizontal burgundy accent trim bar -->
-  <rect x="80" y="76.5" width="166" height="4.5" rx="2.2" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
-  <rect x="80" y="84.5" width="110" height="2.2" rx="1.1" fill="{{DETAIL}}" opacity="0.6"/>
+  <!-- Subtle recessed side-rail shading below the primary horizontal groove -->
+  <rect x="54.8" y="66.5" width="13.2" height="56.5" fill="{{BODY_LO}}" opacity="0.24"/>
+  <rect x="364" y="66.5" width="13.2" height="56.5" fill="{{BODY_LO}}" opacity="0.24"/>
 
-  <!-- Right: iconic wide crimson FDS EJECT push-bar with tactile grip ribs -->
-  <rect x="274" y="68" width="80" height="23" rx="3.5" fill="{{DETAIL}}" opacity="0.45" stroke="{{OUTLINE}}" stroke-width="1.1"/>
-  <rect x="277" y="70.5" width="74" height="17.5" rx="2.5" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
-  <line x1="296" y1="73.5" x2="296" y2="85.0" stroke="{{BODY_HI}}" stroke-width="1.1" opacity="0.55"/>
-  <line x1="314" y1="73.5" x2="314" y2="85.0" stroke="{{BODY_HI}}" stroke-width="1.1" opacity="0.55"/>
-  <line x1="332" y1="73.5" x2="332" y2="85.0" stroke="{{BODY_HI}}" stroke-width="1.1" opacity="0.55"/>
+  <!-- Upper subtle horizontal bevel seam across the front red lip -->
+  <line x1="55" y1="57.5" x2="377" y2="57.5" stroke="{{OUTLINE}}" stroke-width="1.0" opacity="0.45"/>
+  <line x1="56.5" y1="59.0" x2="375.5" y2="59.0" stroke="{{BODY_HI}}" stroke-width="1.0" opacity="0.36"/>
+
+  <!-- Primary full-width horizontal molded groove line -->
+  <line x1="54.8" y1="66.5" x2="377.2" y2="66.5" stroke="{{OUTLINE}}" stroke-width="1.35" opacity="0.78"/>
+  <line x1="56.5" y1="68.2" x2="375.5" y2="68.2" stroke="{{BODY_HI}}" stroke-width="1.15" opacity="0.46"/>
+
+  <!-- Vertical side-rail seam lines framing the center panel -->
+  <line x1="68" y1="66.5" x2="68" y2="123" stroke="{{OUTLINE}}" stroke-width="1.1" opacity="0.58"/>
+  <line x1="69.5" y1="68" x2="69.5" y2="123" stroke="{{BODY_HI}}" stroke-width="1.0" opacity="0.30"/>
+  <line x1="364" y1="66.5" x2="364" y2="123" stroke="{{OUTLINE}}" stroke-width="1.1" opacity="0.58"/>
+  <line x1="362.5" y1="68" x2="362.5" y2="123" stroke="{{BODY_LO}}" stroke-width="1.0" opacity="0.30"/>
 </svg>

@@ -1,25 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
   <defs>
-    <linearGradient id="scd-top-grad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="scd-m2-back" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="{{BODY_HI}}"/>
-      <stop offset="100%" stop-color="{{BODY}}"/>
+      <stop offset="55%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
     </linearGradient>
-    <clipPath id="scd-deck-clip">
-      <rect x="14" y="10" width="372" height="104" rx="8"/>
-    </clipPath>
   </defs>
-  <rect x="14" y="10" width="372" height="104" rx="8" fill="url(#scd-top-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
-  <g clip-path="url(#scd-deck-clip)">
-    <ellipse cx="200" cy="48" rx="106" ry="34" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-    <line x1="20" y1="12" x2="380" y2="12" stroke="{{BODY_HI}}" stroke-width="1.4" opacity="0.6"/>
+
+  <!-- Rounded sculptural Sega CD Model 2 top rear deck -->
+  <path d="M 60 52 L 60 36 C 60 28, 72 26, 86 26 L 314 26 C 328 26, 340 28, 340 36 L 340 52 Z"
+        fill="url(#scd-m2-back)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="78" y1="28.2" x2="322" y2="28.2" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.44"/>
+
+  <!-- Signature Model 2 vertical cooling louver vents along curved rear top shoulders -->
+  <g stroke="{{OUTLINE}}" stroke-width="1.1" opacity="0.65" stroke-linecap="round">
+    <line x1="74" y1="28.5" x2="74" y2="34"/><line x1="80" y1="28.0" x2="80" y2="34"/>
+    <line x1="86" y1="28.0" x2="86" y2="34"/><line x1="92" y1="28.0" x2="92" y2="34"/>
+    <line x1="98" y1="28.0" x2="98" y2="34"/><line x1="104" y1="28.0" x2="104" y2="34"/>
+    <line x1="296" y1="28.0" x2="296" y2="34"/><line x1="302" y1="28.0" x2="302" y2="34"/>
+    <line x1="308" y1="28.0" x2="308" y2="34"/><line x1="314" y1="28.0" x2="314" y2="34"/>
+    <line x1="320" y1="28.0" x2="320" y2="34"/><line x1="326" y1="28.5" x2="326" y2="34"/>
   </g>
-  <g fill="{{DETAIL}}" opacity="0.32">
-    <rect x="26" y="16" width="44" height="2.4" rx="1.2"/>
-    <rect x="26" y="21" width="44" height="2.4" rx="1.2"/>
-    <rect x="26" y="26" width="44" height="2.4" rx="1.2"/>
-    <rect x="330" y="16" width="44" height="2.4" rx="1.2"/>
-    <rect x="330" y="21" width="44" height="2.4" rx="1.2"/>
-    <rect x="330" y="26" width="44" height="2.4" rx="1.2"/>
-  </g>
-  <rect x="90" y="33" width="220" height="13" rx="4" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+
+  <!-- Snug recessed top optical disc bay cavity tightly hugging the CD -->
+  <rect x="114" y="33" width="172" height="12" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
 </svg>

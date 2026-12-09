@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="msx-body-grad" x1="0" y1="6" x2="0" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="30%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <linearGradient id="msx-bay-hood" x1="0" y1="13" x2="0" y2="23" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="100%" stop-color="{{BODY}}"/>
+    </linearGradient>
+    <linearGradient id="msx-bay-bevel" x1="0" y1="13" x2="0" y2="43" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="40%" stop-color="#000000" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.22"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 1:1 Sony HitBit HB-10P matte-black wedge chassis -->
+  <path d="M 59.5 9.5 Q 60.0 6.0 62.5 6.0 L 371.5 6.0 Q 374.0 6.0 374.6 9.5 L 379.5 43.0 L 395.6 128 L 46.5 128 L 55.6 43.0 Z"
+        fill="url(#msx-body-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="62.5" y1="8.4" x2="371.5" y2="8.4" stroke="{{BODY_HI}}" stroke-width="0.9" opacity="0.45"/>
+
+  <!-- Upper-left branding cluster: red HitBit dot-matrix emblem, boxed MSX badge & HB-10P vector silkscreen -->
+  <g fill="{{ACCENT2}}">
+    <rect x="75.0" y="12.5" width="2.0" height="4.2" rx="0.4"/>
+    <rect x="78.2" y="12.5" width="2.0" height="4.2" rx="0.4"/>
+    <rect x="81.4" y="12.5" width="2.0" height="4.2" rx="0.4"/>
+    <rect x="75.0" y="17.8" width="2.0" height="4.2" rx="0.4"/>
+    <rect x="78.2" y="17.8" width="2.0" height="4.2" rx="0.4"/>
+    <rect x="81.4" y="17.8" width="2.0" height="4.2" rx="0.4"/>
+    <rect x="84.6" y="17.8" width="2.0" height="4.2" rx="0.4"/>
+    <rect x="75.0" y="23.0" width="2.0" height="4.2" rx="0.4"/>
+    <rect x="78.2" y="23.0" width="2.0" height="4.2" rx="0.4"/>
+    <rect x="81.4" y="23.0" width="2.0" height="4.2" rx="0.4"/>
+    <rect x="84.6" y="23.0" width="2.0" height="4.2" rx="0.4"/>
+  </g>
+
+  <!-- Boxed MSX + HOME COMPUTER silkscreen -->
+  <rect x="74.2" y="32.0" width="11.2" height="6.0" rx="0.6" fill="none" stroke="{{DETAIL}}" stroke-width="0.65" opacity="0.82"/>
+  <line x1="76.0" y1="35.0" x2="83.6" y2="35.0" stroke="{{DETAIL}}" stroke-width="1.4" opacity="0.88"/>
+  <line x1="87.2" y1="34.2" x2="109.5" y2="34.2" stroke="{{DETAIL}}" stroke-width="1.2" opacity="0.58"/>
+  <line x1="87.2" y1="36.8" x2="102.0" y2="36.8" stroke="{{DETAIL}}" stroke-width="0.9" opacity="0.42"/>
+
+  <!-- Geometric vector HB-10P model lettering (x=120..145, y=30.5..38.5, visible left of Slot 1 on 640x480) -->
+  <g fill="none" stroke="{{DETAIL}}" stroke-width="0.95" stroke-linecap="square" stroke-linejoin="miter" opacity="0.90">
+    <!-- H -->
+    <path d="M 120.4 30.8 L 120.4 38.2 M 123.4 30.8 L 123.4 38.2 M 120.4 34.5 L 123.4 34.5"/>
+    <!-- B -->
+    <path d="M 125.0 30.8 L 125.0 38.2 L 127.6 38.2 Q 128.4 38.2 128.4 36.4 Q 128.4 34.5 127.5 34.5 L 125.0 34.5 M 125.0 30.8 L 127.4 30.8 Q 128.2 30.8 128.2 32.6 Q 128.2 34.5 127.4 34.5"/>
+    <!-- hyphen -->
+    <line x1="129.8" y1="34.7" x2="131.6" y2="34.7"/>
+    <!-- 1 -->
+    <path d="M 133.1 32.0 L 134.0 30.8 L 134.0 38.2"/>
+    <!-- 0 -->
+    <rect x="135.7" y="30.8" width="3.0" height="7.4" rx="0.9"/>
+    <!-- P -->
+    <path d="M 140.4 38.2 L 140.4 30.8 L 143.0 30.8 Q 143.9 30.8 143.9 32.8 Q 143.9 34.8 143.0 34.8 L 140.4 34.8"/>
+  </g>
+
+  <!-- Continuous raised dual-slot cartridge bay (x=148..357, y=13..43.0) -->
+  <path d="M 148.0 43.0 L 149.2 15.0 Q 149.4 13.0 151.5 13.0 L 353.5 13.0 Q 355.6 13.0 355.8 15.0 L 357.0 43.0 Z"
+        fill="url(#msx-bay-hood)" stroke="{{OUTLINE}}" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="M 149.0 21.5 L 356.0 21.5 L 357.0 43.0 L 148.0 43.0 Z"
+        fill="url(#msx-bay-bevel)"/>
+  <line x1="150.5" y1="15.0" x2="354.5" y2="15.0" stroke="{{BODY_HI}}" stroke-width="0.9" opacity="0.55"/>
+  <line x1="149.5" y1="21.5" x2="355.5" y2="21.5" stroke="{{OUTLINE}}" stroke-width="0.75" opacity="0.45"/>
+
+  <!-- Slot 1 (left, centered at x=200.0 around cart x=155.2..244.8) -->
+  <rect x="152.2" y="21.5" width="95.6" height="21.5" rx="0.8" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <rect x="154.6" y="24.0" width="90.8" height="19.0" rx="0.5" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
+  <line x1="155.5" y1="33.5" x2="244.5" y2="33.5" stroke="{{OUTLINE}}" stroke-width="0.75" opacity="0.48"/>
+
+  <!-- Slot 2 (right, empty bay visible beside cart on 640x480) -->
+  <rect x="258.5" y="21.5" width="95.0" height="21.5" rx="0.8" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <rect x="260.5" y="24.0" width="91.0" height="18.5" rx="0.5" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <line x1="261.5" y1="26.2" x2="350.5" y2="26.2" stroke="{{BODY_HI}}" stroke-width="0.7" opacity="0.22"/>
+  <line x1="261.5" y1="33.5" x2="350.5" y2="33.5" stroke="{{OUTLINE}}" stroke-width="0.8" opacity="0.52"/>
+</svg>

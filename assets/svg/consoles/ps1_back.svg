@@ -1,25 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
-  <defs>
-    <linearGradient id="ps1-top-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="{{BODY_HI}}"/>
-      <stop offset="100%" stop-color="{{BODY}}"/>
-    </linearGradient>
-    <clipPath id="ps1-deck-clip">
-      <rect x="16" y="10" width="368" height="104" rx="8"/>
-    </clipPath>
-  </defs>
-  <rect x="16" y="10" width="368" height="104" rx="8" fill="url(#ps1-top-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
-  <g clip-path="url(#ps1-deck-clip)">
-    <ellipse cx="200" cy="48" rx="106" ry="34" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-    <line x1="22" y1="12" x2="378" y2="12" stroke="{{BODY_HI}}" stroke-width="1.5" opacity="0.7"/>
-  </g>
-  <g fill="{{DETAIL}}" opacity="0.55">
-    <rect x="28" y="16" width="44" height="2.4" rx="1.2"/>
-    <rect x="28" y="21" width="44" height="2.4" rx="1.2"/>
-    <rect x="28" y="26" width="44" height="2.4" rx="1.2"/>
-    <rect x="328" y="16" width="44" height="2.4" rx="1.2"/>
-    <rect x="328" y="21" width="44" height="2.4" rx="1.2"/>
-    <rect x="328" y="26" width="44" height="2.4" rx="1.2"/>
-  </g>
-  <rect x="90" y="33" width="220" height="13" rx="4" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <!-- Seamless cool-grey PlayStation rear top deck matching ps1_front.svg at y=40 -->
+  <path d="M 27 52 L 27 36 Q 27 28 35 28 L 365 28 Q 373 28 373 36 L 373 52 Z"
+        fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="35" y1="30.2" x2="365" y2="30.2" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.65"/>
+
+  <!-- Subtle rear lid-hinge notch grooves flanking the optical disc area -->
+  <line x1="114" y1="28" x2="114" y2="38" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.58"/>
+  <line x1="286" y1="28" x2="286" y2="38" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.58"/>
+
+  <!-- Snug dark optical disc cavity behind the 120mm CD -->
+  <rect x="118" y="33" width="164" height="11" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
 </svg>

@@ -1,101 +1,124 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
   <defs>
-    <linearGradient id="gen-deck-grad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="gen-rear-grad" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="{{BODY_HI}}"/>
-      <stop offset="100%" stop-color="{{BODY}}"/>
+      <stop offset="55%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
+    </linearGradient>
+    <linearGradient id="gen-deck-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <linearGradient id="gen-dome-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="45%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
     </linearGradient>
     <linearGradient id="gen-face-grad" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="{{BODY}}"/>
       <stop offset="100%" stop-color="{{BODY_LO}}"/>
     </linearGradient>
-    <clipPath id="gen-deck-clip">
-      <path d="M 38 40 L 362 40 L 386 73 L 14 73 Z"/>
-    </clipPath>
   </defs>
 
-  <!-- Two low rubber feet under the tapered recessed lower tray (exact Model 1 underside) -->
-  <rect x="52" y="112" width="38" height="4.5" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
-  <rect x="310" y="112" width="38" height="4.5" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
-  <!-- Recessed tapered underside tray -->
-  <path d="M 24 105 L 376 105 L 368 112.5 L 32 112.5 Z"
-        fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.15" stroke-linejoin="round"/>
+  <!-- Raised rear plateau sitting behind the controls and flanking the dome (console x=6..340) -->
+  <path d="M 12 82 L 26 57.5 Q 28 54.5 32 54.5 L 316 54.5 Q 320 54.5 322 57.5 L 334 82 L 334 123 L 12 123 Z"
+        fill="url(#gen-rear-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="31" y1="56.5" x2="317" y2="56.5" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.38"/>
 
-  <!-- Sloped matte-black Model 1 upper front deck flaring forward at ~20 deg shelf angle -->
-  <path d="M 38 40 L 362 40 L 386 73 L 14 73 Z"
+  <!-- Rear-left cooling louver vents on the raised back-left plateau -->
+  <g stroke="{{OUTLINE}}" stroke-width="1.0" opacity="0.72">
+    <line x1="31" y1="56.5" x2="54" y2="56.5"/>
+    <line x1="30" y1="58.5" x2="53" y2="58.5"/>
+    <line x1="29" y1="60.5" x2="52" y2="60.5"/>
+    <line x1="28" y1="62.5" x2="51" y2="62.5"/>
+  </g>
+  <!-- Rear-right stepped slope crease -->
+  <line x1="316" y1="54.5" x2="326" y2="73.5" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.65"/>
+
+  <!-- Lower front horizontal shelf stepping down in front of the raised rear plateau -->
+  <path d="M 6 89 L 12 82 L 18 74 L 328 74 L 334 82 L 340 89 L 340 123 L 6 123 Z"
         fill="url(#gen-deck-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="18" y1="74" x2="112" y2="74" stroke="{{OUTLINE}}" stroke-width="1.25"/>
+  <line x1="288" y1="74" x2="328" y2="74" stroke="{{OUTLINE}}" stroke-width="1.25"/>
+  <line x1="19" y1="75.8" x2="110" y2="75.8" stroke="{{BODY_HI}}" stroke-width="1.05" opacity="0.34"/>
+  <line x1="290" y1="75.8" x2="326" y2="75.8" stroke="{{BODY_HI}}" stroke-width="1.05" opacity="0.34"/>
+  <line x1="294" y1="78.2" x2="322" y2="78.2" stroke="{{ACCENT}}" stroke-width="1.35" opacity="0.52" stroke-linecap="round"/>
 
-  <!-- Sweeping raised circular 16-BIT platter dome curving across the center-right top deck -->
-  <g clip-path="url(#gen-deck-clip)">
-    <path d="M 134 38 C 154 65, 294 65, 314 38"
-          fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.25"/>
-    <path d="M 140 38 C 158 60.5, 290 60.5, 308 38"
-          fill="none" stroke="{{ACCENT}}" stroke-width="2.0" opacity="0.68"/>
-    <!-- Clean gold 16-BIT nameplate accent on the dome -->
-    <rect x="196" y="42.5" width="56" height="4.6" rx="2" fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="0.7"/>
-    <!-- Iconic burgundy/crimson POWER ON horizontal strip along the front edge of the circular ring -->
-    <path d="M 184 51 L 264 51 L 267 57.5 L 181 57.5 Z"
-          fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.95" stroke-linejoin="round"/>
-    <path d="M 184.5 51.5 L 263.5 51.5 L 266.2 57 L 181.8 57 Z"
-          fill="{{LED}}" opacity="0.34"/>
-  </g>
-
-  <!-- Round glowing RED POWER LED centered inside the burgundy POWER ON strip -->
-  <circle cx="224" cy="54.2" r="6.5" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
-  <circle cx="224" cy="54.2" r="2.6" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
-
-  <!-- AUTHENTIC MODEL 1 LEFT CONTROL CLUSTER -->
-  <!-- 1. Far-left recessed angled VOLUME slider with scale ticks -->
-  <path d="M 52 43 L 66 43 L 58 68 L 44 68 Z" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.95" stroke-linejoin="round"/>
-  <path d="M 56 45 L 62 45 L 55 66 L 49 66 Z" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
-  <rect x="49" y="51" width="12" height="7" rx="1.8" fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
-  <g stroke="{{DETAIL}}" stroke-width="0.95" opacity="0.58">
-    <line x1="45" y1="47" x2="48.5" y2="47"/><line x1="43.5" y1="53" x2="47" y2="53"/>
-    <line x1="42" y1="59" x2="45.5" y2="59"/><line x1="40.5" y1="65" x2="44" y2="65"/>
-  </g>
-
-  <!-- 2. STACKED VERTICALLY beside Volume: Sculpted shark-fin POWER slider ON TOP + RESET button DIRECTLY BELOW -->
-  <!-- Top: Recessed track + peaked shark-fin POWER slider with red indicator stripe -->
-  <rect x="78" y="45.5" width="42" height="8" rx="2.5" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
-  <path d="M 87 52.5 C 92 52.5, 95 43, 98.5 41.5 C 102 43, 105 52.5, 110 52.5 Z"
-        fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="1.1" stroke-linejoin="round"/>
-  <line x1="98.5" y1="42.2" x2="98.5" y2="49.5" stroke="{{LED}}" stroke-width="1.6" stroke-linecap="round"/>
-
-  <!-- Bottom (directly underneath POWER): Recessed horizontal RESET push button with bright silver/white front edge -->
-  <rect x="81" y="58" width="35" height="8.5" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
-  <rect x="83" y="59.5" width="31" height="5.5" rx="1.4" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
-  <line x1="85" y1="64" x2="112" y2="64" stroke="{{ACCENT}}" stroke-width="1.5" opacity="0.82"/>
-
-  <!-- Vertical lower front fascia (y=73..107) with softly rounded beveled outer corners -->
-  <path d="M 14 75 Q 14 73 17 73 L 383 73 Q 386 73 386 75 L 386 101 Q 386 107 379 107 L 21 107 Q 14 107 14 101 Z"
-        fill="url(#gen-face-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <!-- Crisp top bevel highlight along the front nose -->
-  <line x1="18" y1="74.5" x2="382" y2="74.5" stroke="{{BODY_HI}}" stroke-width="1.4" opacity="0.52"/>
-
-  <!-- Signature horizontal parting groove running across the front fascia with upward notch over PHONES jack -->
-  <path d="M 14 91 L 67 91 A 6.5 6.5 0 0 1 80 91 L 214 91"
-        fill="none" stroke="{{OUTLINE}}" stroke-width="1.45"/>
-  <line x1="364" y1="91" x2="386" y2="91" stroke="{{OUTLINE}}" stroke-width="1.45"/>
-
-  <!-- 3.5mm Stereo Headphone Jack nestled inside the arched seam notch -->
-  <circle cx="73.5" cy="91.5" r="4.2" fill="{{SLOT}}" stroke="{{ACCENT}}" stroke-width="1.15"/>
-
-  <!-- Right-of-center recessed controller port bay stepping cleanly UP above the horizontal seam -->
-  <path d="M 214 91 L 214 82 Q 214 78.5 218 78.5 L 360 78.5 Q 364 78.5 364 82 L 364 96 Q 364 99.5 360 99.5 L 218 99.5 Q 214 99.5 214 96 Z"
+  <!-- Left sloped control console ramp climbing from lower front shelf up to raised rear plateau -->
+  <path d="M 34 81.5 L 42 57.5 L 110 57.5 L 106 81.5 Z"
         fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2" stroke-linejoin="round"/>
+  <line x1="43.2" y1="58.5" x2="35.8" y2="80.5" stroke="{{BODY_HI}}" stroke-width="1.0" opacity="0.35"/>
 
-  <!-- CONTROL 1: Authentic trapezoidal 9-pin DE-9 Genesis controller socket -->
-  <path d="M 227 82.5 L 273 82.5 Q 277 82.5 276 86.5 L 273.8 93.5 Q 272.8 96.2 269 96.2 L 231 96.2 Q 227.2 96.2 226.2 93.5 L 224 86.5 Q 223 82.5 227 82.5 Z"
-        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.1" stroke-linejoin="round"/>
-  <g fill="{{DETAIL}}" opacity="0.65">
-    <circle cx="234" cy="86.8" r="1.35"/><circle cx="242" cy="86.8" r="1.35"/><circle cx="250" cy="86.8" r="1.35"/><circle cx="258" cy="86.8" r="1.35"/><circle cx="266" cy="86.8" r="1.35"/>
-    <circle cx="238" cy="92" r="1.35"/><circle cx="246" cy="92" r="1.35"/><circle cx="254" cy="92" r="1.35"/><circle cx="262" cy="92" r="1.35"/>
+  <!-- Angled VOLUME slider + tick marks parallel to the sloped control ramp -->
+  <path d="M 46.5 60.5 L 58 60.5 L 55.5 79.5 L 44 79.5 Z"
+        fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.95" stroke-linejoin="round"/>
+  <path d="M 48.5 61.5 L 56.5 61.5 L 54.2 78.5 L 46.2 78.5 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M 47.2 66.0 L 55.8 66.0 L 54.8 74.5 L 46.2 74.5 Z"
+        fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="0.95" stroke-linejoin="round"/>
+  <g stroke="{{DETAIL}}" stroke-width="0.9" opacity="0.58">
+    <line x1="42.5" y1="63.0" x2="45.8" y2="63.0"/><line x1="41.8" y1="67.2" x2="45.1" y2="67.2"/>
+    <line x1="41.1" y1="71.5" x2="44.4" y2="71.5"/><line x1="40.4" y1="75.8" x2="43.7" y2="75.8"/>
   </g>
 
-  <!-- CONTROL 2: Authentic trapezoidal 9-pin DE-9 Genesis controller socket -->
-  <path d="M 303 82.5 L 349 82.5 Q 353 82.5 352 86.5 L 349.8 93.5 Q 348.8 96.2 345 96.2 L 307 96.2 Q 303.2 96.2 302.2 93.5 L 300 86.5 Q 299 82.5 303 82.5 Z"
-        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.1" stroke-linejoin="round"/>
-  <g fill="{{DETAIL}}" opacity="0.65">
-    <circle cx="310" cy="86.8" r="1.35"/><circle cx="318" cy="86.8" r="1.35"/><circle cx="326" cy="86.8" r="1.35"/><circle cx="334" cy="86.8" r="1.35"/><circle cx="342" cy="86.8" r="1.35"/>
-    <circle cx="314" cy="92" r="1.35"/><circle cx="322" cy="92" r="1.35"/><circle cx="330" cy="92" r="1.35"/><circle cx="338" cy="92" r="1.35"/>
+  <!-- Peaked shark-fin POWER toggle high on the ramp + RESET button directly below -->
+  <rect x="76" y="59.5" width="28" height="6.5" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
+  <path d="M 83 65.0 C 86 65.0, 88 54.0, 90 52.0 C 92 54.0, 94 65.0, 97 65.0 Z"
+        fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="1.1" stroke-linejoin="round"/>
+  <line x1="90" y1="53.0" x2="90" y2="62.0" stroke="{{LED}}" stroke-width="1.5" stroke-linecap="round"/>
+
+  <rect x="76" y="71.0" width="26" height="6.5" rx="1.6" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
+  <rect x="77.5" y="72.2" width="23" height="4.1" rx="1.0" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <line x1="79" y1="75.5" x2="99" y2="75.5" stroke="{{ACCENT}}" stroke-width="1.4" opacity="0.85"/>
+
+  <!-- Wide bulbous circular 16-BIT dome centered on the cartridge (x=108..292, y=39.2..77.5) -->
+  <path d="M 108 59 C 130 44, 164 39.2, 200 39.2 C 236 39.2, 270 44, 292 59 C 266 77.5, 134 77.5, 108 59 Z"
+        fill="url(#gen-dome-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 117 59 C 141 73.5, 259 73.5, 283 59"
+        fill="none" stroke="{{ACCENT}}" stroke-width="1.35" opacity="0.48"/>
+  <path d="M 126 69 C 158 79, 242 79, 274 69"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.55"/>
+
+  <!-- Glossy center 16-BIT nameplate & burgundy POWER ON strip with LED -->
+  <rect x="172" y="41.5" width="56" height="11.0" rx="2.4" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <line x1="183" y1="46.8" x2="217" y2="46.8" stroke="{{ACCENT}}" stroke-width="1.5" opacity="0.45" stroke-linecap="round"/>
+
+  <rect x="170" y="52.5" width="60" height="7.0" rx="1.5" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
+  <rect x="170.8" y="53.1" width="58.4" height="5.8" rx="1.1" fill="{{LED}}" opacity="0.38"/>
+  <ellipse cx="200" cy="56.0" rx="2.6" ry="7.2" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <ellipse cx="200" cy="56.0" rx="1.05" ry="2.95" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="0.8"/>
+
+  <!-- Chamfered vertical front nose fascia (y=81.5..123, continuing offscreen) -->
+  <path d="M 6 123 L 6 89 L 12 81.5 L 334 81.5 L 340 89 L 340 123 Z"
+        fill="url(#gen-face-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="13" y1="83.5" x2="333" y2="83.5" stroke="{{BODY_HI}}" stroke-width="1.35" opacity="0.48"/>
+  <line x1="12.5" y1="82" x2="12.5" y2="123" stroke="{{BODY_HI}}" stroke-width="1.0" opacity="0.22"/>
+  <line x1="333.5" y1="82" x2="333.5" y2="123" stroke="{{BODY_LO}}" stroke-width="1.0" opacity="0.26"/>
+
+  <!-- Horizontal parting groove curving over the PHONES jack and stepping into the port bay -->
+  <path d="M 6 104.5 L 72 104.5 A 5.0 12.0 0 0 1 82 104.5 L 216 104.5"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="1.45"/>
+  <line x1="302" y1="104.5" x2="340" y2="104.5" stroke="{{OUTLINE}}" stroke-width="1.45"/>
+
+  <!-- 3.5mm Stereo PHONES headphone jack (aspect-compensated circle for sx/sy=2.805) -->
+  <ellipse cx="77" cy="105" rx="2.0" ry="5.6" fill="{{SLOT}}" stroke="{{ACCENT}}" stroke-width="1.1"/>
+
+  <!-- Taller recessed controller port bay extending offscreen -->
+  <path d="M 216 136 L 216 93 Q 216 89.5 219.5 89.5 L 298.5 89.5 Q 302 89.5 302 93 L 302 136 Z"
+        fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.25" stroke-linejoin="round"/>
+
+  <!-- CONTROL 1 & CONTROL 2: True-proportion taller 9-pin DE-9 sockets extending offscreen -->
+  <path d="M 228 95 L 250 95 Q 253 95 252.2 103 L 250.5 124 Q 249.6 131 246.5 131 L 231.5 131 Q 228.4 131 227.5 124 L 225.8 103 Q 225 95 228 95 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.15" stroke-linejoin="round"/>
+  <g fill="{{DETAIL}}" opacity="0.72">
+    <ellipse cx="230.2" cy="106.5" rx="0.85" ry="2.38"/><ellipse cx="234.6" cy="106.5" rx="0.85" ry="2.38"/><ellipse cx="239.0" cy="106.5" rx="0.85" ry="2.38"/><ellipse cx="243.4" cy="106.5" rx="0.85" ry="2.38"/><ellipse cx="247.8" cy="106.5" rx="0.85" ry="2.38"/>
+    <ellipse cx="232.4" cy="117.0" rx="0.85" ry="2.38"/><ellipse cx="236.8" cy="117.0" rx="0.85" ry="2.38"/><ellipse cx="241.2" cy="117.0" rx="0.85" ry="2.38"/><ellipse cx="245.6" cy="117.0" rx="0.85" ry="2.38"/>
+  </g>
+
+  <path d="M 268 95 L 290 95 Q 293 95 292.2 103 L 290.5 124 Q 289.6 131 286.5 131 L 271.5 131 Q 268.4 131 267.5 124 L 265.8 103 Q 265 95 268 95 Z"
+        fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.15" stroke-linejoin="round"/>
+  <g fill="{{DETAIL}}" opacity="0.72">
+    <ellipse cx="270.2" cy="106.5" rx="0.85" ry="2.38"/><ellipse cx="274.6" cy="106.5" rx="0.85" ry="2.38"/><ellipse cx="279.0" cy="106.5" rx="0.85" ry="2.38"/><ellipse cx="283.4" cy="106.5" rx="0.85" ry="2.38"/><ellipse cx="287.8" cy="106.5" rx="0.85" ry="2.38"/>
+    <ellipse cx="272.4" cy="117.0" rx="0.85" ry="2.38"/><ellipse cx="276.8" cy="117.0" rx="0.85" ry="2.38"/><ellipse cx="281.2" cy="117.0" rx="0.85" ry="2.38"/><ellipse cx="285.6" cy="117.0" rx="0.85" ry="2.38"/>
   </g>
 </svg>
