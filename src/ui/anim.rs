@@ -168,6 +168,74 @@ pub const WAKE_FADE_IN_SECS: f32 = 0.22;
 pub const POWEROFF_FADE_OUT_SECS: f32 = 0.55;
 pub const POWEROFF_BLACK_HOLD_SECS: f32 = 0.12;
 
+pub const EXIT_HOLD_SECS: f32 = 0.75;
+pub const EXIT_HINT_TAP_HOLD_SECS: f32 = 1.20;
+pub const EXIT_HINT_FADE_SECS: f32 = 0.25;
+const EXIT_HOLD_DRAIN_RATE: f32 = 3.5;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ExitHoldState {
+    armed: bool,
+    hold_elapsed: f32,
+    hint_timer: f32,
+}
+
+impl ExitHoldState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn reset(&mut self) {
+        self.armed = false;
+        self.hold_elapsed = 0.0;
+        self.hint_timer = 0.0;
+    }
+
+    pub fn cancel_hold(&mut self) {
+        self.armed = false;
+        self.hold_elapsed = 0.0;
+    }
+
+    pub fn on_press(&mut self) {
+        self.armed = true;
+        self.hold_elapsed = 0.0;
+        self.hint_timer = EXIT_HINT_TAP_HOLD_SECS + EXIT_HINT_FADE_SECS;
+    }
+
+    pub fn step(&mut self, back_held: bool, dt: f32) -> bool {
+        if self.armed && back_held {
+            self.hold_elapsed = (self.hold_elapsed + dt).min(EXIT_HOLD_SECS);
+            self.hint_timer = EXIT_HINT_TAP_HOLD_SECS + EXIT_HINT_FADE_SECS;
+            self.hold_elapsed >= EXIT_HOLD_SECS
+        } else {
+            self.armed = false;
+            self.hold_elapsed = (self.hold_elapsed - dt * EXIT_HOLD_DRAIN_RATE).max(0.0);
+            self.hint_timer = (self.hint_timer - dt).max(0.0);
+            false
+        }
+    }
+
+    pub fn progress(&self) -> f32 {
+        (self.hold_elapsed / EXIT_HOLD_SECS).clamp(0.0, 1.0)
+    }
+
+    pub fn alpha(&self) -> f32 {
+        if self.armed {
+            1.0
+        } else if self.hint_timer <= 0.0 {
+            0.0
+        } else if self.hint_timer < EXIT_HINT_FADE_SECS {
+            (self.hint_timer / EXIT_HINT_FADE_SECS).clamp(0.0, 1.0)
+        } else {
+            1.0
+        }
+    }
+
+    pub fn is_visible(&self) -> bool {
+        self.alpha() > 0.005
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ScreenFade {
     None,
@@ -637,5 +705,35 @@ mod tests {
             exit_after: true,
         };
         assert!((close_end.case_open_progress(false) - 0.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn exit_hold_requires_arming_and_shows_tap_hint_before_fading() {
+        let mut hold = ExitHoldState::new();
+        assert!(!hold.step(true, 1.0));
+        assert!(!hold.is_visible());
+        assert_eq!(hold.progress(), 0.0);
+
+        hold.on_press();
+        assert!(hold.is_visible());
+        assert!(!hold.step(true, EXIT_HOLD_SECS * 0.4));
+        assert!(hold.progress() > 0.35 && hold.progress() < 0.45);
+        assert_eq!(hold.alpha(), 1.0);
+
+        assert!(!hold.step(false, 0.05));
+        assert!(hold.is_visible());
+        assert_eq!(hold.alpha(), 1.0);
+        assert!(hold.progress() < 0.4);
+
+        assert!(!hold.step(false, EXIT_HINT_TAP_HOLD_SECS));
+        assert!(hold.alpha() > 0.0 && hold.alpha() < 1.0);
+
+        assert!(!hold.step(false, EXIT_HINT_FADE_SECS));
+        assert!(!hold.is_visible());
+        assert_eq!(hold.progress(), 0.0);
+
+        hold.on_press();
+        assert!(hold.step(true, EXIT_HOLD_SECS));
+        assert_eq!(hold.progress(), 1.0);
     }
 }

@@ -37,18 +37,19 @@ use crate::sdl::{
 use crate::text::TextEngine;
 use crate::theme::{Theme, ThemeRegistry};
 use crate::ui::anim::{
-    BackdropBlend, InsertPhase, LaunchAnimKind, PostPrintAction, PrinterBenchPhase, ScreenFade,
-    Spring, ToastState, CASE_OPEN_HINGE_FRAC, PRINTER_FEED_PRINT_SECS, PRINT_ADMIRE_END_S,
-    PRINT_APPLY_END_S,
+    BackdropBlend, ExitHoldState, InsertPhase, LaunchAnimKind, PostPrintAction, PrinterBenchPhase,
+    ScreenFade, Spring, ToastState, CASE_OPEN_HINGE_FRAC, PRINTER_FEED_PRINT_SECS,
+    PRINT_ADMIRE_END_S, PRINT_APPLY_END_S,
 };
 use crate::ui::draw::{
     clamshell_disc_on_spindle, clamshell_lid_angle_deg, console_led_active, console_rise_progress,
     draw_backdrop, draw_carousel, draw_clamshell_lid_back, draw_clamshell_lid_front,
     draw_clamshell_spindle_cap, draw_console_back, draw_console_front, draw_empty_state,
-    draw_focus_caption, draw_hardware_osd, draw_header, draw_label_printer_workbench,
-    draw_menu_overlay, draw_overlay_footer_hints, draw_picker_overlay, draw_psp_umd_door,
-    draw_shelf_bottom_rule, draw_toast, umd_door_close_progress, ErrorSheet, FlyingStickerView,
-    SystemStatus, TitlePickerSheet, UiMetrics, WifiStatus, WorkbenchView,
+    draw_focus_caption, draw_hardware_osd, draw_header, draw_hold_exit_pill,
+    draw_label_printer_workbench, draw_menu_overlay, draw_overlay_footer_hints,
+    draw_picker_overlay, draw_psp_umd_door, draw_shelf_bottom_rule, draw_toast,
+    umd_door_close_progress, ErrorSheet, FlyingStickerView, SystemStatus, TitlePickerSheet,
+    UiMetrics, WifiStatus, WorkbenchView,
 };
 
 const FRAME_BUDGET_MS: u32 = 16;
@@ -203,6 +204,7 @@ struct AppState {
     scroll: Spring,
     backdrop: BackdropBlend,
     insert_phase: InsertPhase,
+    exit_hold: ExitHoldState,
     neighbor_reveal: f32,
     screen_fade: ScreenFade,
     overlay: OverlayMode,
@@ -305,6 +307,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         scroll: Spring::new(game_idx as f32, 210.0, 24.0),
         backdrop: BackdropBlend::new(initial_style.backdrop_color, initial_style.accent_color),
         insert_phase,
+        exit_hold: ExitHoldState::new(),
         neighbor_reveal: 0.0,
         screen_fade: ScreenFade::boot_fade_in(),
         overlay: OverlayMode::None,
@@ -337,6 +340,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
                             &renderer,
                         );
                         input.drain();
+                        app.exit_hold.reset();
                         app.osd.resync_silent();
                         app.status = SystemStatus::read_live();
                         app.screen_fade = ScreenFade::wake_fade_in();
@@ -366,7 +370,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         let was_label_printer = matches!(app.overlay, OverlayMode::LabelPrinter(_));
         handle_input(&mut app, &frame, &mut sfx, &mut art_cache);
         poll_label_printer(&mut app, &mut sfx);
-        let committed_print = step_animations(&mut app, dt, &sfx, &mut art_cache);
+        let committed_print = step_animations(&mut app, dt, &frame, &sfx, &mut art_cache);
         sync_theme_font(&mut app, &mut text);
 
         if committed_print {
@@ -472,6 +476,7 @@ fn handle_input(
 
 fn handle_shelf_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank) {
     if frame.just(Action::Menu) {
+        app.exit_hold.reset();
         app.overlay = OverlayMode::Menu {
             page: MenuPage::Root,
             idx: 0,
@@ -481,8 +486,8 @@ fn handle_shelf_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBan
     }
 
     if frame.just(Action::Back) {
-        sfx.play(SoundEffect::Back);
-        app.should_exit = true;
+        app.exit_hold.on_press();
+        sfx.play(SoundEffect::Tick);
         return;
     }
 
@@ -505,12 +510,16 @@ fn handle_shelf_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBan
     }
 
     if frame.triggered(Action::Left) {
+        app.exit_hold.cancel_hold();
         move_game(app, -1, sfx);
     } else if frame.triggered(Action::Right) {
+        app.exit_hold.cancel_hold();
         move_game(app, 1, sfx);
     } else if frame.just(Action::Info) {
+        app.exit_hold.reset();
         open_label_printer(app, sfx);
     } else if frame.just(Action::Confirm) {
+        app.exit_hold.cancel_hold();
         begin_insert_animation(app, sfx);
     }
 }
@@ -1077,8 +1086,29 @@ fn begin_insert_animation(app: &mut AppState, sfx: &SoundBank) {
     };
 }
 
-fn step_animations(app: &mut AppState, dt: f32, sfx: &SoundBank, art_cache: &mut ArtCache) -> bool {
+fn step_animations(
+    app: &mut AppState,
+    dt: f32,
+    frame: &InputFrame,
+    sfx: &SoundBank,
+    art_cache: &mut ArtCache,
+) -> bool {
     app.clock_secs += dt;
+
+    let on_idle_shelf = matches!(app.overlay, OverlayMode::None)
+        && !app.insert_phase.is_busy()
+        && !app.screen_fade.is_powering_off();
+    if on_idle_shelf {
+        let back_held = frame.pressed[Action::Back as usize];
+        if app.exit_hold.step(back_held, dt) {
+            sfx.play(SoundEffect::Back);
+            app.should_exit = true;
+            return false;
+        }
+    } else {
+        app.exit_hold.reset();
+    }
+
     app.scroll.step(dt);
     let count = app.collection.games.len();
     if count > 1 {
@@ -1454,6 +1484,20 @@ fn render_frame(
                 app.game_idx,
                 app.collection.games.len(),
                 app.insert_phase,
+                theme,
+            );
+        }
+
+        let osd_visible = app.osd.active_view().is_some();
+        if app.exit_hold.is_visible() && !app.insert_phase.is_busy() {
+            draw_hold_exit_pill(
+                renderer,
+                text,
+                m,
+                app.exit_hold.progress(),
+                app.exit_hold.alpha(),
+                style.accent_color,
+                osd_visible,
                 theme,
             );
         }

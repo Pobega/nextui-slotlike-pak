@@ -2294,28 +2294,28 @@ const OSD_VOLUME_SVG: &str = include_str!("../../assets/svg/icons/osd_volume.svg
 const OSD_BRIGHTNESS_SVG: &str = include_str!("../../assets/svg/icons/osd_brightness.svg");
 const OSD_COLORTEMP_SVG: &str = include_str!("../../assets/svg/icons/osd_colortemp.svg");
 
-pub fn draw_hardware_osd(
+fn top_hud_osd_height(g: &LayoutGeometry) -> i32 {
+    ((g.height as f32) * 0.088).round().clamp(42.0, 50.0) as i32
+}
+
+fn top_hud_pill_y(g: &LayoutGeometry, osd_visible: bool) -> i32 {
+    if osd_visible {
+        g.header_h + 10 + top_hud_osd_height(g) + 8
+    } else {
+        g.header_h + 10
+    }
+}
+
+fn draw_top_hud_pill_frame(
     renderer: &SdlRenderer,
-    text: &mut TextEngine,
-    art_cache: &mut ArtCache,
-    m: &UiMetrics,
-    osd: &OsdView,
-    accent: Color,
+    pill_x: i32,
+    pill_y: i32,
+    pill_w: i32,
+    pill_h: i32,
+    alpha_u8: u8,
     theme: &Theme,
 ) {
-    let alpha_f = osd.alpha.clamp(0.0, 1.0);
-    let alpha_u8 = (alpha_f * 255.0).round() as u8;
-    if alpha_u8 == 0 {
-        return;
-    }
-
-    let g = m.layout(theme);
-    let pill_w = ((g.width as f32) * 0.44).round().clamp(240.0, 360.0) as i32;
-    let pill_h = ((g.height as f32) * 0.088).round().clamp(42.0, 50.0) as i32;
-    let pill_x = (g.width - pill_w) / 2;
-    let pill_y = g.header_h + 10;
     let radius = pill_h / 2;
-
     let shadow_a = ((alpha_u8 as u32 * 44) / 255) as u8;
     fill_rounded_pill_sdl(
         renderer,
@@ -2347,6 +2347,88 @@ pub fn draw_hardware_osd(
         (radius - 1).max(0),
         theme.overlay_bg.with_alpha(bg_a),
     );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw_hold_exit_pill(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    m: &UiMetrics,
+    progress: f32,
+    alpha: f32,
+    accent: Color,
+    osd_visible: bool,
+    theme: &Theme,
+) {
+    let alpha_u8 = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+    if alpha_u8 == 0 {
+        return;
+    }
+
+    let g = m.layout(theme);
+    let label = "Hold B to exit";
+    let label_size = g.hint_size;
+    let text_w = text.measure_width(label, label_size);
+    let line_h = text.line_height(label_size);
+    let pill_w = (text_w + 48).max(216).min((g.width - g.pad_x * 2).max(160));
+    let pill_h = (line_h + 26).clamp(44, 54);
+    let pill_x = (g.width - pill_w) / 2;
+    let pill_y = top_hud_pill_y(&g, osd_visible);
+
+    draw_top_hud_pill_frame(renderer, pill_x, pill_y, pill_w, pill_h, alpha_u8, theme);
+
+    let fg = theme.text_primary.with_alpha(alpha_u8);
+    let label_y = pill_y + 8;
+    text.draw_ui_centered(renderer, label, g.width / 2, label_y, label_size, fg);
+
+    let track_h = 6;
+    let track_r = track_h / 2;
+    let track_w = (pill_w - 36).max(48);
+    let track_x = pill_x + (pill_w - track_w) / 2;
+    let track_y = pill_y + pill_h - track_h - 9;
+    let track_col = theme
+        .overlay_bg
+        .lerp(theme.text_primary, 0.16)
+        .with_alpha(alpha_u8);
+    fill_rounded_pill_sdl(
+        renderer, track_x, track_y, track_w, track_h, track_r, track_col,
+    );
+
+    let frac = progress.clamp(0.0, 1.0);
+    if frac > 0.005 {
+        let raw_fill_w = ((track_w as f32) * frac).round() as i32;
+        if raw_fill_w > 0 {
+            let fill_w = raw_fill_w.max(track_h).min(track_w);
+            let fill_col = theme.resolved_accent(accent).with_alpha(alpha_u8);
+            fill_rounded_pill_sdl(
+                renderer, track_x, track_y, fill_w, track_h, track_r, fill_col,
+            );
+        }
+    }
+}
+
+pub fn draw_hardware_osd(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    art_cache: &mut ArtCache,
+    m: &UiMetrics,
+    osd: &OsdView,
+    accent: Color,
+    theme: &Theme,
+) {
+    let alpha_f = osd.alpha.clamp(0.0, 1.0);
+    let alpha_u8 = (alpha_f * 255.0).round() as u8;
+    if alpha_u8 == 0 {
+        return;
+    }
+
+    let g = m.layout(theme);
+    let pill_w = ((g.width as f32) * 0.44).round().clamp(240.0, 360.0) as i32;
+    let pill_h = top_hud_osd_height(&g);
+    let pill_x = (g.width - pill_w) / 2;
+    let pill_y = top_hud_pill_y(&g, false);
+
+    draw_top_hud_pill_frame(renderer, pill_x, pill_y, pill_w, pill_h, alpha_u8, theme);
 
     let fg = theme.text_primary.with_alpha(alpha_u8);
     let fill_col = theme.resolved_accent(accent).with_alpha(alpha_u8);
