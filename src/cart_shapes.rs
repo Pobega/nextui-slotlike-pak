@@ -18,6 +18,7 @@ const NGP_SHELL_SVG: &str = include_str!("../assets/svg/carts/ngp.svg");
 const WONDERSWAN_SHELL_SVG: &str = include_str!("../assets/svg/carts/wonderswan.svg");
 const DS_SHELL_SVG: &str = include_str!("../assets/svg/carts/ds.svg");
 const ATARI_SHELL_SVG: &str = include_str!("../assets/svg/carts/atari.svg");
+const ATARI_BACK_SHELL_SVG: &str = include_str!("../assets/svg/carts/atari_back.svg");
 const MSX_SHELL_SVG: &str = include_str!("../assets/svg/carts/msx.svg");
 const VIRTUALBOY_SHELL_SVG: &str = include_str!("../assets/svg/carts/virtualboy.svg");
 const MVS_SHELL_SVG: &str = include_str!("../assets/svg/carts/mvs.svg");
@@ -60,6 +61,31 @@ fn svg_shell_template(shape: MediaShape) -> &'static str {
 fn render_svg_shell(
     canvas: &mut PixelCanvas,
     shape: MediaShape,
+    bx: i32,
+    by: i32,
+    bw: i32,
+    bh: i32,
+    base: Color,
+    finish: ShellFinish,
+    ink_pair: Option<(Color, Color)>,
+) {
+    render_svg_shell_template(
+        canvas,
+        svg_shell_template(shape),
+        bx,
+        by,
+        bw,
+        bh,
+        base,
+        finish,
+        ink_pair,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_svg_shell_template(
+    canvas: &mut PixelCanvas,
+    template: &str,
     bx: i32,
     by: i32,
     bw: i32,
@@ -149,7 +175,7 @@ fn render_svg_shell(
     let ic_chip_hex = color_hex(pal.ic_chip);
 
     let svg = apply_tokens(
-        svg_shell_template(shape),
+        template,
         &[
             ("SHELL_TOP", &shell_top_hex),
             ("SHELL", &shell_hex),
@@ -627,6 +653,38 @@ pub fn render_ink_shell(
         Some((paper, ink)),
     );
     default_label_bounds(shape, bx, by, bw, bh)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn render_atari_back_shell(
+    canvas: &mut PixelCanvas,
+    style: &MediaStyle,
+    finish: ShellFinish,
+    bx: i32,
+    by: i32,
+    bw: i32,
+    bh: i32,
+    ink_pair: Option<(Color, Color)>,
+) -> LabelBounds {
+    let base = ink_pair.map_or(style.shell_color, |(paper, _)| paper);
+    render_svg_shell_template(
+        canvas,
+        ATARI_BACK_SHELL_SVG,
+        bx,
+        by,
+        bw,
+        bh,
+        base,
+        finish,
+        ink_pair,
+    );
+    LabelBounds::uniform(
+        bx + (bw as f32 * 0.065).round() as i32,
+        by + (bh as f32 * 0.025).round() as i32,
+        (bw as f32 * 0.87).round() as i32,
+        (bh as f32 * 0.115).round() as i32,
+        2.5,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]

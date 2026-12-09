@@ -4,8 +4,9 @@ use std::path::Path;
 use image::RgbaImage;
 
 use crate::cart_shapes::{
-    default_label_bounds, draw_ink_mono_interior, draw_post_label_overlay, render_ink_shell,
-    render_shaded_shell, rounded_rect_4_sdf, rounded_rect_sdf, LabelBounds, ShellFinish,
+    default_label_bounds, draw_ink_mono_interior, draw_post_label_overlay, render_atari_back_shell,
+    render_ink_shell, render_shaded_shell, rounded_rect_4_sdf, rounded_rect_sdf, LabelBounds,
+    ShellFinish,
 };
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
@@ -33,6 +34,8 @@ pub enum MediaRenderVariant {
     Standard,
     InkColor,
     InkMono,
+    StandardBack,
+    InkBack,
 }
 
 pub struct RenderedCart {
@@ -829,7 +832,10 @@ pub fn render_cartridge_with_art_override(
     let height = BASE_CART_HEIGHT;
     let width = ((height as f32) * style.aspect_ratio).round() as i32;
 
-    if variant != MediaRenderVariant::InkMono {
+    if matches!(
+        variant,
+        MediaRenderVariant::Standard | MediaRenderVariant::InkColor
+    ) {
         if let Some(shell_path) = theme.media_override_path(&game.system_tag, style.shape) {
             if let Some((shell_rgba, sw, sh)) = load_image_rgba(&shell_path) {
                 return render_custom_shell_cart(
@@ -861,6 +867,12 @@ pub fn render_cartridge_with_art_override(
         }
         MediaRenderVariant::InkMono => {
             render_ink_cartridge(game, text_engine, theme, &style, false, None)
+        }
+        MediaRenderVariant::StandardBack => {
+            render_atari_back_cartridge(game, text_engine, theme, &style, false)
+        }
+        MediaRenderVariant::InkBack => {
+            render_atari_back_cartridge(game, text_engine, theme, &style, true)
         }
     }
 }
@@ -1320,6 +1332,82 @@ fn draw_fallback_label(
         id_size,
         LABEL_MUTED_INK,
     );
+}
+
+fn render_atari_back_cartridge(
+    game: &GameEntry,
+    text_engine: &TextEngine,
+    theme: &Theme,
+    style: &MediaStyle,
+    is_ink: bool,
+) -> RenderedCart {
+    let height = BASE_CART_HEIGHT;
+    let width = ((height as f32) * style.aspect_ratio).round() as i32;
+    let mut canvas = PixelCanvas::new(width, height);
+
+    let pad = 4;
+    let bx = pad;
+    let by = pad;
+    let bw = width - pad * 2;
+    let bh = height - pad * 2;
+
+    let paper = if theme.console_body.a > 0 {
+        theme.console_body
+    } else {
+        EDITORIAL_PAPER
+    };
+    let ink = if theme.console_outline.a > 0 {
+        theme.console_outline
+    } else {
+        EDITORIAL_INK
+    };
+
+    let ink_pair = is_ink.then_some((paper, ink));
+    let finish = if is_ink {
+        ShellFinish::EditorialInk
+    } else {
+        ShellFinish::from_layout(theme.layout)
+    };
+    let end_label_rect =
+        render_atari_back_shell(&mut canvas, style, finish, bx, by, bw, bh, ink_pair);
+
+    let (label_fill, border_col, text_col) = if is_ink {
+        (paper, ink, ink)
+    } else {
+        (
+            style.accent_color.lerp(LABEL_PAPER_COLOR, 0.22),
+            shift_color(style.shell_color, -26),
+            LABEL_PAPER_COLOR,
+        )
+    };
+    canvas.fill_stroke_label(&end_label_rect, 1.3, label_fill, border_col);
+
+    let max_text_w = (end_label_rect.w - 10).max(16);
+    let mut font_size = 11.5;
+    while font_size > 8.0 && text_engine.measure_width(&game.title, font_size) > max_text_w {
+        font_size -= 0.5;
+    }
+    let display_title = text_engine.truncate_to_width(&game.title, font_size, max_text_w);
+    let text_w = text_engine.measure_width(&display_title, font_size);
+    let text_x = end_label_rect.x + (end_label_rect.w - text_w) / 2;
+    let center_y = end_label_rect.y + end_label_rect.h / 2;
+    let text_y = center_y - text_engine.visual_center_offset_y(&display_title, font_size);
+    text_engine.draw_into_rgba(
+        &mut canvas.data,
+        canvas.width,
+        canvas.height,
+        &display_title,
+        text_x,
+        text_y,
+        font_size,
+        text_col,
+    );
+
+    RenderedCart {
+        width,
+        height,
+        rgba: canvas.data,
+    }
 }
 
 fn draw_sms_grid_lines(canvas: &mut PixelCanvas, rect: &LabelBounds, col: Color) {
@@ -2840,6 +2928,23 @@ pub fn render_sample_pack(out_dir: &Path) -> Result<(), String> {
                         .get(ThemeRegistry::builtin_only().find_index("editorial-ink")),
                 ),
                 &out_dir.join("PSP_umd_ink.png"),
+            )?;
+        } else if tag == "A2600" {
+            let themes = ThemeRegistry::builtin_only();
+            let zen = themes.get(themes.find_index("single-zen"));
+            let ink = themes.get(themes.find_index("editorial-ink"));
+            save_rendered_png(
+                render_cartridge_for_theme(
+                    &entry,
+                    &text_engine,
+                    zen,
+                    MediaRenderVariant::StandardBack,
+                ),
+                &out_dir.join("A2600_back.png"),
+            )?;
+            save_rendered_png(
+                render_cartridge_for_theme(&entry, &text_engine, ink, MediaRenderVariant::InkBack),
+                &out_dir.join("A2600_back_ink.png"),
             )?;
         }
     }

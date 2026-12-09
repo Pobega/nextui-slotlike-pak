@@ -142,6 +142,13 @@ pub fn focused_cart_variant(theme: &Theme) -> MediaRenderVariant {
     }
 }
 
+pub fn focused_cart_back_variant(theme: &Theme) -> MediaRenderVariant {
+    match theme.layout {
+        LayoutMode::EditorialInk => MediaRenderVariant::InkBack,
+        _ => MediaRenderVariant::StandardBack,
+    }
+}
+
 pub fn neighbor_cart_variant(theme: &Theme) -> MediaRenderVariant {
     match theme.layout {
         LayoutMode::EditorialInk => MediaRenderVariant::InkMono,
@@ -745,26 +752,35 @@ impl ArtCache {
         game: &GameEntry,
         theme: &Theme,
     ) {
-        let variant = focused_cart_variant(theme);
-        let key = CartCacheKey {
-            game_id: game.id.clone(),
-            theme_id: theme.cache_key(),
-            variant,
-        };
-        if self.slots.contains(&key) {
-            return;
-        }
-        let rendered = render_cartridge_for_theme(game, text_engine, theme, variant);
-        if let Ok(tex) =
-            renderer.create_texture_from_rgba(rendered.width, rendered.height, &rendered.rgba)
-        {
-            self.slots.put(
-                key,
-                CachedCart {
-                    tex,
-                    uploaded_at_ms: None,
-                },
-            );
+        for variant in [
+            focused_cart_variant(theme),
+            focused_cart_back_variant(theme),
+        ] {
+            if variant == focused_cart_back_variant(theme)
+                && !MediaStyle::for_game(game).shape.flips_to_back_on_insert()
+            {
+                continue;
+            }
+            let key = CartCacheKey {
+                game_id: game.id.clone(),
+                theme_id: theme.cache_key(),
+                variant,
+            };
+            if self.slots.contains(&key) {
+                continue;
+            }
+            let rendered = render_cartridge_for_theme(game, text_engine, theme, variant);
+            if let Ok(tex) =
+                renderer.create_texture_from_rgba(rendered.width, rendered.height, &rendered.rgba)
+            {
+                self.slots.put(
+                    key,
+                    CachedCart {
+                        tex,
+                        uploaded_at_ms: None,
+                    },
+                );
+            }
         }
     }
 
@@ -850,6 +866,15 @@ impl ArtCache {
         self.enqueue_cart(focused, theme, focus_variant, &font, true);
 
         let style = MediaStyle::for_game(focused);
+        if style.shape.flips_to_back_on_insert() {
+            self.enqueue_cart(
+                focused,
+                theme,
+                focused_cart_back_variant(theme),
+                &font,
+                true,
+            );
+        }
         if style.shape.is_disc_based() {
             self.enqueue_disc(focused, theme, &font);
         }

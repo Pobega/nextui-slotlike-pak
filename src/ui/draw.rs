@@ -2,7 +2,7 @@ use std::fs;
 
 use image::RgbaImage;
 
-use crate::art_cache::ArtCache;
+use crate::art_cache::{focused_cart_back_variant, ArtCache};
 use crate::cart_renderer::{
     disc_well_layout, normalized_label_target, MediaRenderVariant, PixelCanvas,
 };
@@ -592,6 +592,129 @@ pub fn draw_header(
     );
 }
 
+const CART_PAD_RATIO: f32 = 4.0 / 220.0;
+const CART_SLAB_THICKNESS_RATIO: f32 = 0.095;
+
+struct FlipSlabProjection {
+    face_dst_x: f32,
+    face_dst_w: f32,
+    draw_face: bool,
+    face_shade: f32,
+    edge_x: i32,
+    edge_w: i32,
+    footprint_w: f32,
+    highlight_on_left: bool,
+}
+
+fn project_flip_slab(cx: f32, full_w: f32, full_h: f32, yaw_deg: f32) -> FlipSlabProjection {
+    let rad = yaw_deg.to_radians();
+    let face_cos = rad.cos().abs();
+    let sin_a = rad.sin().abs();
+    let pad = full_h * CART_PAD_RATIO;
+    let shell_w = (full_w - 2.0 * pad).max(4.0);
+    let thickness = (shell_w * CART_SLAB_THICKNESS_RATIO).clamp(8.0, 18.0);
+    let half_face = 0.5 * shell_w * face_cos;
+    let half_t = 0.5 * thickness * sin_a;
+    let draw_face = face_cos >= 0.02;
+    let tuck = if draw_face { 2.0 } else { 0.0 };
+
+    let is_front = yaw_deg < 90.0;
+    let face_cx = if is_front { cx + half_t } else { cx - half_t };
+    let face_dst_w = full_w * face_cos;
+    let face_dst_x = face_cx - face_dst_w * 0.5;
+
+    let (edge_left, edge_right) = if is_front {
+        (cx - half_face - half_t, cx - half_face + half_t + tuck)
+    } else {
+        (cx + half_face - half_t - tuck, cx + half_face + half_t)
+    };
+    let edge_x = edge_left.round() as i32;
+    let edge_w = (edge_right.round() as i32 - edge_x).max(1);
+
+    FlipSlabProjection {
+        face_dst_x,
+        face_dst_w,
+        draw_face,
+        face_shade: 1.0 - (1.0 - face_cos) * 0.30,
+        edge_x,
+        edge_w,
+        footprint_w: shell_w * face_cos + thickness * sin_a,
+        highlight_on_left: !is_front,
+    }
+}
+
+fn draw_flip_slab_edge(
+    renderer: &SdlRenderer,
+    proj: &FlipSlabProjection,
+    dst_y: f32,
+    full_h: f32,
+    alpha_u8: u8,
+    theme: &Theme,
+) {
+    let pad = full_h * CART_PAD_RATIO;
+    let edge_y = (dst_y + pad + 1.5).round() as i32;
+    let edge_h = (full_h - 2.0 * pad - 3.0).max(2.0).round() as i32;
+
+    if theme.layout == LayoutMode::EditorialInk {
+        renderer.fill_rect(
+            SdlRect {
+                x: proj.edge_x,
+                y: edge_y,
+                w: proj.edge_w,
+                h: edge_h,
+            },
+            theme.console_outline.with_alpha(alpha_u8),
+        );
+        if proj.edge_w >= 4 && edge_h >= 4 {
+            renderer.fill_rect(
+                SdlRect {
+                    x: proj.edge_x + 1,
+                    y: edge_y + 1,
+                    w: proj.edge_w - 2,
+                    h: edge_h - 2,
+                },
+                theme.console_body.with_alpha(alpha_u8),
+            );
+        }
+        return;
+    }
+
+    renderer.fill_rect(
+        SdlRect {
+            x: proj.edge_x,
+            y: edge_y,
+            w: proj.edge_w,
+            h: edge_h,
+        },
+        Color::rgba(18, 20, 24, alpha_u8),
+    );
+    if proj.edge_w >= 3 && edge_h >= 3 {
+        renderer.fill_rect(
+            SdlRect {
+                x: proj.edge_x + 1,
+                y: edge_y + 1,
+                w: proj.edge_w - 2,
+                h: edge_h - 2,
+            },
+            Color::rgba(46, 49, 56, alpha_u8),
+        );
+        let hx = if proj.highlight_on_left {
+            proj.edge_x + 1
+        } else {
+            proj.edge_x + proj.edge_w - 2
+        };
+        renderer.fill_rect(
+            SdlRect {
+                x: hx,
+                y: edge_y + 2,
+                w: 1,
+                h: (edge_h - 4).max(1),
+            },
+            Color::rgba(74, 78, 88, alpha_u8),
+        );
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn draw_carousel(
     renderer: &SdlRenderer,
@@ -618,96 +741,118 @@ pub fn draw_carousel(
         .get(focused_idx)
         .map(|entry| MediaStyle::for_game(entry).shape);
     let flips_on_insert = focused_shape.is_some_and(MediaShape::flips_on_insert);
+    let flips_to_back = focused_shape.is_some_and(MediaShape::flips_to_back_on_insert);
     let rise = console_rise_progress(insert_phase);
-    let lift_offset = if flips_on_insert { 26.0 } else { 22.0 };
+    let lift_offset = if flips_on_insert || flips_to_back {
+        26.0
+    } else {
+        22.0
+    };
     let cart_drop_target = focused_pose.map_or(g.height as f32 * 0.42, |fp| {
         let shape = focused_shape.unwrap_or(MediaShape::GenericCart);
         let seated_bottom = seated_cart_bottom_y(&g, shape, fp.draw_h);
         (seated_bottom - fp.bottom_y + lift_offset).max(60.0)
     });
 
-    let (neighbor_alpha, focus_lift_extra, focus_drop_y, focus_angle_extra, disc_pose) =
-        match insert_phase {
-            InsertPhase::Idle => (1.0f32, 0.0f32, 0.0f32, 0.0f32, None),
-            InsertPhase::Inserting {
-                kind: LaunchAnimKind::Cartridge,
-                elapsed,
-                total,
-                ..
-            } => {
-                let p = normalized_progress(elapsed, total);
-                let n_alpha = (1.0 - p * 3.2).clamp(0.0, 1.0);
-                if flips_on_insert {
-                    if p < 0.44 {
-                        let t = p / 0.44;
-                        let lift_k = ease_out_cubic(t);
-                        let flip_k = ease_in_out_cubic(t);
-                        (n_alpha, -26.0 * lift_k, 0.0, 180.0 * flip_k, None)
-                    } else {
-                        let k = ease_in_cubic(((p - 0.44) / 0.40).clamp(0.0, 1.0));
-                        (n_alpha, -26.0, k * cart_drop_target, 180.0, None)
-                    }
-                } else if p < 0.34 {
-                    let k = ease_out_cubic(p / 0.34);
-                    (n_alpha, -22.0 * k, 0.0, 0.0, None)
+    let (
+        neighbor_alpha,
+        focus_lift_extra,
+        focus_drop_y,
+        focus_angle_extra,
+        focus_yaw_deg,
+        disc_pose,
+    ) = match insert_phase {
+        InsertPhase::Idle => (1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, None),
+        InsertPhase::Inserting {
+            kind: LaunchAnimKind::Cartridge,
+            elapsed,
+            total,
+            ..
+        } => {
+            let p = normalized_progress(elapsed, total);
+            let n_alpha = (1.0 - p * 3.2).clamp(0.0, 1.0);
+            if flips_on_insert || flips_to_back {
+                if p < 0.44 {
+                    let t = p / 0.44;
+                    let lift_k = ease_out_cubic(t);
+                    let flip_k = ease_in_out_cubic(t);
+                    let rot = if flips_on_insert { 180.0 * flip_k } else { 0.0 };
+                    let yaw = if flips_to_back { 180.0 * flip_k } else { 0.0 };
+                    (n_alpha, -26.0 * lift_k, 0.0, rot, yaw, None)
                 } else {
-                    let k = ease_in_cubic(((p - 0.34) / 0.46).clamp(0.0, 1.0));
-                    (n_alpha, -22.0, k * cart_drop_target, 0.0, None)
+                    let k = ease_in_cubic(((p - 0.44) / 0.40).clamp(0.0, 1.0));
+                    let rot = if flips_on_insert { 180.0 } else { 0.0 };
+                    let yaw = if flips_to_back { 180.0 } else { 0.0 };
+                    (n_alpha, -26.0, k * cart_drop_target, rot, yaw, None)
                 }
+            } else if p < 0.34 {
+                let k = ease_out_cubic(p / 0.34);
+                (n_alpha, -22.0 * k, 0.0, 0.0, 0.0, None)
+            } else {
+                let k = ease_in_cubic(((p - 0.34) / 0.46).clamp(0.0, 1.0));
+                (n_alpha, -22.0, k * cart_drop_target, 0.0, 0.0, None)
             }
-            InsertPhase::PreviewHold {
-                kind: LaunchAnimKind::Cartridge,
-                ..
-            } => {
-                let angle = if flips_on_insert { 180.0 } else { 0.0 };
-                let lift = if flips_on_insert { -26.0 } else { -22.0 };
-                (0.0, lift, cart_drop_target, angle, None)
-            }
-            InsertPhase::Ejecting {
-                kind: LaunchAnimKind::Cartridge,
-                elapsed,
-                total,
-                ..
-            } => {
-                let p = normalized_progress(elapsed, total);
-                let lift_offset = if flips_on_insert { 26.0 } else { 22.0 };
-                let eject_start_drop = (cart_drop_target - lift_offset).max(0.0);
-                if flips_on_insert {
-                    if p < 0.56 {
-                        let k = ease_out_cubic(p / 0.56);
-                        (0.0, 0.0, (1.0 - k) * eject_start_drop, 180.0, None)
-                    } else {
-                        let t = ((p - 0.56) / 0.44).clamp(0.0, 1.0);
-                        let unflip = 180.0 * (1.0 - ease_in_out_cubic(t));
-                        (t, 0.0, 0.0, unflip, None)
-                    }
-                } else if p < 0.65 {
-                    let k = ease_out_cubic(p / 0.65);
-                    (0.0, 0.0, (1.0 - k) * eject_start_drop, 0.0, None)
+        }
+        InsertPhase::PreviewHold {
+            kind: LaunchAnimKind::Cartridge,
+            ..
+        } => {
+            let angle = if flips_on_insert { 180.0 } else { 0.0 };
+            let yaw = if flips_to_back { 180.0 } else { 0.0 };
+            let lift = if flips_on_insert || flips_to_back {
+                -26.0
+            } else {
+                -22.0
+            };
+            (0.0, lift, cart_drop_target, angle, yaw, None)
+        }
+        InsertPhase::Ejecting {
+            kind: LaunchAnimKind::Cartridge,
+            elapsed,
+            total,
+            ..
+        } => {
+            let p = normalized_progress(elapsed, total);
+            let eject_start_drop = (cart_drop_target - lift_offset).max(0.0);
+            if flips_on_insert || flips_to_back {
+                if p < 0.56 {
+                    let k = ease_out_cubic(p / 0.56);
+                    let rot = if flips_on_insert { 180.0 } else { 0.0 };
+                    let yaw = if flips_to_back { 180.0 } else { 0.0 };
+                    (0.0, 0.0, (1.0 - k) * eject_start_drop, rot, yaw, None)
                 } else {
-                    let n_alpha = ((p - 0.65) / 0.35).clamp(0.0, 1.0);
-                    (n_alpha, 0.0, 0.0, 0.0, None)
+                    let t = ((p - 0.56) / 0.44).clamp(0.0, 1.0);
+                    let unflip = 180.0 * (1.0 - ease_in_out_cubic(t));
+                    let rot = if flips_on_insert { unflip } else { 0.0 };
+                    let yaw = if flips_to_back { unflip } else { 0.0 };
+                    (t, 0.0, 0.0, rot, yaw, None)
                 }
+            } else if p < 0.65 {
+                let k = ease_out_cubic(p / 0.65);
+                (0.0, 0.0, (1.0 - k) * eject_start_drop, 0.0, 0.0, None)
+            } else {
+                let n_alpha = ((p - 0.65) / 0.35).clamp(0.0, 1.0);
+                (n_alpha, 0.0, 0.0, 0.0, 0.0, None)
             }
-            InsertPhase::Inserting {
-                kind: LaunchAnimKind::Disc,
-                ..
-            }
-            | InsertPhase::PreviewHold {
-                kind: LaunchAnimKind::Disc,
-                ..
-            }
-            | InsertPhase::Ejecting {
-                kind: LaunchAnimKind::Disc,
-                ..
-            } => {
-                let drop_dist =
-                    compute_focused_disc_drop_dist(&g, games, focused_idx, focused_pose);
-                let pose = compute_disc_anim_pose(insert_phase, drop_dist);
-                let n_alpha = pose.as_ref().map_or(1.0, |d| d.neighbor_alpha);
-                (n_alpha, 0.0, 0.0, 0.0, pose)
-            }
-        };
+        }
+        InsertPhase::Inserting {
+            kind: LaunchAnimKind::Disc,
+            ..
+        }
+        | InsertPhase::PreviewHold {
+            kind: LaunchAnimKind::Disc,
+            ..
+        }
+        | InsertPhase::Ejecting {
+            kind: LaunchAnimKind::Disc,
+            ..
+        } => {
+            let drop_dist = compute_focused_disc_drop_dist(&g, games, focused_idx, focused_pose);
+            let pose = compute_disc_anim_pose(insert_phase, drop_dist);
+            let n_alpha = pose.as_ref().map_or(1.0, |d| d.neighbor_alpha);
+            (n_alpha, 0.0, 0.0, 0.0, 0.0, pose)
+        }
+    };
 
     for pose in poses {
         let game = &games[pose.idx];
@@ -730,8 +875,14 @@ pub fn draw_carousel(
         }
 
         let priority = pose.abs_dist < 1.5;
+        let show_back = is_focused && focus_yaw_deg >= 90.0;
+        let active_variant = if show_back {
+            focused_cart_back_variant(theme)
+        } else {
+            pose.variant
+        };
         let Some((tex, card_fade)) =
-            cache.get_or_render_with_fade(text, game, theme, pose.variant, priority, now_ms)
+            cache.get_or_render_with_fade(text, game, theme, active_variant, priority, now_ms)
         else {
             continue;
         };
@@ -751,7 +902,14 @@ pub fn draw_carousel(
         let lift_y = if is_focused { focus_lift_extra } else { 0.0 };
         let drop_y = if is_focused { focus_drop_y } else { 0.0 };
         let dst_y = pose.bottom_y - pose.draw_h + lift_y + drop_y;
-        let dst_x = pose.cx - pose.draw_w * 0.5;
+        let is_turning_midflip = is_focused && focus_yaw_deg > 0.5 && focus_yaw_deg < 179.5;
+        let slab = is_turning_midflip
+            .then(|| project_flip_slab(pose.cx, pose.draw_w, pose.draw_h, focus_yaw_deg));
+        let dst_x = slab
+            .as_ref()
+            .map_or(pose.cx - pose.draw_w * 0.5, |p| p.face_dst_x);
+        let draw_w = slab.as_ref().map_or(pose.draw_w, |p| p.face_dst_w);
+        let shadow_w = slab.as_ref().map_or(pose.draw_w, |p| p.footprint_w) * 0.84;
 
         if drop_y <= 6.0
             && pose.shadow_alpha > 0.01
@@ -761,7 +919,7 @@ pub fn draw_carousel(
                 renderer,
                 pose.cx as i32,
                 pose.bottom_y as i32 + 1,
-                (pose.draw_w * 0.84) as i32,
+                shadow_w as i32,
                 pose.shadow_alpha * reveal,
             );
         }
@@ -777,21 +935,29 @@ pub fn draw_carousel(
             }));
         }
 
-        tex.set_alpha((alpha_f * 255.0).round() as u8);
-        let tint = (pose.tint * 255.0).round().clamp(0.0, 255.0) as u8;
-        tex.set_color_mod(tint, tint, tint);
-        let dst = SdlFRect {
-            x: dst_x,
-            y: dst_y,
-            w: pose.draw_w,
-            h: pose.draw_h,
-        };
-        let center = SdlFPoint {
-            x: pose.draw_w * 0.5,
-            y: pose.draw_h * 0.5,
-        };
-        let render_angle = pose.angle_deg + if is_focused { focus_angle_extra } else { 0.0 };
-        renderer.copy_ex_f(tex, dst, render_angle as f64, Some(center));
+        let alpha_u8 = (alpha_f * 255.0).round() as u8;
+        if let Some(proj) = &slab {
+            draw_flip_slab_edge(renderer, proj, dst_y, pose.draw_h, alpha_u8, theme);
+        }
+
+        if slab.as_ref().is_none_or(|p| p.draw_face) {
+            tex.set_alpha(alpha_u8);
+            let flip_shade = slab.as_ref().map_or(1.0, |p| p.face_shade);
+            let tint = (pose.tint * flip_shade * 255.0).round().clamp(0.0, 255.0) as u8;
+            tex.set_color_mod(tint, tint, tint);
+            let dst = SdlFRect {
+                x: dst_x,
+                y: dst_y,
+                w: draw_w,
+                h: pose.draw_h,
+            };
+            let center = SdlFPoint {
+                x: draw_w * 0.5,
+                y: pose.draw_h * 0.5,
+            };
+            let render_angle = pose.angle_deg + if is_focused { focus_angle_extra } else { 0.0 };
+            renderer.copy_ex_f(tex, dst, render_angle as f64, Some(center));
+        }
 
         if slot_clip {
             renderer.set_clip_rect(None);

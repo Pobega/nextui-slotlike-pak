@@ -98,6 +98,7 @@ const CONSOLE_SAMPLES: &[(&str, &str)] = &[
     ("PSP", "Lumines"),
     ("MVS", "Metal Slug 3"),
     ("PICO", "Celeste Classic"),
+    ("SATURN", "Nights into Dreams"),
 ];
 
 pub fn render_all_console_screenshots(out_dir: &Path) -> Result<Vec<PathBuf>, String> {
@@ -206,7 +207,13 @@ fn render_console_closeup(text: &TextEngine, theme: &Theme, game: &GameEntry) ->
             slot_clip_y,
         );
     } else {
-        let variant = if theme.layout == LayoutMode::EditorialInk {
+        let variant = if style.shape.flips_to_back_on_insert() {
+            if theme.layout == LayoutMode::EditorialInk {
+                MediaRenderVariant::InkBack
+            } else {
+                MediaRenderVariant::StandardBack
+            }
+        } else if theme.layout == LayoutMode::EditorialInk {
             MediaRenderVariant::InkColor
         } else {
             MediaRenderVariant::Standard
