@@ -225,7 +225,9 @@ pub fn shape_from_tag(tag: &str) -> MediaShape {
     match upper.as_str() {
         "GB" | "SGB" | "DMG" | "GAMBATTE" | "SAMEBOY" => MediaShape::GameBoy,
         "GBC" | "TGBDUAL" => MediaShape::GameBoyColor,
-        "GBA" | "MGBA" | "ARMGBA" | "GPSP" | "VBA" | "VBAM" => MediaShape::GameBoyAdvance,
+        "GBA" | "MGBA" | "ARMGBA" | "ARQGBA" | "GPSP" | "VBA" | "VBAM" => {
+            MediaShape::GameBoyAdvance
+        }
         "NES" | "FC" | "FCEUMM" | "NESTOPIA" => MediaShape::Nes,
         "FDS" => MediaShape::FamicomDisk,
         "SNES" | "SFC" | "SUPA" | "SNES9X" | "ARMSNES" | "BSNES" => MediaShape::Snes,

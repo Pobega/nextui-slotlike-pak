@@ -75,7 +75,9 @@ pub fn resolve_system_by_tag(tag: &str, system_name: &str, rom_path: &Path) -> O
         "GB" | "DMG" | "GAMBATTE" | "SAMEBOY" => Some(SystemSpec::cartridge(9)),
         "SGB" => Some(SystemSpec::cartridge(127)),
         "GBC" | "TGBDUAL" => Some(SystemSpec::cartridge(10)),
-        "GBA" | "MGBA" | "ARMGBA" | "GPSP" | "VBA" | "VBAM" => Some(SystemSpec::cartridge(12)),
+        "GBA" | "MGBA" | "ARMGBA" | "ARQGBA" | "GPSP" | "VBA" | "VBAM" => {
+            Some(SystemSpec::cartridge(12))
+        }
         "FC" | "NES" | "FCEUMM" | "NESTOPIA" => Some(SystemSpec::cartridge(3)),
         "FDS" => Some(SystemSpec::floppy(106)),
         "SFC" | "SNES" | "SUPA" | "SNES9X" | "ARMSNES" | "BSNES" => Some(SystemSpec::cartridge(4)),
@@ -268,6 +270,10 @@ mod tests {
         );
         assert_eq!(
             spec_for("ARMGBA", "Game Boy Advance", "/roms/ARMGBA/golden.gba"),
+            Some(SystemSpec::cartridge(12))
+        );
+        assert_eq!(
+            spec_for("ARQGBA", "Game Boy Advance", "/roms/ARQGBA/minish.gba"),
             Some(SystemSpec::cartridge(12))
         );
         assert_eq!(

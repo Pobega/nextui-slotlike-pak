@@ -938,6 +938,7 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
     use nextui_slotlike::media_style::{shape_from_tag, ConsoleDeckKind, MediaShape};
 
     assert_eq!(shape_from_tag("ARMGBA"), MediaShape::GameBoyAdvance);
+    assert_eq!(shape_from_tag("ARQGBA"), MediaShape::GameBoyAdvance);
     assert_eq!(shape_from_tag("GPSP"), MediaShape::GameBoyAdvance);
     assert_eq!(shape_from_tag("MGBA"), MediaShape::GameBoyAdvance);
     assert_eq!(shape_from_tag("ARMSNES"), MediaShape::Snes);
@@ -973,6 +974,7 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
     assert_eq!(shape_from_tag("MYGBA"), MediaShape::GameBoyAdvance);
     assert_eq!(shape_from_tag("SNES2005"), MediaShape::Snes);
     assert_eq!(shape_from_tag("armgba"), MediaShape::GameBoyAdvance);
+    assert_eq!(shape_from_tag("arqgba"), MediaShape::GameBoyAdvance);
 
     assert_eq!(
         MediaShape::Snes.console_deck_kind(),
