@@ -397,8 +397,8 @@ pub fn console_rise_progress(phase: InsertPhase) -> f32 {
             ..
         } => {
             let p = normalized_progress(elapsed, total);
-            if p < 0.36 {
-                ease_out_cubic(p / 0.36)
+            if p < 0.24 {
+                ease_out_cubic(p / 0.24)
             } else {
                 1.0
             }
@@ -424,29 +424,18 @@ pub fn console_rise_progress(phase: InsertPhase) -> f32 {
             ..
         } => {
             let p = normalized_progress(elapsed, total);
-            if p < 0.72 {
+            if p < 0.74 {
                 1.0
             } else {
-                1.0 - ease_in_cubic((p - 0.72) / 0.28)
+                1.0 - ease_in_cubic((p - 0.74) / 0.26)
             }
         }
     }
 }
 
-pub fn console_rise_y_offset(
-    g: &LayoutGeometry,
-    theme: &Theme,
-    shape: MediaShape,
-    rise: f32,
-) -> i32 {
+pub fn console_rise_y_offset(g: &LayoutGeometry, shape: MediaShape, rise: f32) -> i32 {
     let console_h = console_height_for_shape(g, shape);
-    let lid_overhang = if let Some(layout) = clamshell_layout(g, theme, shape) {
-        let open_proj = project_clamshell_lid(&layout, CLAMSHELL_OPEN_ANGLE_DEG, 0.0);
-        (layout.deck_y as f32 - open_proj.y).max(0.0)
-    } else {
-        0.0
-    };
-    let travel = console_h as f32 + 12.0 + lid_overhang;
+    let travel = console_h as f32 + 12.0;
     ((1.0 - rise) * travel).round() as i32
 }
 
@@ -479,7 +468,7 @@ pub fn console_led_active(phase: InsertPhase, shape: MediaShape) -> bool {
 
 pub fn clamshell_lid_angle_deg(phase: InsertPhase) -> f32 {
     match phase {
-        InsertPhase::Idle => CLAMSHELL_OPEN_ANGLE_DEG,
+        InsertPhase::Idle => 0.0,
         InsertPhase::Inserting {
             kind: LaunchAnimKind::Disc,
             elapsed,
@@ -487,7 +476,11 @@ pub fn clamshell_lid_angle_deg(phase: InsertPhase) -> f32 {
             ..
         } => {
             let p = normalized_progress(elapsed, total);
-            if p < 0.72 {
+            if p < 0.16 {
+                0.0
+            } else if p < 0.34 {
+                CLAMSHELL_OPEN_ANGLE_DEG * ease_out_cubic(((p - 0.16) / 0.18).clamp(0.0, 1.0))
+            } else if p < 0.72 {
                 CLAMSHELL_OPEN_ANGLE_DEG
             } else if p >= 0.92 {
                 0.0
@@ -507,14 +500,18 @@ pub fn clamshell_lid_angle_deg(phase: InsertPhase) -> f32 {
             ..
         } => {
             let p = normalized_progress(elapsed, total);
-            if p < 0.20 {
-                let k = ease_out_cubic((p / 0.20).clamp(0.0, 1.0));
-                CLAMSHELL_OPEN_ANGLE_DEG * k
-            } else {
+            if p < 0.18 {
+                CLAMSHELL_OPEN_ANGLE_DEG * ease_out_cubic((p / 0.18).clamp(0.0, 1.0))
+            } else if p < 0.56 {
                 CLAMSHELL_OPEN_ANGLE_DEG
+            } else if p >= 0.74 {
+                0.0
+            } else {
+                let k = ease_in_cubic(((p - 0.56) / 0.18).clamp(0.0, 1.0));
+                CLAMSHELL_OPEN_ANGLE_DEG * (1.0 - k)
             }
         }
-        _ => CLAMSHELL_OPEN_ANGLE_DEG,
+        _ => 0.0,
     }
 }
 
@@ -535,7 +532,7 @@ pub fn clamshell_disc_on_spindle(phase: InsertPhase) -> bool {
             elapsed,
             total,
             ..
-        } => normalized_progress(elapsed, total) < 0.22,
+        } => normalized_progress(elapsed, total) < 0.20,
         _ => false,
     }
 }
@@ -554,7 +551,7 @@ pub fn draw_console_back(
     let g = m.layout(theme);
     let console_y = console_top_y_for_shape(&g, shape);
     let console_h = console_height_for_shape(&g, shape);
-    let y_offset = console_rise_y_offset(&g, theme, shape, rise);
+    let y_offset = console_rise_y_offset(&g, shape, rise);
     if let Some(tex) = cache.get_or_render_console_back(renderer, m.width, m.height, theme, shape) {
         renderer.copy(
             tex,
@@ -584,7 +581,7 @@ pub fn draw_console_front(
     let g = m.layout(theme);
     let console_y = console_top_y_for_shape(&g, shape);
     let console_h = console_height_for_shape(&g, shape);
-    let y_offset = console_rise_y_offset(&g, theme, shape, rise);
+    let y_offset = console_rise_y_offset(&g, shape, rise);
     if let Some(tex) =
         cache.get_or_render_console_front(renderer, m.width, m.height, theme, shape, led_active)
     {
@@ -643,7 +640,7 @@ fn draw_clamshell_lid_layer(
     let Some(layout) = clamshell_layout(&g, theme, shape) else {
         return;
     };
-    let y_offset = console_rise_y_offset(&g, theme, shape, rise) as f32;
+    let y_offset = console_rise_y_offset(&g, shape, rise) as f32;
     let proj = project_clamshell_lid(&layout, lid_angle_deg, y_offset);
     if proj.is_underside != draw_back_underside {
         return;
@@ -651,6 +648,21 @@ fn draw_clamshell_lid_layer(
     if let Some(assets) =
         cache.get_or_render_clamshell_assets(renderer, m.width, m.height, theme, shape)
     {
+        if !proj.is_underside && proj.rim_slab_h >= 0.5 {
+            assets.lid_rim.set_alpha(255);
+            assets.lid_rim.set_color_mod(255, 255, 255);
+            renderer.copy_ex_f(
+                &assets.lid_rim,
+                SdlFRect {
+                    x: proj.x,
+                    y: proj.y,
+                    w: proj.w,
+                    h: proj.h + proj.rim_slab_h,
+                },
+                0.0,
+                None,
+            );
+        }
         let tex = if proj.is_underside {
             &assets.lid_under
         } else {
@@ -687,7 +699,7 @@ pub fn draw_clamshell_spindle_cap(
     let Some(layout) = clamshell_layout(&g, theme, shape) else {
         return;
     };
-    let y_offset = console_rise_y_offset(&g, theme, shape, rise);
+    let y_offset = console_rise_y_offset(&g, shape, rise);
     if let Some(assets) =
         cache.get_or_render_clamshell_assets(renderer, m.width, m.height, theme, shape)
     {
@@ -1361,36 +1373,36 @@ fn compute_clamshell_disc_anim_pose(
             } else {
                 ((p - 0.72) / 0.28).clamp(0.0, 1.0)
             };
-            let lift_k = if p < 0.20 {
+            let lift_k = if p < 0.18 {
                 0.0
-            } else if p >= 0.48 {
+            } else if p >= 0.46 {
                 1.0
             } else {
-                ease_in_out_cubic(((p - 0.20) / 0.28).clamp(0.0, 1.0))
+                ease_in_out_cubic(((p - 0.18) / 0.28).clamp(0.0, 1.0))
             };
-            let settle_k = if p < 0.48 {
+            let settle_k = if p < 0.46 {
                 0.0
-            } else if p >= 0.62 {
+            } else if p >= 0.60 {
                 1.0
             } else {
-                ease_out_cubic(((p - 0.48) / 0.14).clamp(0.0, 1.0))
+                ease_out_cubic(((p - 0.46) / 0.14).clamp(0.0, 1.0))
             };
-            let case_alpha = if p < 0.38 {
+            let case_alpha = if p < 0.36 {
                 0.0
-            } else if p < 0.54 {
-                ease_out_cubic((p - 0.38) / 0.16)
+            } else if p < 0.52 {
+                ease_out_cubic((p - 0.36) / 0.16)
             } else {
                 1.0
             };
             let (case_lift_extra, cover_angle_deg) = if p < 0.56 {
                 (-18.0, 118.0)
-            } else if p < 0.80 {
-                let ck = ease_out_cubic(((p - 0.56) / 0.24).clamp(0.0, 1.0));
+            } else if p < 0.78 {
+                let ck = ease_out_cubic(((p - 0.56) / 0.22).clamp(0.0, 1.0));
                 (-18.0 * (1.0 - ck), 118.0 * (1.0 - ck))
             } else {
                 (0.0, 0.0)
             };
-            let disc_rot_deg = if (0.48..0.62).contains(&p) {
+            let disc_rot_deg = if (0.46..0.60).contains(&p) {
                 360.0 * (1.0 - settle_k)
             } else {
                 0.0
@@ -1409,7 +1421,7 @@ fn compute_clamshell_disc_anim_pose(
                 disc_squash: layout.flat_sy + (1.0 - layout.flat_sy) * lift_k,
                 disc_x_lerp: 1.0 - lift_k,
                 disc_target_size: Some(layout.seated_disc_size),
-                disc_on_spindle: p < 0.22,
+                disc_on_spindle: p < 0.20,
                 clip_to_slot: false,
             })
         }
@@ -3930,10 +3942,7 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
         let g = LayoutGeometry::new(640, 480, theme.layout);
         let layout = clamshell_layout(&g, &theme, MediaShape::JewelCase).unwrap();
 
-        assert_eq!(
-            clamshell_lid_angle_deg(InsertPhase::Idle),
-            CLAMSHELL_OPEN_ANGLE_DEG
-        );
+        assert_eq!(clamshell_lid_angle_deg(InsertPhase::Idle), 0.0);
         assert!(!console_led_active(
             InsertPhase::Idle,
             MediaShape::JewelCase
@@ -3962,6 +3971,12 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
                     "insert t={t} rotated while squashed"
                 );
             }
+            if t <= 0.16 {
+                assert_eq!(clamshell_lid_angle_deg(insert), 0.0);
+            }
+            if (0.34..=0.72).contains(&t) {
+                assert_eq!(clamshell_lid_angle_deg(insert), CLAMSHELL_OPEN_ANGLE_DEG);
+            }
             if t >= 0.92 {
                 assert_eq!(clamshell_lid_angle_deg(insert), 0.0);
                 assert!(console_led_active(insert, MediaShape::JewelCase));
@@ -3976,6 +3991,12 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
             let ep = compute_clamshell_disc_anim_pose(eject, &layout, 240.0, 140.0).unwrap();
             if ep.disc_squash < 0.999 {
                 assert_eq!(ep.disc_rot_deg, 0.0, "eject t={t} rotated while squashed");
+            }
+            if (0.18..=0.56).contains(&t) {
+                assert_eq!(clamshell_lid_angle_deg(eject), CLAMSHELL_OPEN_ANGLE_DEG);
+            }
+            if t >= 0.74 {
+                assert_eq!(clamshell_lid_angle_deg(eject), 0.0);
             }
         }
     }

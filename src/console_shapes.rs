@@ -43,7 +43,10 @@ const CLAMSHELL_VIEWBOX_H: f32 = 144.0;
 const CLAMSHELL_LID_VIEWBOX_W: f32 = 260.0;
 const CLAMSHELL_LID_OUTER_RX_VB: f32 = 126.0;
 const CLAMSHELL_LID_PAD_PX: i32 = 4;
-pub const CLAMSHELL_OPEN_ANGLE_DEG: f32 = 52.0;
+pub const CLAMSHELL_OPEN_ANGLE_DEG: f32 = 38.0;
+const CLAMSHELL_LID_RIM_THICKNESS_RATIO: f32 = 0.088;
+const CLAMSHELL_LATCH_HEIGHT_PX: f32 = 3.5;
+const CLAMSHELL_KNUCKLE_DROP_PX: f32 = 5.0;
 const SPINDLE_CAP_WIDTH_RATIO: f32 = 0.36;
 const SPINDLE_CAP_HEIGHT_RATIO: f32 = 0.50;
 
@@ -199,6 +202,7 @@ const CLAMSHELL_SPINDLE_CAP_SVG: &str =
     include_str!("../assets/svg/consoles/clamshell_spindle_cap.svg");
 const CLAMSHELL_LID_UNDER_SVG: &str =
     include_str!("../assets/svg/consoles/clamshell_lid_under.svg");
+const CLAMSHELL_LID_RIM_SVG: &str = include_str!("../assets/svg/consoles/clamshell_lid_rim.svg");
 const PS1_LID_TOP_SVG: &str = include_str!("../assets/svg/consoles/ps1_lid_top.svg");
 const DREAMCAST_LID_TOP_SVG: &str = include_str!("../assets/svg/consoles/dreamcast_lid_top.svg");
 const SATURN_LID_TOP_SVG: &str = include_str!("../assets/svg/consoles/saturn_lid_top.svg");
@@ -746,6 +750,10 @@ pub struct ClamshellLayout {
     pub lid_closed_h: i32,
     pub lid_open_h: i32,
     pub lid_open_ry: f32,
+    pub rim_thick_px: f32,
+    pub lid_open_extrude_px: f32,
+    pub lid_under_top_extra: f32,
+    pub lid_under_bot_extra: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -755,6 +763,7 @@ pub struct ClamshellLidProjection {
     pub y: f32,
     pub w: f32,
     pub h: f32,
+    pub rim_slab_h: f32,
 }
 
 pub fn clamshell_layout(
@@ -784,15 +793,23 @@ pub fn clamshell_layout(
     let spindle_w = (well_rx * 2.0 * SPINDLE_CAP_WIDTH_RATIO).round().max(12.0) as i32;
     let spindle_h = (well_ry * 2.0 * SPINDLE_CAP_HEIGHT_RATIO).round().max(8.0) as i32;
 
-    let lid_open_ry =
-        (world_len * (CLAMSHELL_OPEN_ANGLE_DEG.to_radians() - cam_elev_rad).sin() * 0.5)
-            .abs()
-            .max(2.0);
+    let open_delta_rad = CLAMSHELL_OPEN_ANGLE_DEG.to_radians() - cam_elev_rad;
+    let lid_open_ry = (world_len * open_delta_rad.sin() * 0.5).abs().max(2.0);
+    let rim_thick_px = (lid_rx * CLAMSHELL_LID_RIM_THICKNESS_RATIO).clamp(6.0, 20.0);
+    let lid_open_extrude_px = rim_thick_px * open_delta_rad.cos().abs().clamp(0.25, 1.0);
+    let lid_under_top_extra =
+        lid_open_extrude_px + CLAMSHELL_LATCH_HEIGHT_PX + CLAMSHELL_LID_PAD_PX as f32;
+    let raw_bot_extra = CLAMSHELL_KNUCKLE_DROP_PX + CLAMSHELL_LID_PAD_PX as f32;
+
     let lid_tex_w = (lid_rx * 2.0 * (CLAMSHELL_LID_VIEWBOX_W / (CLAMSHELL_LID_OUTER_RX_VB * 2.0)))
         .round()
         .max(16.0) as i32;
     let lid_closed_h = ((lid_ry * 2.0).round() as i32 + CLAMSHELL_LID_PAD_PX * 2).max(9);
-    let lid_open_h = ((lid_open_ry * 2.0).round() as i32 + CLAMSHELL_LID_PAD_PX * 2).max(9);
+    let lid_open_h = (lid_open_ry * 2.0 + lid_under_top_extra + raw_bot_extra)
+        .ceil()
+        .max(12.0) as i32;
+    let lid_under_bot_extra =
+        (lid_open_h as f32 - (lid_open_ry * 2.0 + lid_under_top_extra)).max(raw_bot_extra);
 
     Some(ClamshellLayout {
         deck_x,
@@ -816,6 +833,10 @@ pub fn clamshell_layout(
         lid_closed_h,
         lid_open_h,
         lid_open_ry,
+        rim_thick_px,
+        lid_open_extrude_px,
+        lid_under_top_extra,
+        lid_under_bot_extra,
     })
 }
 
@@ -829,17 +850,35 @@ pub fn project_clamshell_lid(
     let draw_ry = (dy.abs() * 0.5).max(1.5);
     let ell_cy = (layout.hinge_y + rise_y_offset) + dy * 0.5;
     let w = layout.lid_tex_w as f32;
-    let h = if is_underside {
-        (layout.lid_open_h as f32 * (draw_ry / layout.lid_open_ry)).max(3.0)
+    if is_underside {
+        let scale_ry = (draw_ry / layout.lid_open_ry).clamp(0.0, 1.0);
+        let cur_top = layout.rim_thick_px * 0.5
+            + (layout.lid_under_top_extra - layout.rim_thick_px * 0.5) * scale_ry;
+        let cur_bot = layout.lid_under_bot_extra * (0.45 + 0.55 * scale_ry);
+        let h = (draw_ry * 2.0 + cur_top + cur_bot).max(layout.rim_thick_px);
+        ClamshellLidProjection {
+            is_underside: true,
+            x: layout.well_cx - w * 0.5,
+            y: (ell_cy - draw_ry) - cur_top,
+            w,
+            h,
+            rim_slab_h: 0.0,
+        }
     } else {
-        (layout.lid_closed_h as f32 * (draw_ry / layout.lid_ry)).max(3.0)
-    };
-    ClamshellLidProjection {
-        is_underside,
-        x: layout.well_cx - w * 0.5,
-        y: ell_cy - h * 0.5,
-        w,
-        h,
+        let h = (layout.lid_closed_h as f32 * (draw_ry / layout.lid_ry)).max(3.0);
+        let rim_slab_h = if lid_angle_deg <= 0.5 {
+            0.0
+        } else {
+            layout.rim_thick_px * 0.85 * (lid_angle_deg / layout.cam_elev_deg).clamp(0.0, 1.0)
+        };
+        ClamshellLidProjection {
+            is_underside: false,
+            x: layout.well_cx - w * 0.5,
+            y: ell_cy - h * 0.5,
+            w,
+            h,
+            rim_slab_h,
+        }
     }
 }
 
@@ -894,6 +933,54 @@ pub fn render_clamshell_lid_under(
     render_clamshell_lid_surface(width, height, theme, shape, false)
 }
 
+pub fn render_clamshell_lid_rim(
+    width: i32,
+    height: i32,
+    theme: &Theme,
+    shape: MediaShape,
+) -> PixelCanvas {
+    if theme.console_front_path().is_some() {
+        return PixelCanvas::new(1, 1);
+    }
+    let g = LayoutGeometry::new(width, height, theme.layout);
+    let Some(layout) = clamshell_layout(&g, theme, shape) else {
+        return PixelCanvas::new(1, 1);
+    };
+    let px_per_vb = (layout.lid_tex_w as f32 / CLAMSHELL_LID_VIEWBOX_W).max(0.01);
+    let vb_h = CLAMSHELL_LID_VIEWBOX_W * (layout.lid_closed_h as f32 / layout.lid_tex_w as f32);
+    let vb_h_s = format!("{vb_h:.2}");
+    let cy_s = format!("{:.2}", vb_h * 0.5);
+    let ry_s = format!("{:.2}", (layout.lid_ry / px_per_vb).max(0.6));
+    let rim_sw = if theme.layout == LayoutMode::EditorialInk {
+        "3.2"
+    } else {
+        "2.6"
+    };
+    let mut canvas = PixelCanvas::new(layout.lid_tex_w, layout.lid_closed_h);
+    if let Some(rgba) = render_templated_console_svg(
+        CLAMSHELL_LID_RIM_SVG,
+        layout.lid_tex_w as u32,
+        layout.lid_closed_h as u32,
+        theme,
+        shape,
+        false,
+        &[
+            ("VB_H", &vb_h_s),
+            ("CY", &cy_s),
+            ("RY", &ry_s),
+            ("RIM_SW", rim_sw),
+        ],
+    ) {
+        let surface = PixelCanvas {
+            width: layout.lid_tex_w,
+            height: layout.lid_closed_h,
+            data: rgba,
+        };
+        canvas.blit_canvas(&surface, 0, 0);
+    }
+    canvas
+}
+
 fn render_clamshell_lid_surface(
     width: i32,
     height: i32,
@@ -921,8 +1008,33 @@ fn render_clamshell_lid_surface(
     };
     let px_per_vb = (layout.lid_tex_w as f32 / CLAMSHELL_LID_VIEWBOX_W).max(0.01);
     let vb_h = CLAMSHELL_LID_VIEWBOX_W * (tex_h as f32 / layout.lid_tex_w as f32);
-    let cy = vb_h * 0.5;
+    let cy = if is_top {
+        vb_h * 0.5
+    } else {
+        (layout.lid_under_top_extra + layout.lid_open_ry) / px_per_vb
+    };
     let ry_vb = (ry_px / px_per_vb).max(0.6);
+    let ext_vb = layout.lid_open_extrude_px / px_per_vb;
+    let ry_out_vb = ry_vb + ext_vb;
+    let latch_h_vb = CLAMSHELL_LATCH_HEIGHT_PX / px_per_vb;
+    let latch_y_vb = (cy - ry_out_vb - latch_h_vb).max(1.0);
+    let latch_draw_h_vb = latch_h_vb * 2.0;
+    let knuckle_y_vb = cy + ry_vb * 0.65;
+    let knuckle_bot_vb = cy + ry_vb + (CLAMSHELL_KNUCKLE_DROP_PX / px_per_vb);
+    let knuckle_h_vb = (knuckle_bot_vb - knuckle_y_vb).max(2.0);
+    let rib_coords: Vec<String> = [-145.0f32, -90.0, -35.0, 35.0, 145.0]
+        .into_iter()
+        .flat_map(|deg| {
+            let rad = deg.to_radians();
+            let (sin_a, cos_a) = rad.sin_cos();
+            [
+                format!("{:.2}", 130.0 + CLAMSHELL_LID_OUTER_RX_VB * 0.25 * cos_a),
+                format!("{:.2}", cy + ry_vb * 0.27 * sin_a),
+                format!("{:.2}", 130.0 + CLAMSHELL_LID_OUTER_RX_VB * 0.72 * cos_a),
+                format!("{:.2}", cy + ry_vb * 0.72 * sin_a),
+            ]
+        })
+        .collect();
     let lid_sw = if theme.layout == LayoutMode::EditorialInk {
         "2.0"
     } else {
@@ -932,6 +1044,11 @@ fn render_clamshell_lid_surface(
     let vb_h_s = format!("{vb_h:.2}");
     let cy_s = format!("{cy:.2}");
     let ry_s = format!("{ry_vb:.2}");
+    let ry_out_s = format!("{ry_out_vb:.2}");
+    let latch_y_s = format!("{latch_y_vb:.2}");
+    let latch_h_s = format!("{latch_draw_h_vb:.2}");
+    let knuckle_y_s = format!("{knuckle_y_vb:.2}");
+    let knuckle_h_s = format!("{knuckle_h_vb:.2}");
     let ry_in_s = format!("{:.2}", (ry_vb * 0.79).max(0.5));
     let ry_in2_s = format!("{:.2}", (ry_vb * 0.75).max(0.5));
     let ry_cav_s = format!("{:.2}", (ry_vb * 0.92).max(0.6));
@@ -952,6 +1069,11 @@ fn render_clamshell_lid_surface(
             ("VB_H", &vb_h_s),
             ("CY", &cy_s),
             ("RY", &ry_s),
+            ("RY_OUT", &ry_out_s),
+            ("LATCH_Y", &latch_y_s),
+            ("LATCH_H", &latch_h_s),
+            ("KNUCKLE_Y", &knuckle_y_s),
+            ("KNUCKLE_H", &knuckle_h_s),
             ("RY_IN", &ry_in_s),
             ("RY_IN2", &ry_in2_s),
             ("RY_CAV", &ry_cav_s),
@@ -960,6 +1082,26 @@ fn render_clamshell_lid_surface(
             ("RY_SCOOP", &ry_scoop_s),
             ("LID_SW", lid_sw),
             ("BAR_SW", &bar_sw_s),
+            ("R0_X0", &rib_coords[0]),
+            ("R0_Y0", &rib_coords[1]),
+            ("R0_X1", &rib_coords[2]),
+            ("R0_Y1", &rib_coords[3]),
+            ("R1_X0", &rib_coords[4]),
+            ("R1_Y0", &rib_coords[5]),
+            ("R1_X1", &rib_coords[6]),
+            ("R1_Y1", &rib_coords[7]),
+            ("R2_X0", &rib_coords[8]),
+            ("R2_Y0", &rib_coords[9]),
+            ("R2_X1", &rib_coords[10]),
+            ("R2_Y1", &rib_coords[11]),
+            ("R3_X0", &rib_coords[12]),
+            ("R3_Y0", &rib_coords[13]),
+            ("R3_X1", &rib_coords[14]),
+            ("R3_Y1", &rib_coords[15]),
+            ("R4_X0", &rib_coords[16]),
+            ("R4_Y0", &rib_coords[17]),
+            ("R4_X1", &rib_coords[18]),
+            ("R4_Y1", &rib_coords[19]),
         ],
     ) {
         let surface = PixelCanvas {
@@ -1402,17 +1544,24 @@ mod tests {
                 let layout = clamshell_layout(&g, &theme, shape).expect("clamshell layout");
                 let closed = project_clamshell_lid(&layout, 0.0, 0.0);
                 assert!(!closed.is_underside);
+                assert_eq!(closed.rim_slab_h, 0.0);
                 assert!((closed.h - layout.lid_closed_h as f32).abs() < 0.01);
                 assert!(((closed.y + closed.h * 0.5) - layout.well_cy).abs() < 0.01);
 
+                let mid_closing = project_clamshell_lid(&layout, 7.5, 0.0);
+                assert!(!mid_closing.is_underside);
+                assert!(mid_closing.rim_slab_h > 0.0);
+
                 let open = project_clamshell_lid(&layout, CLAMSHELL_OPEN_ANGLE_DEG, 0.0);
                 assert!(open.is_underside);
+                assert_eq!(open.rim_slab_h, 0.0);
                 assert!((open.h - layout.lid_open_h as f32).abs() < 0.01);
                 assert!(open.y + open.h * 0.5 < layout.hinge_y);
 
                 let spindle = render_clamshell_spindle_cap(640, 480, &theme, shape);
                 let lid_top = render_clamshell_lid_top(640, 480, &theme, shape);
                 let lid_under = render_clamshell_lid_under(640, 480, &theme, shape);
+                let lid_rim = render_clamshell_lid_rim(640, 480, &theme, shape);
                 assert_eq!(
                     (spindle.width, spindle.height),
                     (layout.spindle_w, layout.spindle_h)
@@ -1425,6 +1574,10 @@ mod tests {
                     (lid_under.width, lid_under.height),
                     (layout.lid_tex_w, layout.lid_open_h)
                 );
+                assert_eq!(
+                    (lid_rim.width, lid_rim.height),
+                    (layout.lid_tex_w, layout.lid_closed_h)
+                );
                 assert!(spindle.data.as_chunks::<4>().0.iter().any(|px| px[3] > 200));
                 assert!(lid_top.data.as_chunks::<4>().0.iter().any(|px| px[3] > 200));
                 assert!(lid_under
@@ -1433,6 +1586,7 @@ mod tests {
                     .0
                     .iter()
                     .any(|px| px[3] > 200));
+                assert!(lid_rim.data.as_chunks::<4>().0.iter().any(|px| px[3] > 200));
             }
         }
     }

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 {{VB_H}}">
+  <defs>
+    <linearGradient id="lid-rim-skirt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="65%" stop-color="{{BODY_LO}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="130" cy="{{CY}}" rx="126" ry="{{RY}}" fill="url(#lid-rim-skirt)" stroke="{{OUTLINE}}" stroke-width="{{RIM_SW}}"/>
+</svg>

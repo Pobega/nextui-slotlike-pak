@@ -14,8 +14,9 @@ use crate::cart_renderer::{
     RenderedCart,
 };
 use crate::console_shapes::{
-    render_clamshell_lid_top, render_clamshell_lid_under, render_clamshell_spindle_cap,
-    render_console_back_for_shape, render_console_front_for_shape, render_psp_umd_door,
+    render_clamshell_lid_rim, render_clamshell_lid_top, render_clamshell_lid_under,
+    render_clamshell_spindle_cap, render_console_back_for_shape, render_console_front_for_shape,
+    render_psp_umd_door,
 };
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
@@ -126,12 +127,14 @@ pub struct ClamshellTextures {
     pub spindle_cap: SdlTexture,
     pub lid_top: SdlTexture,
     pub lid_under: SdlTexture,
+    pub lid_rim: SdlTexture,
 }
 
 struct ClamshellCanvases {
     spindle_cap: PixelCanvas,
     lid_top: PixelCanvas,
     lid_under: PixelCanvas,
+    lid_rim: PixelCanvas,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -376,6 +379,7 @@ fn execute_render_job(job: RenderJob) -> RenderOutput {
                 spindle_cap: render_clamshell_spindle_cap(key.width, key.height, &theme, key.shape),
                 lid_top: render_clamshell_lid_top(key.width, key.height, &theme, key.shape),
                 lid_under: render_clamshell_lid_under(key.width, key.height, &theme, key.shape),
+                lid_rim: render_clamshell_lid_rim(key.width, key.height, &theme, key.shape),
             };
             RenderOutput::ClamshellAssets {
                 generation,
@@ -1334,6 +1338,7 @@ impl ArtCache {
                 spindle_cap: render_clamshell_spindle_cap(width, height, theme, shape),
                 lid_top: render_clamshell_lid_top(width, height, theme, shape),
                 lid_under: render_clamshell_lid_under(width, height, theme, shape),
+                lid_rim: render_clamshell_lid_rim(width, height, theme, shape),
             };
             let textures = upload_clamshell_textures(renderer, &canvases)?;
             self.in_flight_clamshells.remove(&key);
@@ -1369,10 +1374,18 @@ fn upload_clamshell_textures(
             &canvases.lid_under.data,
         )
         .ok()?;
+    let lid_rim = renderer
+        .create_texture_from_rgba(
+            canvases.lid_rim.width,
+            canvases.lid_rim.height,
+            &canvases.lid_rim.data,
+        )
+        .ok()?;
     Some(ClamshellTextures {
         spindle_cap,
         lid_top,
         lid_under,
+        lid_rim,
     })
 }
 

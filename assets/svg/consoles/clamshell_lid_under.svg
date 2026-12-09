@@ -1,7 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 {{VB_H}}">
-  <ellipse cx="130" cy="{{CY}}" rx="126" ry="{{RY}}" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{LID_SW}}"/>
-  <ellipse cx="130" cy="{{CY}}" rx="116" ry="{{RY_CAV}}" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <ellipse cx="130" cy="{{CY}}" rx="88" ry="{{RY_IN}}" fill="none" stroke="{{OUTLINE}}" stroke-width="0.9" opacity="0.45"/>
-  <ellipse cx="130" cy="{{CY}}" rx="24" ry="{{RY_HUB}}" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
-  <ellipse cx="130" cy="{{CY}}" rx="10" ry="{{RY_HUB2}}" fill="{{DETAIL}}" opacity="0.72"/>
+  <defs>
+    <linearGradient id="lid-under-dish" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_LO}}"/>
+      <stop offset="48%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="69" y="{{KNUCKLE_Y}}" width="16" height="{{KNUCKLE_H}}" rx="2.5" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="{{LID_SW}}"/>
+  <rect x="175" y="{{KNUCKLE_Y}}" width="16" height="{{KNUCKLE_H}}" rx="2.5" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="{{LID_SW}}"/>
+
+  <rect x="121" y="{{LATCH_Y}}" width="18" height="{{LATCH_H}}" rx="2.0" fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="{{LID_SW}}"/>
+
+  <path d="M 4 {{CY}} A 126 {{RY_OUT}} 0 0 1 256 {{CY}} A 126 {{RY}} 0 0 0 4 {{CY}} Z"
+        fill="{{BODY_HI}}" stroke="{{OUTLINE}}" stroke-width="{{LID_SW}}" stroke-linejoin="round"/>
+
+  <ellipse cx="130" cy="{{CY}}" rx="126" ry="{{RY}}" fill="url(#lid-under-dish)" stroke="{{OUTLINE}}" stroke-width="{{LID_SW}}"/>
+  <ellipse cx="130" cy="{{CY}}" rx="115" ry="{{RY_CAV}}" fill="none" stroke="{{OUTLINE}}" stroke-width="1.0" opacity="0.42"/>
+  <ellipse cx="130" cy="{{CY}}" rx="92" ry="{{RY_IN}}" fill="none" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.48"/>
+
+  <g stroke="{{OUTLINE}}" stroke-width="1.2" stroke-linecap="round" opacity="0.34">
+    <line x1="{{R0_X0}}" y1="{{R0_Y0}}" x2="{{R0_X1}}" y2="{{R0_Y1}}"/>
+    <line x1="{{R1_X0}}" y1="{{R1_Y0}}" x2="{{R1_X1}}" y2="{{R1_Y1}}"/>
+    <line x1="{{R2_X0}}" y1="{{R2_Y0}}" x2="{{R2_X1}}" y2="{{R2_Y1}}"/>
+    <line x1="{{R3_X0}}" y1="{{R3_Y0}}" x2="{{R3_X1}}" y2="{{R3_Y1}}"/>
+    <line x1="{{R4_X0}}" y1="{{R4_Y0}}" x2="{{R4_X1}}" y2="{{R4_Y1}}"/>
+  </g>
+
+  <ellipse cx="130" cy="{{CY}}" rx="26" ry="{{RY_HUB}}" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <ellipse cx="130" cy="{{CY}}" rx="12" ry="{{RY_HUB2}}" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
 </svg>
