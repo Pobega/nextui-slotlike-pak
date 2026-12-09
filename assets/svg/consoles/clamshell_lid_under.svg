@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 {{VB_H}}">
+  <ellipse cx="130" cy="{{CY}}" rx="126" ry="{{RY}}" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{LID_SW}}"/>
+  <ellipse cx="130" cy="{{CY}}" rx="116" ry="{{RY_CAV}}" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <ellipse cx="130" cy="{{CY}}" rx="88" ry="{{RY_IN}}" fill="none" stroke="{{OUTLINE}}" stroke-width="0.9" opacity="0.45"/>
+  <ellipse cx="130" cy="{{CY}}" rx="24" ry="{{RY_HUB}}" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <ellipse cx="130" cy="{{CY}}" rx="10" ry="{{RY_HUB2}}" fill="{{DETAIL}}" opacity="0.72"/>
+</svg>

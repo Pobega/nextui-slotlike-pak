@@ -1,19 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 144">
   <defs>
-    <linearGradient id="sat-back-grad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="sat-top-deck" x1="0" y1="8" x2="0" y2="82" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="{{BODY_HI}}"/>
       <stop offset="55%" stop-color="{{BODY}}"/>
       <stop offset="100%" stop-color="{{BODY_LO}}"/>
     </linearGradient>
+    <linearGradient id="sat-front-wall" x1="0" y1="82" x2="0" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
   </defs>
 
-  <!-- Smooth continuous rounded matte-black Sega Saturn rear dome -->
-  <path d="M 24 54 L 24 38 C 24 30, 32 27, 46 27 L 354 27 C 368 27, 376 30, 376 38 L 376 54 Z"
-        fill="url(#sat-back-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <line x1="42" y1="29.4" x2="358" y2="29.4" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.42"/>
-  <line x1="72" y1="27.5" x2="68" y2="42" stroke="{{OUTLINE}}" stroke-width="1.05" opacity="0.45"/>
-  <line x1="328" y1="27.5" x2="332" y2="42" stroke="{{OUTLINE}}" stroke-width="1.05" opacity="0.45"/>
+  <path d="M 36 14 C 36 9, 43 8, 52 8 L 348 8 C 357 8, 364 9, 364 14 L 380 82 L 20 82 Z"
+        fill="url(#sat-top-deck)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="50" y1="10.2" x2="350" y2="10.2" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.42"/>
 
-  <!-- Snug recessed optical disc cavity behind the 120mm CD -->
-  <rect x="110" y="33" width="180" height="12" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <line x1="72" y1="9.5" x2="66" y2="26" stroke="{{OUTLINE}}" stroke-width="1.05" opacity="0.45"/>
+  <line x1="328" y1="9.5" x2="334" y2="26" stroke="{{OUTLINE}}" stroke-width="1.05" opacity="0.45"/>
+  <rect x="148" y="9.0" width="16" height="4.2" rx="1.0" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+  <rect x="236" y="9.0" width="16" height="4.2" rx="1.0" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+
+  <path d="M 86 24 C 82 42, 84 62, 100 69 L 116 69" fill="none" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.58" stroke-linecap="round"/>
+  <path d="M 314 24 C 318 42, 316 62, 300 69 L 284 69" fill="none" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.58" stroke-linecap="round"/>
+
+  <ellipse cx="200" cy="44.5" rx="97" ry="34.8" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <ellipse cx="200" cy="44.5" rx="94" ry="33.0" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.25"/>
+  <ellipse cx="200" cy="44.5" rx="87" ry="29.6" fill="none" stroke="{{OUTLINE}}" stroke-width="0.7" opacity="0.34"/>
+
+  <line x1="205" y1="46.5" x2="248" y2="65.5" stroke="{{TRIM}}" stroke-width="3.6" stroke-linecap="round" opacity="0.55"/>
+  <line x1="205" y1="46.5" x2="248" y2="65.5" stroke="{{OUTLINE}}" stroke-width="1.2" stroke-linecap="round" opacity="0.65"/>
+  <ellipse cx="227" cy="56.0" rx="4.2" ry="2.6" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="0.8"/>
+
+  <ellipse cx="64" cy="65.0" rx="16.5" ry="7.4" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
+  <ellipse cx="64" cy="64.5" rx="14.0" ry="6.0" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
+  <ellipse cx="336" cy="65.0" rx="16.5" ry="7.4" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
+  <ellipse cx="336" cy="64.5" rx="14.0" ry="6.0" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
+
+  <path d="M 20 82 L 380 82 L 380 148 L 20 148 Z" fill="url(#sat-front-wall)"/>
 </svg>

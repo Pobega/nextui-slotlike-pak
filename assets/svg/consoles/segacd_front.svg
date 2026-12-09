@@ -1,49 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 144">
   <defs>
-    <linearGradient id="scd-m2-body" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+    <linearGradient id="scd-front-grad" x1="0" y1="84" x2="0" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY}}"/>
       <stop offset="32%" stop-color="{{BODY}}"/>
-      <stop offset="100%" stop-color="{{BODY_LO}}"/>
-    </linearGradient>
-    <linearGradient id="scd-m2-lid" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="{{TRIM}}"/>
-      <stop offset="65%" stop-color="{{BODY}}"/>
       <stop offset="100%" stop-color="{{BODY_LO}}"/>
     </linearGradient>
   </defs>
 
-  <!-- Subtle lower-left stepped sidecar docking ledge connecting toward the Genesis -->
-  <path d="M 8 126 L 8 92 Q 8 88 12 88 L 62 88 L 62 126 Z"
+  <path d="M 8 148 L 8 112 Q 8 108 12 108 L 58 108 L 58 148 Z"
         fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <line x1="12" y1="90.2" x2="56" y2="90.2" stroke="{{BODY_HI}}" stroke-width="1.05" opacity="0.30"/>
+  <line x1="12" y1="110.2" x2="54" y2="110.2" stroke="{{BODY_HI}}" stroke-width="1.05" opacity="0.30"/>
 
-  <!-- Rounded sculptural Model 2 drive unit continuing seamlessly off the bottom edge -->
-  <path d="M 56 126 L 56 54 C 56 44, 66 40, 82 40 L 318 40 C 334 40, 344 44, 344 54 L 344 126 Z"
-        fill="url(#scd-m2-body)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <line x1="74" y1="42.2" x2="326" y2="42.2" stroke="{{BODY_HI}}" stroke-width="1.35" opacity="0.46"/>
+  <path d="M 56 84 L 344 84 L 344 148 L 56 148 Z" fill="url(#scd-front-grad)"/>
+  <line x1="56" y1="84" x2="56" y2="148" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <line x1="344" y1="84" x2="344" y2="148" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <line x1="56" y1="84" x2="344" y2="84" stroke="{{OUTLINE}}" stroke-width="1.2" opacity="0.72"/>
 
-  <!-- Large contoured flip-top CD lid centered under the disc slot -->
-  <path d="M 92 43 L 308 43 Q 312 43 312 47 L 312 86 C 312 94, 294 98, 200 98 C 106 98, 88 94, 88 86 L 88 47 Q 88 43 92 43 Z"
-        fill="url(#scd-m2-lid)" stroke="{{OUTLINE}}" stroke-width="1.25" stroke-linejoin="round"/>
-  <path d="M 96 45.2 L 304 45.2" fill="none" stroke="{{BODY_HI}}" stroke-width="1.1" opacity="0.34"/>
+  <line x1="70" y1="90" x2="330" y2="90" stroke="{{BODY_HI}}" stroke-width="1.1" opacity="0.32"/>
 
-  <!-- Iconic dark glossy oval thumb-scoop depression molded into the lid front -->
-  <ellipse cx="238" cy="80" rx="46" ry="11" fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
-  <path d="M 196 81 C 212 89, 264 89, 280 81" fill="none" stroke="{{BODY_HI}}" stroke-width="1.05" opacity="0.28" stroke-linecap="round"/>
+  <rect x="74" y="118" width="60" height="16" rx="3" fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
+  <ellipse cx="89" cy="126" rx="6.2" ry="6.8" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <ellipse cx="89" cy="126" rx="2.7" ry="2.9" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <ellipse cx="118" cy="126" rx="2.7" ry="2.9" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
 
-  <!-- Crisp silver/white SEGA CD and COMPACT DISC markings on the lid -->
-  <line x1="216" y1="53" x2="278" y2="53" stroke="{{DETAIL}}" stroke-width="2.6" stroke-linecap="round" opacity="0.86"/>
-  <line x1="224" y1="57.5" x2="270" y2="57.5" stroke="{{DETAIL}}" stroke-width="1.4" stroke-linecap="round" opacity="0.62"/>
-  <line x1="114" y1="71" x2="148" y2="71" stroke="{{DETAIL}}" stroke-width="1.9" stroke-linecap="round" opacity="0.72"/>
-  <line x1="118" y1="75" x2="144" y2="75" stroke="{{DETAIL}}" stroke-width="1.2" stroke-linecap="round" opacity="0.54"/>
-
-  <!-- Front-left READY (green) & ACCESS (red) LED status strip -->
-  <rect x="74" y="103" width="60" height="14" rx="3" fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
-  <ellipse cx="89" cy="110" rx="6.2" ry="6.8" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
-  <ellipse cx="89" cy="110" rx="2.7" ry="2.9" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
-  <ellipse cx="118" cy="110" rx="2.7" ry="2.9" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
-
-  <!-- Signature contoured front-right corner indentation / finger recess -->
-  <path d="M 304 97 Q 318 95, 332 99 L 332 117 Q 318 119, 304 115 Z"
+  <path d="M 304 114 Q 318 112, 332 116 L 332 135 Q 318 137, 304 133 Z"
         fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="1.15" stroke-linejoin="round"/>
 </svg>

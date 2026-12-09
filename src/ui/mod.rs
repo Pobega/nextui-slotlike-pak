@@ -42,20 +42,21 @@ use crate::ui::anim::{
     PRINT_APPLY_END_S,
 };
 use crate::ui::draw::{
-    console_rise_progress, draw_backdrop, draw_carousel, draw_console_back, draw_console_front,
-    draw_empty_state, draw_focus_caption, draw_hardware_osd, draw_header,
-    draw_label_printer_workbench, draw_menu_overlay, draw_overlay_footer_hints,
-    draw_picker_overlay, draw_psp_umd_door, draw_shelf_bottom_rule, draw_toast,
-    umd_door_close_progress, ErrorSheet, FlyingStickerView, SystemStatus, TitlePickerSheet,
-    UiMetrics, WifiStatus, WorkbenchView,
+    clamshell_disc_on_spindle, clamshell_lid_angle_deg, console_led_active, console_rise_progress,
+    draw_backdrop, draw_carousel, draw_clamshell_lid_back, draw_clamshell_lid_front,
+    draw_clamshell_spindle_cap, draw_console_back, draw_console_front, draw_empty_state,
+    draw_focus_caption, draw_hardware_osd, draw_header, draw_label_printer_workbench,
+    draw_menu_overlay, draw_overlay_footer_hints, draw_picker_overlay, draw_psp_umd_door,
+    draw_shelf_bottom_rule, draw_toast, umd_door_close_progress, ErrorSheet, FlyingStickerView,
+    SystemStatus, TitlePickerSheet, UiMetrics, WifiStatus, WorkbenchView,
 };
 
 const FRAME_BUDGET_MS: u32 = 16;
 const CART_INSERT_ANIM_DURATION_S: f32 = 0.66;
 const CART_EJECT_ANIM_DURATION_S: f32 = 0.54;
 const CART_CHUNK_TRIGGER: f32 = 0.78;
-const DISC_INSERT_ANIM_DURATION_S: f32 = 0.96;
-const DISC_EJECT_ANIM_DURATION_S: f32 = 0.92;
+const DISC_INSERT_ANIM_DURATION_S: f32 = 1.06;
+const DISC_EJECT_ANIM_DURATION_S: f32 = 1.00;
 const DISC_POP_TRIGGER: f32 = 0.34;
 const DISC_INSERT_TRIGGER: f32 = 0.54;
 const DISC_SNAP_IN_TRIGGER: f32 = 0.36;
@@ -1377,12 +1378,27 @@ fn render_frame(
 
     if matches!(app.overlay, OverlayMode::None) {
         let rise = console_rise_progress(app.insert_phase);
-        let led_active = matches!(app.insert_phase, InsertPhase::PreviewHold { .. })
-            || matches!(app.insert_phase, InsertPhase::Inserting { elapsed, total, .. } if total > 0.0 && elapsed / total >= 0.72)
-            || matches!(app.insert_phase, InsertPhase::Ejecting { elapsed, total, .. } if total > 0.0 && elapsed / total < 0.35);
+        let led_active = console_led_active(app.insert_phase, style.shape);
+        let has_clamshell = style.shape.has_clamshell_lid();
+        let lid_angle_deg = clamshell_lid_angle_deg(app.insert_phase);
+        let on_spindle = clamshell_disc_on_spindle(app.insert_phase);
 
         draw_shelf_bottom_rule(renderer, m, theme);
+        if has_clamshell {
+            draw_clamshell_lid_back(
+                renderer,
+                art_cache,
+                m,
+                theme,
+                style.shape,
+                rise,
+                lid_angle_deg,
+            );
+        }
         draw_console_back(renderer, art_cache, m, theme, style.shape, rise);
+        if has_clamshell && !on_spindle {
+            draw_clamshell_spindle_cap(renderer, art_cache, m, theme, style.shape, rise);
+        }
 
         if !app.collection.games.is_empty() {
             draw_carousel(
@@ -1403,7 +1419,21 @@ fn render_frame(
             draw_empty_state(renderer, text, m, &app.cfg.collection, theme);
         }
 
+        if has_clamshell && on_spindle {
+            draw_clamshell_spindle_cap(renderer, art_cache, m, theme, style.shape, rise);
+        }
         draw_console_front(renderer, art_cache, m, theme, style.shape, led_active, rise);
+        if has_clamshell {
+            draw_clamshell_lid_front(
+                renderer,
+                art_cache,
+                m,
+                theme,
+                style.shape,
+                rise,
+                lid_angle_deg,
+            );
+        }
         if style.shape == MediaShape::UmdCase {
             draw_psp_umd_door(
                 renderer,

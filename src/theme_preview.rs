@@ -9,8 +9,9 @@ use crate::cart_renderer::{
 };
 use crate::config::AppearanceMode;
 use crate::console_shapes::{
-    cart_slot_clip_y, render_console_back_for_shape, render_console_front_for_shape,
-    seated_cart_bottom_y,
+    cart_slot_clip_y, clamshell_layout, console_top_y_for_shape, project_clamshell_lid,
+    render_clamshell_lid_under, render_clamshell_spindle_cap, render_console_back_for_shape,
+    render_console_front_for_shape, seated_cart_bottom_y, CLAMSHELL_OPEN_ANGLE_DEG,
 };
 use crate::library::GameEntry;
 use crate::media_style::MediaStyle;
@@ -178,73 +179,104 @@ fn render_console_closeup(text: &TextEngine, theme: &Theme, game: &GameEntry) ->
         style.accent_color,
     );
 
-    let back = render_console_back_for_shape(g.width, g.height, theme, style.shape);
-    full.blit_canvas(&back, 0, g.console_y);
+    let console_y = console_top_y_for_shape(&g, style.shape);
+    if style.shape.has_clamshell_lid() {
+        if let Some(clam) = clamshell_layout(&g, theme, style.shape) {
+            let lid_under = render_clamshell_lid_under(g.width, g.height, theme, style.shape);
+            let proj = project_clamshell_lid(&clam, CLAMSHELL_OPEN_ANGLE_DEG, 0.0);
+            full.blit_canvas(&lid_under, proj.x.round() as i32, proj.y.round() as i32);
 
-    let slot_clip_y = cart_slot_clip_y(&g, style.shape);
-    if style.shape.is_disc_based() {
-        let disc = render_disc_media_for_theme(game, text, theme);
-        let layout = disc_well_layout(&style);
-        let draw_h = (g.hero_h as f32) * style.shape.relative_scale();
-        let disc_size = draw_h * layout.disc_size_norm * 1.08;
-        let dst_x = (g.width as f32 - disc_size) * 0.5;
-        let dst_y = g.console_slot_y as f32 - disc_size * 0.55;
-        let angle = if style.shape.flips_on_insert() {
-            180.0
-        } else {
-            0.0
-        };
-        blit_cart_rotated_clipped(
-            &mut full,
-            &disc,
-            dst_x,
-            dst_y,
-            disc_size,
-            disc_size,
-            angle,
-            1.0,
-            1.0,
-            slot_clip_y,
-        );
+            let back = render_console_back_for_shape(g.width, g.height, theme, style.shape);
+            full.blit_canvas(&back, 0, console_y);
+
+            let disc = render_disc_media_for_theme(game, text, theme);
+            let dst_w = clam.seated_disc_size;
+            let dst_h = (clam.seated_disc_size * clam.flat_sy).max(2.0);
+            let dst_x = clam.well_cx - dst_w * 0.5;
+            let dst_y = clam.well_cy - dst_h * 0.5;
+            blit_cart_rotated_clipped(
+                &mut full, &disc, dst_x, dst_y, dst_w, dst_h, 0.0, 1.0, 1.0, FRAME_H,
+            );
+
+            let spindle = render_clamshell_spindle_cap(g.width, g.height, theme, style.shape);
+            full.blit_canvas(
+                &spindle,
+                (clam.well_cx - spindle.width as f32 * 0.5).round() as i32,
+                (clam.well_cy - spindle.height as f32 * 0.5).round() as i32,
+            );
+
+            let front = render_console_front_for_shape(g.width, g.height, theme, style.shape, true);
+            full.blit_canvas(&front, 0, console_y);
+        }
     } else {
-        let variant = if style.shape.flips_to_back_on_insert() {
-            if theme.layout == LayoutMode::EditorialInk {
-                MediaRenderVariant::InkBack
-            } else {
-                MediaRenderVariant::StandardBack
-            }
-        } else if theme.layout == LayoutMode::EditorialInk {
-            MediaRenderVariant::InkColor
-        } else {
-            MediaRenderVariant::Standard
-        };
-        let cart = render_cartridge_for_theme(game, text, theme, variant);
-        let draw_h = (g.hero_h as f32) * style.shape.relative_scale();
-        let draw_w = draw_h * style.aspect_ratio;
-        let target_bottom = seated_cart_bottom_y(&g, style.shape, draw_h);
-        let dst_x = (g.width as f32 - draw_w) * 0.5;
-        let dst_y = target_bottom - draw_h;
-        let angle = if style.shape.flips_on_insert() {
-            180.0
-        } else {
-            0.0
-        };
-        blit_cart_rotated_clipped(
-            &mut full,
-            &cart,
-            dst_x,
-            dst_y,
-            draw_w,
-            draw_h,
-            angle,
-            1.0,
-            1.0,
-            slot_clip_y,
-        );
-    }
+        let back = render_console_back_for_shape(g.width, g.height, theme, style.shape);
+        full.blit_canvas(&back, 0, console_y);
 
-    let front = render_console_front_for_shape(g.width, g.height, theme, style.shape, true);
-    full.blit_canvas(&front, 0, g.console_y);
+        let slot_clip_y = cart_slot_clip_y(&g, style.shape);
+        if style.shape.is_disc_based() {
+            let disc = render_disc_media_for_theme(game, text, theme);
+            let layout = disc_well_layout(&style);
+            let draw_h = (g.hero_h as f32) * style.shape.relative_scale();
+            let disc_size = draw_h * layout.disc_size_norm * 1.08;
+            let dst_x = (g.width as f32 - disc_size) * 0.5;
+            let dst_y = g.console_slot_y as f32 - disc_size * 0.55;
+            let angle = if style.shape.flips_on_insert() {
+                180.0
+            } else {
+                0.0
+            };
+            blit_cart_rotated_clipped(
+                &mut full,
+                &disc,
+                dst_x,
+                dst_y,
+                disc_size,
+                disc_size,
+                angle,
+                1.0,
+                1.0,
+                slot_clip_y,
+            );
+        } else {
+            let variant = if style.shape.flips_to_back_on_insert() {
+                if theme.layout == LayoutMode::EditorialInk {
+                    MediaRenderVariant::InkBack
+                } else {
+                    MediaRenderVariant::StandardBack
+                }
+            } else if theme.layout == LayoutMode::EditorialInk {
+                MediaRenderVariant::InkColor
+            } else {
+                MediaRenderVariant::Standard
+            };
+            let cart = render_cartridge_for_theme(game, text, theme, variant);
+            let draw_h = (g.hero_h as f32) * style.shape.relative_scale();
+            let draw_w = draw_h * style.aspect_ratio;
+            let target_bottom = seated_cart_bottom_y(&g, style.shape, draw_h);
+            let dst_x = (g.width as f32 - draw_w) * 0.5;
+            let dst_y = target_bottom - draw_h;
+            let angle = if style.shape.flips_on_insert() {
+                180.0
+            } else {
+                0.0
+            };
+            blit_cart_rotated_clipped(
+                &mut full,
+                &cart,
+                dst_x,
+                dst_y,
+                draw_w,
+                draw_h,
+                angle,
+                1.0,
+                1.0,
+                slot_clip_y,
+            );
+        }
+
+        let front = render_console_front_for_shape(g.width, g.height, theme, style.shape, true);
+        full.blit_canvas(&front, 0, console_y);
+    }
 
     let mut cropped = PixelCanvas::new(FRAME_W, CROP_H);
     let src_start = (CROP_Y * FRAME_W * 4) as usize;

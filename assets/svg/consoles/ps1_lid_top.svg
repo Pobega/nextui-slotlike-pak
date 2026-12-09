@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 {{VB_H}}">
+  <defs>
+    <linearGradient id="ps1-lid-top-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="48%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="130" cy="{{CY}}" rx="126" ry="{{RY}}" fill="url(#ps1-lid-top-grad)" stroke="{{OUTLINE}}" stroke-width="{{LID_SW}}"/>
+  <ellipse cx="130" cy="{{CY}}" rx="98" ry="{{RY_IN}}" fill="none" stroke="{{BODY_LO}}" stroke-width="1.3" opacity="0.52"/>
+  <ellipse cx="130" cy="{{CY}}" rx="94" ry="{{RY_IN2}}" fill="none" stroke="{{OUTLINE}}" stroke-width="0.9" opacity="0.34"/>
+  <line x1="108" y1="{{CY}}" x2="152" y2="{{CY}}" stroke="{{DETAIL}}" stroke-width="{{BAR_SW}}" stroke-linecap="round" opacity="0.78"/>
+</svg>

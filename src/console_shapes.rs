@@ -37,6 +37,16 @@ const PSP_UMD_DOOR_W_RATIO: f32 = 168.0 / 400.0;
 const PSP_UMD_DOOR_OPEN_TOP_Y_RATIO: f32 = 38.5 / 120.0;
 const PSP_UMD_DOOR_CLOSED_TOP_Y_RATIO: f32 = 24.0 / 120.0;
 
+const CLAMSHELL_DECK_HEIGHT_MULTIPLIER: f32 = 1.20;
+const CLAMSHELL_VIEWBOX_W: f32 = 400.0;
+const CLAMSHELL_VIEWBOX_H: f32 = 144.0;
+const CLAMSHELL_LID_VIEWBOX_W: f32 = 260.0;
+const CLAMSHELL_LID_OUTER_RX_VB: f32 = 126.0;
+const CLAMSHELL_LID_PAD_PX: i32 = 4;
+pub const CLAMSHELL_OPEN_ANGLE_DEG: f32 = 52.0;
+const SPINDLE_CAP_WIDTH_RATIO: f32 = 0.36;
+const SPINDLE_CAP_HEIGHT_RATIO: f32 = 0.50;
+
 const SNES_SHELL_GREY: Color = Color::rgb(206, 205, 210);
 const SNES_CENTER_FACEPLATE: Color = Color::rgb(180, 178, 186);
 const SNES_LAVENDER: Color = Color::rgb(134, 115, 184);
@@ -185,6 +195,14 @@ const PSP_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/psp_front.svg"),
 );
 const PSP_UMD_DOOR_SVG: &str = include_str!("../assets/svg/consoles/psp_umd_door.svg");
+const CLAMSHELL_SPINDLE_CAP_SVG: &str =
+    include_str!("../assets/svg/consoles/clamshell_spindle_cap.svg");
+const CLAMSHELL_LID_UNDER_SVG: &str =
+    include_str!("../assets/svg/consoles/clamshell_lid_under.svg");
+const PS1_LID_TOP_SVG: &str = include_str!("../assets/svg/consoles/ps1_lid_top.svg");
+const DREAMCAST_LID_TOP_SVG: &str = include_str!("../assets/svg/consoles/dreamcast_lid_top.svg");
+const SATURN_LID_TOP_SVG: &str = include_str!("../assets/svg/consoles/saturn_lid_top.svg");
+const SEGACD_LID_TOP_SVG: &str = include_str!("../assets/svg/consoles/segacd_lid_top.svg");
 const HUCARD_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/hucard_back.svg"),
     include_str!("../assets/svg/consoles/hucard_front.svg"),
@@ -641,6 +659,319 @@ pub fn cart_slot_clip_y(g: &LayoutGeometry, shape: MediaShape) -> i32 {
     }
 }
 
+pub fn console_height_for_shape(g: &LayoutGeometry, shape: MediaShape) -> i32 {
+    if shape.has_clamshell_lid() {
+        ((g.console_h as f32) * CLAMSHELL_DECK_HEIGHT_MULTIPLIER).round() as i32
+    } else {
+        g.console_h
+    }
+}
+
+pub fn console_top_y_for_shape(g: &LayoutGeometry, shape: MediaShape) -> i32 {
+    g.height - console_height_for_shape(g, shape)
+}
+
+struct ClamshellSpec {
+    well_cx_vb: f32,
+    well_cy_vb: f32,
+    well_rx_vb: f32,
+    well_ry_vb: f32,
+    lid_rx_vb: f32,
+    lid_ry_vb: f32,
+    lid_top_svg: &'static str,
+}
+
+fn clamshell_spec(shape: MediaShape) -> Option<ClamshellSpec> {
+    match shape {
+        MediaShape::JewelCase => Some(ClamshellSpec {
+            well_cx_vb: 200.0,
+            well_cy_vb: 46.5,
+            well_rx_vb: 86.0,
+            well_ry_vb: 35.0,
+            lid_rx_vb: 91.5,
+            lid_ry_vb: 38.0,
+            lid_top_svg: PS1_LID_TOP_SVG,
+        }),
+        MediaShape::DreamcastCase => Some(ClamshellSpec {
+            well_cx_vb: 200.0,
+            well_cy_vb: 44.0,
+            well_rx_vb: 110.0,
+            well_ry_vb: 32.5,
+            lid_rx_vb: 115.5,
+            lid_ry_vb: 35.5,
+            lid_top_svg: DREAMCAST_LID_TOP_SVG,
+        }),
+        MediaShape::SaturnLongbox => Some(ClamshellSpec {
+            well_cx_vb: 200.0,
+            well_cy_vb: 44.5,
+            well_rx_vb: 94.0,
+            well_ry_vb: 33.0,
+            lid_rx_vb: 99.5,
+            lid_ry_vb: 36.0,
+            lid_top_svg: SATURN_LID_TOP_SVG,
+        }),
+        MediaShape::SegaCdCase => Some(ClamshellSpec {
+            well_cx_vb: 200.0,
+            well_cy_vb: 46.5,
+            well_rx_vb: 86.0,
+            well_ry_vb: 34.0,
+            lid_rx_vb: 92.0,
+            lid_ry_vb: 37.0,
+            lid_top_svg: SEGACD_LID_TOP_SVG,
+        }),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ClamshellLayout {
+    pub deck_x: i32,
+    pub deck_y: i32,
+    pub deck_w: i32,
+    pub deck_h: i32,
+    pub well_cx: f32,
+    pub well_cy: f32,
+    pub well_rx: f32,
+    pub well_ry: f32,
+    pub lid_rx: f32,
+    pub lid_ry: f32,
+    pub hinge_y: f32,
+    pub flat_sy: f32,
+    pub cam_elev_deg: f32,
+    pub world_len: f32,
+    pub seated_disc_size: f32,
+    pub spindle_w: i32,
+    pub spindle_h: i32,
+    pub lid_tex_w: i32,
+    pub lid_closed_h: i32,
+    pub lid_open_h: i32,
+    pub lid_open_ry: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ClamshellLidProjection {
+    pub is_underside: bool,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+pub fn clamshell_layout(
+    g: &LayoutGeometry,
+    theme: &Theme,
+    shape: MediaShape,
+) -> Option<ClamshellLayout> {
+    let spec = clamshell_spec(shape)?;
+    let (deck_x, deck_w, _, _) = deck_and_slot_bounds(g, theme, shape);
+    let deck_h = console_height_for_shape(g, shape);
+    let deck_y = g.height - deck_h;
+
+    let well_cx = deck_x as f32 + deck_w as f32 * (spec.well_cx_vb / CLAMSHELL_VIEWBOX_W);
+    let well_cy = deck_y as f32 + deck_h as f32 * (spec.well_cy_vb / CLAMSHELL_VIEWBOX_H);
+    let well_rx = deck_w as f32 * (spec.well_rx_vb / CLAMSHELL_VIEWBOX_W);
+    let well_ry = deck_h as f32 * (spec.well_ry_vb / CLAMSHELL_VIEWBOX_H);
+    let lid_rx = deck_w as f32 * (spec.lid_rx_vb / CLAMSHELL_VIEWBOX_W);
+    let lid_ry = deck_h as f32 * (spec.lid_ry_vb / CLAMSHELL_VIEWBOX_H);
+
+    let flat_sy = (well_ry / well_rx).clamp(0.15, 0.55);
+    let cam_elev_rad = flat_sy.asin();
+    let cam_elev_deg = cam_elev_rad.to_degrees();
+    let hinge_y = well_cy - lid_ry;
+    let world_len = (lid_ry * 2.0) / flat_sy;
+    let seated_disc_size = ((well_rx * 2.0 - 8.0) / DISC_OUTER_WIDTH_RATIO).max(40.0);
+
+    let spindle_w = (well_rx * 2.0 * SPINDLE_CAP_WIDTH_RATIO).round().max(12.0) as i32;
+    let spindle_h = (well_ry * 2.0 * SPINDLE_CAP_HEIGHT_RATIO).round().max(8.0) as i32;
+
+    let lid_open_ry =
+        (world_len * (CLAMSHELL_OPEN_ANGLE_DEG.to_radians() - cam_elev_rad).sin() * 0.5)
+            .abs()
+            .max(2.0);
+    let lid_tex_w = (lid_rx * 2.0 * (CLAMSHELL_LID_VIEWBOX_W / (CLAMSHELL_LID_OUTER_RX_VB * 2.0)))
+        .round()
+        .max(16.0) as i32;
+    let lid_closed_h = ((lid_ry * 2.0).round() as i32 + CLAMSHELL_LID_PAD_PX * 2).max(9);
+    let lid_open_h = ((lid_open_ry * 2.0).round() as i32 + CLAMSHELL_LID_PAD_PX * 2).max(9);
+
+    Some(ClamshellLayout {
+        deck_x,
+        deck_y,
+        deck_w,
+        deck_h,
+        well_cx,
+        well_cy,
+        well_rx,
+        well_ry,
+        lid_rx,
+        lid_ry,
+        hinge_y,
+        flat_sy,
+        cam_elev_deg,
+        world_len,
+        seated_disc_size,
+        spindle_w,
+        spindle_h,
+        lid_tex_w,
+        lid_closed_h,
+        lid_open_h,
+        lid_open_ry,
+    })
+}
+
+pub fn project_clamshell_lid(
+    layout: &ClamshellLayout,
+    lid_angle_deg: f32,
+    rise_y_offset: f32,
+) -> ClamshellLidProjection {
+    let dy = layout.world_len * (layout.cam_elev_deg - lid_angle_deg).to_radians().sin();
+    let is_underside = lid_angle_deg > layout.cam_elev_deg;
+    let draw_ry = (dy.abs() * 0.5).max(1.5);
+    let ell_cy = (layout.hinge_y + rise_y_offset) + dy * 0.5;
+    let w = layout.lid_tex_w as f32;
+    let h = if is_underside {
+        (layout.lid_open_h as f32 * (draw_ry / layout.lid_open_ry)).max(3.0)
+    } else {
+        (layout.lid_closed_h as f32 * (draw_ry / layout.lid_ry)).max(3.0)
+    };
+    ClamshellLidProjection {
+        is_underside,
+        x: layout.well_cx - w * 0.5,
+        y: ell_cy - h * 0.5,
+        w,
+        h,
+    }
+}
+
+pub fn render_clamshell_spindle_cap(
+    width: i32,
+    height: i32,
+    theme: &Theme,
+    shape: MediaShape,
+) -> PixelCanvas {
+    if theme.console_front_path().is_some() {
+        return PixelCanvas::new(1, 1);
+    }
+    let g = LayoutGeometry::new(width, height, theme.layout);
+    let Some(layout) = clamshell_layout(&g, theme, shape) else {
+        return PixelCanvas::new(1, 1);
+    };
+    let mut canvas = PixelCanvas::new(layout.spindle_w, layout.spindle_h);
+    if let Some(rgba) = render_templated_console_svg(
+        CLAMSHELL_SPINDLE_CAP_SVG,
+        layout.spindle_w as u32,
+        layout.spindle_h as u32,
+        theme,
+        shape,
+        false,
+        &[],
+    ) {
+        let cap = PixelCanvas {
+            width: layout.spindle_w,
+            height: layout.spindle_h,
+            data: rgba,
+        };
+        canvas.blit_canvas(&cap, 0, 0);
+    }
+    canvas
+}
+
+pub fn render_clamshell_lid_top(
+    width: i32,
+    height: i32,
+    theme: &Theme,
+    shape: MediaShape,
+) -> PixelCanvas {
+    render_clamshell_lid_surface(width, height, theme, shape, true)
+}
+
+pub fn render_clamshell_lid_under(
+    width: i32,
+    height: i32,
+    theme: &Theme,
+    shape: MediaShape,
+) -> PixelCanvas {
+    render_clamshell_lid_surface(width, height, theme, shape, false)
+}
+
+fn render_clamshell_lid_surface(
+    width: i32,
+    height: i32,
+    theme: &Theme,
+    shape: MediaShape,
+    is_top: bool,
+) -> PixelCanvas {
+    if theme.console_front_path().is_some() {
+        return PixelCanvas::new(1, 1);
+    }
+    let g = LayoutGeometry::new(width, height, theme.layout);
+    let (Some(layout), Some(spec)) = (clamshell_layout(&g, theme, shape), clamshell_spec(shape))
+    else {
+        return PixelCanvas::new(1, 1);
+    };
+
+    let (tex_h, ry_px, template) = if is_top {
+        (layout.lid_closed_h, layout.lid_ry, spec.lid_top_svg)
+    } else {
+        (
+            layout.lid_open_h,
+            layout.lid_open_ry,
+            CLAMSHELL_LID_UNDER_SVG,
+        )
+    };
+    let px_per_vb = (layout.lid_tex_w as f32 / CLAMSHELL_LID_VIEWBOX_W).max(0.01);
+    let vb_h = CLAMSHELL_LID_VIEWBOX_W * (tex_h as f32 / layout.lid_tex_w as f32);
+    let cy = vb_h * 0.5;
+    let ry_vb = (ry_px / px_per_vb).max(0.6);
+    let lid_sw = if theme.layout == LayoutMode::EditorialInk {
+        "2.0"
+    } else {
+        "1.6"
+    };
+
+    let vb_h_s = format!("{vb_h:.2}");
+    let cy_s = format!("{cy:.2}");
+    let ry_s = format!("{ry_vb:.2}");
+    let ry_in_s = format!("{:.2}", (ry_vb * 0.79).max(0.5));
+    let ry_in2_s = format!("{:.2}", (ry_vb * 0.75).max(0.5));
+    let ry_cav_s = format!("{:.2}", (ry_vb * 0.92).max(0.6));
+    let ry_hub_s = format!("{:.2}", (ry_vb * 0.22).max(0.5));
+    let ry_hub2_s = format!("{:.2}", (ry_vb * 0.11).max(0.4));
+    let ry_scoop_s = format!("{:.2}", (ry_vb * 0.29).max(0.5));
+    let bar_sw_s = format!("{:.2}", (ry_vb * 0.08).clamp(1.2, 4.0));
+
+    let mut canvas = PixelCanvas::new(layout.lid_tex_w, tex_h);
+    if let Some(rgba) = render_templated_console_svg(
+        template,
+        layout.lid_tex_w as u32,
+        tex_h as u32,
+        theme,
+        shape,
+        false,
+        &[
+            ("VB_H", &vb_h_s),
+            ("CY", &cy_s),
+            ("RY", &ry_s),
+            ("RY_IN", &ry_in_s),
+            ("RY_IN2", &ry_in2_s),
+            ("RY_CAV", &ry_cav_s),
+            ("RY_HUB", &ry_hub_s),
+            ("RY_HUB2", &ry_hub2_s),
+            ("RY_SCOOP", &ry_scoop_s),
+            ("LID_SW", lid_sw),
+            ("BAR_SW", &bar_sw_s),
+        ],
+    ) {
+        let surface = PixelCanvas {
+            width: layout.lid_tex_w,
+            height: tex_h,
+            data: rgba,
+        };
+        canvas.blit_canvas(&surface, 0, 0);
+    }
+    canvas
+}
+
 pub fn render_console_back_for_shape(
     width: i32,
     height: i32,
@@ -690,6 +1021,7 @@ pub fn render_psp_umd_door(width: i32, height: i32, theme: &Theme) -> PixelCanva
         theme,
         MediaShape::UmdCase,
         false,
+        &[],
     ) {
         let door_canvas = PixelCanvas {
             width: door_w,
@@ -710,7 +1042,8 @@ fn render_console_layer(
     led_active: bool,
 ) -> PixelCanvas {
     let g = LayoutGeometry::new(width, height, theme.layout);
-    let mut canvas = PixelCanvas::new(g.width, g.console_h);
+    let console_h = console_height_for_shape(&g, shape);
+    let mut canvas = PixelCanvas::new(g.width, console_h);
 
     let override_path = if is_front {
         theme.console_front_path()
@@ -719,21 +1052,27 @@ fn render_console_layer(
     };
     if let Some(path) = override_path {
         if let Some((rgba, sw, sh)) = load_image_rgba(&path) {
-            canvas.blit_stretch(&rgba, sw, sh, 0, 0, g.width, g.console_h);
+            canvas.blit_stretch(&rgba, sw, sh, 0, 0, g.width, console_h);
             return canvas;
         }
     }
 
     let (cx, cw, _, _) = deck_and_slot_bounds(&g, theme, shape);
-    let ch = g.console_h.max(1);
+    let ch = console_h.max(1);
     let cw_pos = cw.max(1);
 
     let spec = system_spec(shape, theme);
     let template = if is_front { spec.svgs.1 } else { spec.svgs.0 };
 
-    if let Some(rgba) =
-        render_templated_console_svg(template, cw_pos as u32, ch as u32, theme, shape, led_active)
-    {
+    if let Some(rgba) = render_templated_console_svg(
+        template,
+        cw_pos as u32,
+        ch as u32,
+        theme,
+        shape,
+        led_active,
+        &[],
+    ) {
         let deck_canvas = PixelCanvas {
             width: cw_pos,
             height: ch,
@@ -752,6 +1091,7 @@ fn render_templated_console_svg(
     theme: &Theme,
     shape: MediaShape,
     led_active: bool,
+    extra_tokens: &[(&str, &str)],
 ) -> Option<Vec<u8>> {
     let spec = system_spec(shape, theme);
     let is_ink = theme.layout == LayoutMode::EditorialInk;
@@ -807,24 +1147,24 @@ fn render_templated_console_svg(
     let led_hex = color_hex(led_col);
     let led_glow_hex = color_hex(hw_led);
 
-    let svg = apply_tokens(
-        template,
-        &[
-            ("BODY", &body_hex),
-            ("BODY_HI", &body_hi_hex),
-            ("BODY_LO", &body_lo_hex),
-            ("TRIM", &trim_hex),
-            ("DETAIL", &detail_hex),
-            ("ACCENT", &accent_hex),
-            ("ACCENT2", &accent2_hex),
-            ("SLOT", &slot_hex),
-            ("OUTLINE", &outline_hex),
-            ("OUTLINE_W", outline_w),
-            ("LED", &led_hex),
-            ("LED_GLOW", &led_glow_hex),
-            ("LED_GLOW_A", led_glow_a),
-        ],
-    );
+    let mut tokens: Vec<(&str, &str)> = vec![
+        ("BODY", &body_hex),
+        ("BODY_HI", &body_hi_hex),
+        ("BODY_LO", &body_lo_hex),
+        ("TRIM", &trim_hex),
+        ("DETAIL", &detail_hex),
+        ("ACCENT", &accent_hex),
+        ("ACCENT2", &accent2_hex),
+        ("SLOT", &slot_hex),
+        ("OUTLINE", &outline_hex),
+        ("OUTLINE_W", outline_w),
+        ("LED", &led_hex),
+        ("LED_GLOW", &led_glow_hex),
+        ("LED_GLOW_A", led_glow_a),
+    ];
+    tokens.extend_from_slice(extra_tokens);
+
+    let svg = apply_tokens(template, &tokens);
 
     render_svg_to_rgba(&svg, width, height, false)
 }
@@ -973,6 +1313,16 @@ mod tests {
                 upper_px.iter().all(|px| px[3] == 0),
                 "{shape:?} front SVG drew non-transparent pixels above slot_y={slot_local_y}"
             );
+            if let Some(clam) = clamshell_layout(&g, &theme, shape) {
+                let rim_local_y =
+                    ((clam.well_cy + clam.well_ry) as i32 - clam.deck_y).max(1) as usize;
+                let rim_bytes = rim_local_y * front.width as usize * 4;
+                let (rim_px, _) = front.data[..rim_bytes].as_chunks::<4>();
+                assert!(
+                    rim_px.iter().all(|px| px[3] == 0),
+                    "{shape:?} clamshell front SVG drew non-transparent pixels above well rim y={rim_local_y}"
+                );
+            }
             let clip_y = cart_slot_clip_y(&g, shape);
             assert!(clip_y > g.console_y && clip_y < g.height);
             if matches!(
@@ -1030,6 +1380,60 @@ mod tests {
                 door.data.as_chunks::<4>().0.iter().any(|px| px[3] > 200),
                 "{theme_id}: rendered PSP UMD door must contain opaque pixels"
             );
+        }
+    }
+
+    #[test]
+    fn clamshell_layers_and_lid_projection_render_for_all_cd_consoles() {
+        let registry = ThemeRegistry::builtin_only();
+        let shapes = [
+            MediaShape::JewelCase,
+            MediaShape::DreamcastCase,
+            MediaShape::SaturnLongbox,
+            MediaShape::SegaCdCase,
+        ];
+        for theme_id in ["single-zen", "editorial-ink"] {
+            let theme = registry
+                .get(registry.find_index(theme_id))
+                .resolved_for_appearance(AppearanceMode::Dark);
+            let g = LayoutGeometry::new(640, 480, theme.layout);
+            for shape in shapes {
+                assert!(shape.has_clamshell_lid());
+                let layout = clamshell_layout(&g, &theme, shape).expect("clamshell layout");
+                let closed = project_clamshell_lid(&layout, 0.0, 0.0);
+                assert!(!closed.is_underside);
+                assert!((closed.h - layout.lid_closed_h as f32).abs() < 0.01);
+                assert!(((closed.y + closed.h * 0.5) - layout.well_cy).abs() < 0.01);
+
+                let open = project_clamshell_lid(&layout, CLAMSHELL_OPEN_ANGLE_DEG, 0.0);
+                assert!(open.is_underside);
+                assert!((open.h - layout.lid_open_h as f32).abs() < 0.01);
+                assert!(open.y + open.h * 0.5 < layout.hinge_y);
+
+                let spindle = render_clamshell_spindle_cap(640, 480, &theme, shape);
+                let lid_top = render_clamshell_lid_top(640, 480, &theme, shape);
+                let lid_under = render_clamshell_lid_under(640, 480, &theme, shape);
+                assert_eq!(
+                    (spindle.width, spindle.height),
+                    (layout.spindle_w, layout.spindle_h)
+                );
+                assert_eq!(
+                    (lid_top.width, lid_top.height),
+                    (layout.lid_tex_w, layout.lid_closed_h)
+                );
+                assert_eq!(
+                    (lid_under.width, lid_under.height),
+                    (layout.lid_tex_w, layout.lid_open_h)
+                );
+                assert!(spindle.data.as_chunks::<4>().0.iter().any(|px| px[3] > 200));
+                assert!(lid_top.data.as_chunks::<4>().0.iter().any(|px| px[3] > 200));
+                assert!(lid_under
+                    .data
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|px| px[3] > 200));
+            }
         }
     }
 }

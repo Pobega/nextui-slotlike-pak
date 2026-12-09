@@ -1,73 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 144">
   <defs>
-    <linearGradient id="sat-body-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+    <linearGradient id="sat-front-grad" x1="0" y1="82" x2="0" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY}}"/>
       <stop offset="32%" stop-color="{{BODY}}"/>
       <stop offset="100%" stop-color="{{BODY_LO}}"/>
     </linearGradient>
-    <linearGradient id="sat-lid-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="{{ACCENT2}}"/>
-      <stop offset="72%" stop-color="{{ACCENT2}}"/>
-      <stop offset="100%" stop-color="{{SLOT}}"/>
-    </linearGradient>
   </defs>
 
-  <!-- Continuous rounded matte-black Sega Saturn chassis continuing off bottom edge -->
-  <path d="M 18 126 L 18 74 C 18 54, 24 44, 34 40 L 366 40 C 376 44, 382 54, 382 74 L 382 126 Z"
-        fill="url(#sat-body-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <line x1="36" y1="42.2" x2="364" y2="42.2" stroke="{{BODY_HI}}" stroke-width="1.25" opacity="0.40"/>
+  <path d="M 20 82 L 380 82 L 380 148 L 20 148 Z" fill="url(#sat-front-grad)"/>
+  <line x1="20" y1="82" x2="20" y2="148" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <line x1="380" y1="82" x2="380" y2="148" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <line x1="20" y1="82" x2="380" y2="82" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.68"/>
 
-  <!-- Molded symmetrical U-shaped flank contour ridges wrapping CD lid & round buttons -->
-  <path d="M 68 40 C 66 56, 72 68, 92 69 L 122 69 C 134 69, 140 62, 138 56"
-        fill="none" stroke="{{OUTLINE}}" stroke-width="1.2" opacity="0.62" stroke-linecap="round"/>
-  <path d="M 332 40 C 334 56, 328 68, 308 69 L 278 69 C 266 69, 260 62, 262 56"
-        fill="none" stroke="{{OUTLINE}}" stroke-width="1.2" opacity="0.62" stroke-linecap="round"/>
+  <ellipse cx="128" cy="88.5" rx="4.6" ry="4.8" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <ellipse cx="128" cy="88.5" rx="2.0" ry="2.1" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="0.8"/>
 
-  <!-- Glossy jet-black sculpted CD lid with 3 tiny center grip ticks -->
-  <path d="M 104 40.5 L 296 40.5 L 296 49 C 296 54.5, 252 57.5, 200 57.5 C 148 57.5, 104 54.5, 104 49 Z"
-        fill="url(#sat-lid-grad)" stroke="{{OUTLINE}}" stroke-width="1.2" stroke-linejoin="round"/>
-  <path d="M 122 44.0 Q 200 45.2 278 44.0" fill="none" stroke="{{BODY_HI}}" stroke-width="1.15" opacity="0.28" stroke-linecap="round"/>
-  <line x1="172" y1="48.5" x2="228" y2="48.5" stroke="{{DETAIL}}" stroke-width="2.1" stroke-linecap="round" opacity="0.82"/>
-  <g stroke="{{DETAIL}}" stroke-width="1.15" opacity="0.58" stroke-linecap="round">
-    <line x1="191" y1="52.5" x2="189" y2="55.5"/>
-    <line x1="200" y1="52.5" x2="198" y2="55.5"/>
-    <line x1="209" y1="52.5" x2="207" y2="55.5"/>
-  </g>
+  <rect x="174" y="83" width="52" height="10" rx="3" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <path d="M 178 84.2 L 222 84.2 L 222 89.8 Q 200 92.2 178 89.8 Z"
+        fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.0" stroke-linejoin="round"/>
 
-  <!-- Three medium-grey Model 2 top-deck buttons + tiny green POWER LED -->
-  <!-- Left round POWER button & bezel ring -->
-  <ellipse cx="106" cy="63.5" rx="14.5" ry="6.2" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
-  <ellipse cx="106" cy="63.2" rx="12.2" ry="4.9" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
-  <!-- Tiny round green POWER LED right beside left button -->
-  <ellipse cx="138" cy="66.2" rx="4.6" ry="4.8" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
-  <ellipse cx="138" cy="66.2" rx="2.0" ry="2.1" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="0.8"/>
-  <!-- Dead-center wide curved-front RESET button -->
-  <rect x="174" y="59" width="52" height="12" rx="3" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
-  <path d="M 178 60.5 L 222 60.5 L 222 67.5 Q 200 70.5 178 67.5 Z"
-        fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.05" stroke-linejoin="round"/>
-  <!-- Right round OPEN button & bezel ring -->
-  <ellipse cx="294" cy="63.5" rx="14.5" ry="6.2" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
-  <ellipse cx="294" cy="63.2" rx="12.2" ry="4.9" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
+  <line x1="24" y1="95" x2="376" y2="95" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.34" stroke-linecap="round"/>
+  <line x1="183" y1="103.5" x2="217" y2="103.5" stroke="{{DETAIL}}" stroke-width="3.0" stroke-linecap="round" opacity="0.88"/>
+  <line x1="186" y1="107.2" x2="214" y2="107.2" stroke="{{DETAIL}}" stroke-width="1.3" stroke-linecap="round" opacity="0.54"/>
 
-  <!-- Rounded front nose lip highlight & centered silver SEGA emblem -->
-  <line x1="24" y1="74.5" x2="376" y2="74.5" stroke="{{BODY_HI}}" stroke-width="1.35" opacity="0.34" stroke-linecap="round"/>
-  <line x1="183" y1="88.5" x2="217" y2="88.5" stroke="{{DETAIL}}" stroke-width="3.4" stroke-linecap="round" opacity="0.88"/>
-  <line x1="186" y1="92.5" x2="214" y2="92.5" stroke="{{DETAIL}}" stroke-width="1.4" stroke-linecap="round" opacity="0.54"/>
+  <path d="M 20 99 C 56 105, 92 112, 122 118 L 122 148 L 20 148 Z" fill="{{BODY_LO}}"/>
+  <path d="M 380 99 C 344 105, 308 112, 278 118 L 278 148 L 380 148 Z" fill="{{BODY_LO}}"/>
 
-  <!-- Darker sculpted lower front cheek facets & iconic sweeping V-chevron creases -->
-  <path d="M 18 82 C 54 88, 92 98, 122 106 L 122 126 L 18 126 Z" fill="{{BODY_LO}}"/>
-  <path d="M 382 82 C 346 88, 308 98, 278 106 L 278 126 L 382 126 Z" fill="{{BODY_LO}}"/>
+  <rect x="122" y="118" width="156" height="30" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <rect x="148" y="123" width="36" height="10.5" rx="2" fill="{{SLOT}}" stroke="{{DETAIL}}" stroke-width="0.95" stroke-opacity="0.58"/>
+  <rect x="153" y="127" width="26" height="2.4" rx="0.9" fill="{{DETAIL}}" opacity="0.70"/>
+  <rect x="216" y="123" width="36" height="10.5" rx="2" fill="{{SLOT}}" stroke="{{DETAIL}}" stroke-width="0.95" stroke-opacity="0.58"/>
+  <rect x="221" y="127" width="26" height="2.4" rx="0.9" fill="{{DETAIL}}" opacity="0.70"/>
 
-  <!-- Centered recessed lower controller bay housing compact Port 1 & Port 2 -->
-  <rect x="122" y="106" width="156" height="20" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
-  <!-- Port 1 -->
-  <rect x="148" y="109.5" width="36" height="10" rx="2" fill="{{SLOT}}" stroke="{{DETAIL}}" stroke-width="0.95" stroke-opacity="0.58"/>
-  <rect x="153" y="113.2" width="26" height="2.4" rx="0.9" fill="{{DETAIL}}" opacity="0.70"/>
-  <!-- Port 2 -->
-  <rect x="216" y="109.5" width="36" height="10" rx="2" fill="{{SLOT}}" stroke="{{DETAIL}}" stroke-width="0.95" stroke-opacity="0.58"/>
-  <rect x="221" y="113.2" width="26" height="2.4" rx="0.9" fill="{{DETAIL}}" opacity="0.70"/>
-
-  <!-- Bold continuous front V-chevron crease separating upper nose and lower cheeks -->
-  <path d="M 18 82 C 54 88, 92 98, 122 106 L 278 106 C 308 98, 346 88, 382 82"
-        fill="none" stroke="{{OUTLINE}}" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M 20 99 C 56 105, 92 112, 122 118 L 278 118 C 308 112, 344 105, 380 99"
+        fill="none" stroke="{{OUTLINE}}" stroke-width="1.5" stroke-linejoin="round"/>
 </svg>

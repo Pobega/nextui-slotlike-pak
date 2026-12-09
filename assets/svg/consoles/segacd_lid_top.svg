@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 {{VB_H}}">
+  <defs>
+    <linearGradient id="scd-lid-top-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{TRIM}}"/>
+      <stop offset="60%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="130" cy="{{CY}}" rx="126" ry="{{RY}}" fill="url(#scd-lid-top-grad)" stroke="{{OUTLINE}}" stroke-width="{{LID_SW}}"/>
+  <ellipse cx="158" cy="{{CY}}" rx="46" ry="{{RY_SCOOP}}" fill="{{ACCENT2}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <line x1="68" y1="{{CY}}" x2="102" y2="{{CY}}" stroke="{{DETAIL}}" stroke-width="{{BAR_SW}}" stroke-linecap="round" opacity="0.82"/>
+</svg>

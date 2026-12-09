@@ -6,7 +6,11 @@ use crate::art_cache::{focused_cart_back_variant, ArtCache};
 use crate::cart_renderer::{
     disc_well_layout, normalized_label_target, MediaRenderVariant, PixelCanvas,
 };
-use crate::console_shapes::{cart_slot_clip_y, psp_umd_door_rect, seated_cart_bottom_y};
+use crate::console_shapes::{
+    cart_slot_clip_y, clamshell_layout, console_height_for_shape, console_top_y_for_shape,
+    project_clamshell_lid, psp_umd_door_rect, seated_cart_bottom_y, ClamshellLayout,
+    CLAMSHELL_OPEN_ANGLE_DEG,
+};
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
 use crate::osd::{OsdKind, OsdView};
@@ -429,6 +433,113 @@ pub fn console_rise_progress(phase: InsertPhase) -> f32 {
     }
 }
 
+pub fn console_rise_y_offset(
+    g: &LayoutGeometry,
+    theme: &Theme,
+    shape: MediaShape,
+    rise: f32,
+) -> i32 {
+    let console_h = console_height_for_shape(g, shape);
+    let lid_overhang = if let Some(layout) = clamshell_layout(g, theme, shape) {
+        let open_proj = project_clamshell_lid(&layout, CLAMSHELL_OPEN_ANGLE_DEG, 0.0);
+        (layout.deck_y as f32 - open_proj.y).max(0.0)
+    } else {
+        0.0
+    };
+    let travel = console_h as f32 + 12.0 + lid_overhang;
+    ((1.0 - rise) * travel).round() as i32
+}
+
+pub fn console_led_active(phase: InsertPhase, shape: MediaShape) -> bool {
+    if shape.has_clamshell_lid() {
+        match phase {
+            InsertPhase::Idle => false,
+            InsertPhase::Inserting { elapsed, total, .. } => {
+                normalized_progress(elapsed, total) >= 0.90
+            }
+            InsertPhase::PreviewHold { .. } => true,
+            InsertPhase::Ejecting { elapsed, total, .. } => {
+                normalized_progress(elapsed, total) < 0.08
+            }
+        }
+    } else {
+        matches!(phase, InsertPhase::PreviewHold { .. })
+            || matches!(
+                phase,
+                InsertPhase::Inserting { elapsed, total, .. }
+                    if normalized_progress(elapsed, total) >= 0.72
+            )
+            || matches!(
+                phase,
+                InsertPhase::Ejecting { elapsed, total, .. }
+                    if normalized_progress(elapsed, total) < 0.35
+            )
+    }
+}
+
+pub fn clamshell_lid_angle_deg(phase: InsertPhase) -> f32 {
+    match phase {
+        InsertPhase::Idle => CLAMSHELL_OPEN_ANGLE_DEG,
+        InsertPhase::Inserting {
+            kind: LaunchAnimKind::Disc,
+            elapsed,
+            total,
+            ..
+        } => {
+            let p = normalized_progress(elapsed, total);
+            if p < 0.72 {
+                CLAMSHELL_OPEN_ANGLE_DEG
+            } else if p >= 0.92 {
+                0.0
+            } else {
+                let k = ease_in_cubic(((p - 0.72) / 0.20).clamp(0.0, 1.0));
+                CLAMSHELL_OPEN_ANGLE_DEG * (1.0 - k)
+            }
+        }
+        InsertPhase::PreviewHold {
+            kind: LaunchAnimKind::Disc,
+            ..
+        } => 0.0,
+        InsertPhase::Ejecting {
+            kind: LaunchAnimKind::Disc,
+            elapsed,
+            total,
+            ..
+        } => {
+            let p = normalized_progress(elapsed, total);
+            if p < 0.20 {
+                let k = ease_out_cubic((p / 0.20).clamp(0.0, 1.0));
+                CLAMSHELL_OPEN_ANGLE_DEG * k
+            } else {
+                CLAMSHELL_OPEN_ANGLE_DEG
+            }
+        }
+        _ => CLAMSHELL_OPEN_ANGLE_DEG,
+    }
+}
+
+pub fn clamshell_disc_on_spindle(phase: InsertPhase) -> bool {
+    match phase {
+        InsertPhase::Inserting {
+            kind: LaunchAnimKind::Disc,
+            elapsed,
+            total,
+            ..
+        } => normalized_progress(elapsed, total) >= 0.68,
+        InsertPhase::PreviewHold {
+            kind: LaunchAnimKind::Disc,
+            ..
+        } => true,
+        InsertPhase::Ejecting {
+            kind: LaunchAnimKind::Disc,
+            elapsed,
+            total,
+            ..
+        } => normalized_progress(elapsed, total) < 0.22,
+        _ => false,
+    }
+}
+
 pub fn draw_console_back(
     renderer: &SdlRenderer,
     cache: &mut ArtCache,
@@ -441,16 +552,18 @@ pub fn draw_console_back(
         return;
     }
     let g = m.layout(theme);
-    let y_offset = ((1.0 - rise) * (g.console_h as f32 + 12.0)).round() as i32;
+    let console_y = console_top_y_for_shape(&g, shape);
+    let console_h = console_height_for_shape(&g, shape);
+    let y_offset = console_rise_y_offset(&g, theme, shape, rise);
     if let Some(tex) = cache.get_or_render_console_back(renderer, m.width, m.height, theme, shape) {
         renderer.copy(
             tex,
             None,
             Some(SdlRect {
                 x: 0,
-                y: g.console_y + y_offset,
+                y: console_y + y_offset,
                 w: g.width,
-                h: g.console_h,
+                h: console_h,
             }),
         );
     }
@@ -469,7 +582,9 @@ pub fn draw_console_front(
         return;
     }
     let g = m.layout(theme);
-    let y_offset = ((1.0 - rise) * (g.console_h as f32 + 12.0)).round() as i32;
+    let console_y = console_top_y_for_shape(&g, shape);
+    let console_h = console_height_for_shape(&g, shape);
+    let y_offset = console_rise_y_offset(&g, theme, shape, rise);
     if let Some(tex) =
         cache.get_or_render_console_front(renderer, m.width, m.height, theme, shape, led_active)
     {
@@ -478,9 +593,114 @@ pub fn draw_console_front(
             None,
             Some(SdlRect {
                 x: 0,
-                y: g.console_y + y_offset,
+                y: console_y + y_offset,
                 w: g.width,
-                h: g.console_h,
+                h: console_h,
+            }),
+        );
+    }
+}
+
+pub fn draw_clamshell_lid_back(
+    renderer: &SdlRenderer,
+    cache: &mut ArtCache,
+    m: &UiMetrics,
+    theme: &Theme,
+    shape: MediaShape,
+    rise: f32,
+    lid_angle_deg: f32,
+) {
+    draw_clamshell_lid_layer(renderer, cache, m, theme, shape, rise, lid_angle_deg, true);
+}
+
+pub fn draw_clamshell_lid_front(
+    renderer: &SdlRenderer,
+    cache: &mut ArtCache,
+    m: &UiMetrics,
+    theme: &Theme,
+    shape: MediaShape,
+    rise: f32,
+    lid_angle_deg: f32,
+) {
+    draw_clamshell_lid_layer(renderer, cache, m, theme, shape, rise, lid_angle_deg, false);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_clamshell_lid_layer(
+    renderer: &SdlRenderer,
+    cache: &mut ArtCache,
+    m: &UiMetrics,
+    theme: &Theme,
+    shape: MediaShape,
+    rise: f32,
+    lid_angle_deg: f32,
+    draw_back_underside: bool,
+) {
+    if rise <= 0.005 || theme.console_front_path().is_some() {
+        return;
+    }
+    let g = m.layout(theme);
+    let Some(layout) = clamshell_layout(&g, theme, shape) else {
+        return;
+    };
+    let y_offset = console_rise_y_offset(&g, theme, shape, rise) as f32;
+    let proj = project_clamshell_lid(&layout, lid_angle_deg, y_offset);
+    if proj.is_underside != draw_back_underside {
+        return;
+    }
+    if let Some(assets) =
+        cache.get_or_render_clamshell_assets(renderer, m.width, m.height, theme, shape)
+    {
+        let tex = if proj.is_underside {
+            &assets.lid_under
+        } else {
+            &assets.lid_top
+        };
+        tex.set_alpha(255);
+        tex.set_color_mod(255, 255, 255);
+        renderer.copy_ex_f(
+            tex,
+            SdlFRect {
+                x: proj.x,
+                y: proj.y,
+                w: proj.w,
+                h: proj.h,
+            },
+            0.0,
+            None,
+        );
+    }
+}
+
+pub fn draw_clamshell_spindle_cap(
+    renderer: &SdlRenderer,
+    cache: &mut ArtCache,
+    m: &UiMetrics,
+    theme: &Theme,
+    shape: MediaShape,
+    rise: f32,
+) {
+    if rise <= 0.005 || theme.console_front_path().is_some() {
+        return;
+    }
+    let g = m.layout(theme);
+    let Some(layout) = clamshell_layout(&g, theme, shape) else {
+        return;
+    };
+    let y_offset = console_rise_y_offset(&g, theme, shape, rise);
+    if let Some(assets) =
+        cache.get_or_render_clamshell_assets(renderer, m.width, m.height, theme, shape)
+    {
+        assets.spindle_cap.set_alpha(255);
+        assets.spindle_cap.set_color_mod(255, 255, 255);
+        renderer.copy(
+            &assets.spindle_cap,
+            None,
+            Some(SdlRect {
+                x: (layout.well_cx - layout.spindle_w as f32 * 0.5).round() as i32,
+                y: (layout.well_cy - layout.spindle_h as f32 * 0.5).round() as i32 + y_offset,
+                w: layout.spindle_w,
+                h: layout.spindle_h,
             }),
         );
     }
@@ -847,10 +1067,20 @@ pub fn draw_carousel(
             kind: LaunchAnimKind::Disc,
             ..
         } => {
-            let drop_dist = compute_focused_disc_drop_dist(&g, games, focused_idx, focused_pose);
-            let pose = compute_disc_anim_pose(insert_phase, drop_dist);
-            let n_alpha = pose.as_ref().map_or(1.0, |d| d.neighbor_alpha);
-            (n_alpha, 0.0, 0.0, 0.0, 0.0, pose)
+            let pose = focused_clamshell_disc_pose(
+                &g,
+                theme,
+                games,
+                focused_idx,
+                focused_pose,
+                insert_phase,
+            )
+            .unwrap_or_else(|| {
+                let drop_dist =
+                    compute_focused_disc_drop_dist(&g, games, focused_idx, focused_pose);
+                compute_disc_anim_pose(insert_phase, drop_dist).expect("disc phase produces pose")
+            });
+            (pose.neighbor_alpha, 0.0, 0.0, 0.0, 0.0, Some(pose))
         }
     };
 
@@ -990,6 +1220,30 @@ fn draw_single_hero_chevrons_sdl(
     renderer.draw_line(rx, cy, rx - size, cy + size, right_col);
 }
 
+fn focused_clamshell_disc_pose(
+    g: &LayoutGeometry,
+    theme: &Theme,
+    games: &[GameEntry],
+    focused_idx: usize,
+    focused_pose: Option<CarouselCardPose>,
+    insert_phase: InsertPhase,
+) -> Option<DiscAnimPose> {
+    let game = games.get(focused_idx)?;
+    let style = MediaStyle::for_game(game);
+    if !style.shape.has_clamshell_lid() || theme.console_front_path().is_some() {
+        return None;
+    }
+    let clam = clamshell_layout(g, theme, style.shape)?;
+    let layout = disc_well_layout(&style);
+    let (dst_y, draw_h) = match focused_pose {
+        Some(fp) => (fp.bottom_y - fp.draw_h, fp.draw_h),
+        None => (g.hero_resting_bottom - g.hero_h as f32, g.hero_h as f32),
+    };
+    let pop_size = draw_h * layout.disc_size_norm * 1.08;
+    let base_disc_cy = dst_y - 18.0 + draw_h * layout.cy_norm - 10.0;
+    compute_clamshell_disc_anim_pose(insert_phase, &clam, base_disc_cy, pop_size)
+}
+
 fn compute_focused_disc_drop_dist(
     g: &LayoutGeometry,
     games: &[GameEntry],
@@ -1021,7 +1275,146 @@ struct DiscAnimPose {
     disc_drop_y: f32,
     disc_rot_deg: f32,
     disc_flip_deg: f32,
+    disc_squash: f32,
+    disc_x_lerp: f32,
+    disc_target_size: Option<f32>,
+    disc_on_spindle: bool,
     clip_to_slot: bool,
+}
+
+fn compute_clamshell_disc_anim_pose(
+    insert_phase: InsertPhase,
+    layout: &ClamshellLayout,
+    base_disc_cy: f32,
+    _pop_size: f32,
+) -> Option<DiscAnimPose> {
+    let drop_dist = layout.well_cy - base_disc_cy;
+    match insert_phase {
+        InsertPhase::Inserting {
+            kind: LaunchAnimKind::Disc,
+            elapsed,
+            total,
+            ..
+        }
+        | InsertPhase::PreviewHold {
+            kind: LaunchAnimKind::Disc,
+            elapsed,
+            total,
+        } => {
+            let p = if matches!(insert_phase, InsertPhase::PreviewHold { .. }) {
+                1.0
+            } else {
+                normalized_progress(elapsed, total)
+            };
+            let neighbor_alpha = (1.0 - p * 3.4).clamp(0.0, 1.0);
+            let open_k = ease_out_cubic((p / 0.28).clamp(0.0, 1.0));
+            let case_alpha = if p < 0.28 {
+                1.0
+            } else if p < 0.44 {
+                1.0 - ease_out_cubic((p - 0.28) / 0.16)
+            } else {
+                0.0
+            };
+
+            let pop_k = if p < 0.26 {
+                0.0
+            } else {
+                ease_out_cubic(((p - 0.26) / 0.16).clamp(0.0, 1.0))
+            };
+            let drop_k = if p < 0.44 {
+                0.0
+            } else {
+                ease_in_out_cubic(((p - 0.44) / 0.26).clamp(0.0, 1.0))
+            };
+            let disc_rot_deg = if (0.26..0.44).contains(&p) {
+                360.0 * ease_out_cubic(((p - 0.26) / 0.18).clamp(0.0, 1.0))
+            } else {
+                0.0
+            };
+
+            Some(DiscAnimPose {
+                neighbor_alpha,
+                case_lift_extra: -18.0 * open_k,
+                case_alpha,
+                cover_angle_deg: 118.0 * open_k,
+                disc_scale: 1.0 + 0.08 * pop_k,
+                disc_lift_y: -10.0 * pop_k,
+                disc_drop_y: drop_k * drop_dist,
+                disc_rot_deg,
+                disc_flip_deg: 0.0,
+                disc_squash: 1.0 + (layout.flat_sy - 1.0) * drop_k,
+                disc_x_lerp: drop_k,
+                disc_target_size: Some(layout.seated_disc_size),
+                disc_on_spindle: p >= 0.68,
+                clip_to_slot: false,
+            })
+        }
+        InsertPhase::Ejecting {
+            kind: LaunchAnimKind::Disc,
+            elapsed,
+            total,
+            ..
+        } => {
+            let p = normalized_progress(elapsed, total);
+            let neighbor_alpha = if p < 0.72 {
+                0.0
+            } else {
+                ((p - 0.72) / 0.28).clamp(0.0, 1.0)
+            };
+            let lift_k = if p < 0.20 {
+                0.0
+            } else if p >= 0.48 {
+                1.0
+            } else {
+                ease_in_out_cubic(((p - 0.20) / 0.28).clamp(0.0, 1.0))
+            };
+            let settle_k = if p < 0.48 {
+                0.0
+            } else if p >= 0.62 {
+                1.0
+            } else {
+                ease_out_cubic(((p - 0.48) / 0.14).clamp(0.0, 1.0))
+            };
+            let case_alpha = if p < 0.38 {
+                0.0
+            } else if p < 0.54 {
+                ease_out_cubic((p - 0.38) / 0.16)
+            } else {
+                1.0
+            };
+            let (case_lift_extra, cover_angle_deg) = if p < 0.56 {
+                (-18.0, 118.0)
+            } else if p < 0.80 {
+                let ck = ease_out_cubic(((p - 0.56) / 0.24).clamp(0.0, 1.0));
+                (-18.0 * (1.0 - ck), 118.0 * (1.0 - ck))
+            } else {
+                (0.0, 0.0)
+            };
+            let disc_rot_deg = if (0.48..0.62).contains(&p) {
+                360.0 * (1.0 - settle_k)
+            } else {
+                0.0
+            };
+
+            Some(DiscAnimPose {
+                neighbor_alpha,
+                case_lift_extra,
+                case_alpha,
+                cover_angle_deg,
+                disc_scale: 1.08 - 0.08 * settle_k,
+                disc_lift_y: -10.0 * (1.0 - settle_k),
+                disc_drop_y: (1.0 - lift_k) * drop_dist,
+                disc_rot_deg,
+                disc_flip_deg: 0.0,
+                disc_squash: layout.flat_sy + (1.0 - layout.flat_sy) * lift_k,
+                disc_x_lerp: 1.0 - lift_k,
+                disc_target_size: Some(layout.seated_disc_size),
+                disc_on_spindle: p < 0.22,
+                clip_to_slot: false,
+            })
+        }
+        _ => None,
+    }
 }
 
 fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<DiscAnimPose> {
@@ -1091,6 +1484,10 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                 disc_drop_y,
                 disc_rot_deg,
                 disc_flip_deg: 180.0 * pop_k,
+                disc_squash: 1.0,
+                disc_x_lerp: 0.0,
+                disc_target_size: None,
+                disc_on_spindle: false,
                 clip_to_slot: p >= 0.54,
             })
         }
@@ -1119,6 +1516,10 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_drop_y: (1.0 - k) * drop_dist,
                     disc_rot_deg: 420.0 - 335.0 * k,
                     disc_flip_deg: 180.0,
+                    disc_squash: 1.0,
+                    disc_x_lerp: 0.0,
+                    disc_target_size: None,
+                    disc_on_spindle: false,
                     clip_to_slot: true,
                 })
             } else if p < 0.52 {
@@ -1133,6 +1534,10 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_drop_y: 0.0,
                     disc_rot_deg: 85.0 * (1.0 - k),
                     disc_flip_deg: 180.0 * (1.0 - k),
+                    disc_squash: 1.0,
+                    disc_x_lerp: 0.0,
+                    disc_target_size: None,
+                    disc_on_spindle: false,
                     clip_to_slot: false,
                 })
             } else if p < 0.72 {
@@ -1147,6 +1552,10 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_drop_y: 0.0,
                     disc_rot_deg: 0.0,
                     disc_flip_deg: 0.0,
+                    disc_squash: 1.0,
+                    disc_x_lerp: 0.0,
+                    disc_target_size: None,
+                    disc_on_spindle: false,
                     clip_to_slot: false,
                 })
             } else {
@@ -1160,6 +1569,10 @@ fn compute_disc_anim_pose(insert_phase: InsertPhase, drop_dist: f32) -> Option<D
                     disc_drop_y: 0.0,
                     disc_rot_deg: 0.0,
                     disc_flip_deg: 0.0,
+                    disc_squash: 1.0,
+                    disc_x_lerp: 0.0,
+                    disc_target_size: None,
+                    disc_on_spindle: false,
                     clip_to_slot: false,
                 })
             }
@@ -1196,9 +1609,24 @@ fn draw_focused_disc_case(
     }
 
     let layout = disc_well_layout(&style);
-    let disc_cx = dst_x + draw_w * layout.cx_norm;
-    let disc_cy = dst_y + draw_h * layout.cy_norm + pose.disc_lift_y + pose.disc_drop_y;
-    let disc_size = draw_h * layout.disc_size_norm * pose.disc_scale;
+    let base_disc_cx = dst_x + draw_w * layout.cx_norm;
+    let base_disc_cy = dst_y + draw_h * layout.cy_norm + pose.disc_lift_y;
+    let base_disc_size = draw_h * layout.disc_size_norm * pose.disc_scale;
+    let clamshell = clamshell_layout(g, theme, style.shape);
+    let disc_cx = clamshell.as_ref().map_or(base_disc_cx, |c| {
+        base_disc_cx + (c.well_cx - base_disc_cx) * pose.disc_x_lerp
+    });
+    let disc_cy = if pose.disc_on_spindle {
+        clamshell
+            .as_ref()
+            .map_or(base_disc_cy + pose.disc_drop_y, |c| c.well_cy)
+    } else {
+        base_disc_cy + pose.disc_drop_y
+    };
+    let disc_w = pose.disc_target_size.map_or(base_disc_size, |target| {
+        base_disc_size + (target - base_disc_size) * pose.disc_x_lerp
+    });
+    let disc_h = (disc_w * pose.disc_squash).max(2.0);
     let case_alpha_u8 = (pose.case_alpha * 255.0).round() as u8;
 
     let disc_assets = if pose.cover_angle_deg > 0.01 {
@@ -1249,7 +1677,8 @@ fn draw_focused_disc_case(
             disc_tex,
             disc_cx,
             disc_cy,
-            disc_size,
+            disc_w,
+            disc_h,
             if style.shape.spins_on_insert() {
                 pose.disc_rot_deg
             } else if style.shape.flips_on_insert() {
@@ -1257,7 +1686,7 @@ fn draw_focused_disc_case(
             } else {
                 0.0
             },
-            pose.disc_scale > 1.01 && pose.disc_drop_y < 24.0,
+            pose.disc_scale > 1.01 && pose.disc_drop_y < 24.0 && pose.disc_squash > 0.98,
         );
 
         if pose.clip_to_slot {
@@ -1281,21 +1710,23 @@ fn draw_focused_disc_case(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_disc_sprite(
     renderer: &SdlRenderer,
     disc_tex: &SdlTexture,
     cx: f32,
     cy: f32,
-    size: f32,
+    draw_w: f32,
+    draw_h: f32,
     rot_deg: f32,
     draw_pop_shadow: bool,
 ) {
     if draw_pop_shadow {
-        let shadow_w = (size * 0.78).round() as i32;
+        let shadow_w = (draw_w * 0.78).round() as i32;
         renderer.fill_rect(
             SdlRect {
                 x: cx as i32 - shadow_w / 2,
-                y: (cy + size * 0.45) as i32,
+                y: (cy + draw_h * 0.45) as i32,
                 w: shadow_w,
                 h: 10,
             },
@@ -1306,14 +1737,14 @@ fn draw_disc_sprite(
     disc_tex.set_alpha(255);
     disc_tex.set_color_mod(255, 255, 255);
     let dst = SdlFRect {
-        x: cx - size * 0.5,
-        y: cy - size * 0.5,
-        w: size,
-        h: size,
+        x: cx - draw_w * 0.5,
+        y: cy - draw_h * 0.5,
+        w: draw_w,
+        h: draw_h,
     };
     let center = SdlFPoint {
-        x: size * 0.5,
-        y: size * 0.5,
+        x: draw_w * 0.5,
+        y: draw_h * 0.5,
     };
     renderer.copy_ex_f(disc_tex, dst, rot_deg as f64, Some(center));
 }
@@ -2927,6 +3358,7 @@ fn draw_workbench_open_case(
             disc_cx,
             disc_cy,
             disc_size,
+            disc_size,
             0.0,
             pop_k > 0.15,
         );
@@ -3484,5 +3916,67 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
         let disc = render_wifi_icon_canvas(24, 20, WifiStatus::Disconnected, fg);
         assert!(conn.data.iter().skip(3).step_by(4).any(|&a| a > 200));
         assert_ne!(conn.data, disc.data);
+    }
+
+    #[test]
+    fn clamshell_lid_and_disc_tilts_without_rotation_wobble() {
+        use crate::config::AppearanceMode;
+        use crate::theme::ThemeRegistry;
+
+        let registry = ThemeRegistry::builtin_only();
+        let theme = registry
+            .get(registry.find_index("single-zen"))
+            .resolved_for_appearance(AppearanceMode::Light);
+        let g = LayoutGeometry::new(640, 480, theme.layout);
+        let layout = clamshell_layout(&g, &theme, MediaShape::JewelCase).unwrap();
+
+        assert_eq!(
+            clamshell_lid_angle_deg(InsertPhase::Idle),
+            CLAMSHELL_OPEN_ANGLE_DEG
+        );
+        assert!(!console_led_active(
+            InsertPhase::Idle,
+            MediaShape::JewelCase
+        ));
+        assert!(console_led_active(
+            InsertPhase::PreviewHold {
+                kind: LaunchAnimKind::Disc,
+                elapsed: 0.2,
+                total: 0.45,
+            },
+            MediaShape::JewelCase
+        ));
+
+        for step in 0..=50 {
+            let t = step as f32 / 50.0;
+            let insert = InsertPhase::Inserting {
+                kind: LaunchAnimKind::Disc,
+                elapsed: t,
+                total: 1.0,
+                audio_stage: 0,
+            };
+            let pose = compute_clamshell_disc_anim_pose(insert, &layout, 240.0, 140.0).unwrap();
+            if pose.disc_squash < 0.999 {
+                assert_eq!(
+                    pose.disc_rot_deg, 0.0,
+                    "insert t={t} rotated while squashed"
+                );
+            }
+            if t >= 0.92 {
+                assert_eq!(clamshell_lid_angle_deg(insert), 0.0);
+                assert!(console_led_active(insert, MediaShape::JewelCase));
+            }
+
+            let eject = InsertPhase::Ejecting {
+                kind: LaunchAnimKind::Disc,
+                elapsed: t,
+                total: 1.0,
+                audio_stage: 0,
+            };
+            let ep = compute_clamshell_disc_anim_pose(eject, &layout, 240.0, 140.0).unwrap();
+            if ep.disc_squash < 0.999 {
+                assert_eq!(ep.disc_rot_deg, 0.0, "eject t={t} rotated while squashed");
+            }
+        }
     }
 }

@@ -70,6 +70,16 @@ impl MediaShape {
         )
     }
 
+    pub fn has_clamshell_lid(self) -> bool {
+        matches!(
+            self,
+            MediaShape::JewelCase
+                | MediaShape::SaturnLongbox
+                | MediaShape::DreamcastCase
+                | MediaShape::SegaCdCase
+        )
+    }
+
     pub fn spins_on_insert(self) -> bool {
         matches!(
             self,

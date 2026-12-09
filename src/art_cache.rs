@@ -14,6 +14,7 @@ use crate::cart_renderer::{
     RenderedCart,
 };
 use crate::console_shapes::{
+    render_clamshell_lid_top, render_clamshell_lid_under, render_clamshell_spindle_cap,
     render_console_back_for_shape, render_console_front_for_shape, render_psp_umd_door,
 };
 use crate::library::GameEntry;
@@ -121,6 +122,18 @@ struct ConsoleBackKey {
     shape: MediaShape,
 }
 
+pub struct ClamshellTextures {
+    pub spindle_cap: SdlTexture,
+    pub lid_top: SdlTexture,
+    pub lid_under: SdlTexture,
+}
+
+struct ClamshellCanvases {
+    spindle_cap: PixelCanvas,
+    lid_top: PixelCanvas,
+    lid_under: PixelCanvas,
+}
+
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct ConsoleFrontKey {
     width: i32,
@@ -182,6 +195,11 @@ enum RenderJob {
         key: ConsoleFrontKey,
         theme: Theme,
     },
+    ClamshellAssets {
+        generation: u64,
+        key: ConsoleBackKey,
+        theme: Theme,
+    },
 }
 
 impl RenderJob {
@@ -190,14 +208,18 @@ impl RenderJob {
             Self::Cart { generation, .. }
             | Self::Disc { generation, .. }
             | Self::ConsoleBack { generation, .. }
-            | Self::ConsoleFront { generation, .. } => *generation,
+            | Self::ConsoleFront { generation, .. }
+            | Self::ClamshellAssets { generation, .. } => *generation,
         }
     }
 
     fn is_priority(&self) -> bool {
         match self {
             Self::Cart { priority, .. } => *priority,
-            Self::Disc { .. } | Self::ConsoleBack { .. } | Self::ConsoleFront { .. } => true,
+            Self::Disc { .. }
+            | Self::ConsoleBack { .. }
+            | Self::ConsoleFront { .. }
+            | Self::ClamshellAssets { .. } => true,
         }
     }
 }
@@ -224,6 +246,11 @@ enum RenderOutput {
         key: ConsoleFrontKey,
         canvas: PixelCanvas,
     },
+    ClamshellAssets {
+        generation: u64,
+        key: ConsoleBackKey,
+        canvases: ClamshellCanvases,
+    },
 }
 
 impl RenderOutput {
@@ -232,7 +259,8 @@ impl RenderOutput {
             Self::Cart { generation, .. }
             | Self::Disc { generation, .. }
             | Self::ConsoleBack { generation, .. }
-            | Self::ConsoleFront { generation, .. } => *generation,
+            | Self::ConsoleFront { generation, .. }
+            | Self::ClamshellAssets { generation, .. } => *generation,
         }
     }
 }
@@ -339,6 +367,22 @@ fn execute_render_job(job: RenderJob) -> RenderOutput {
                 canvas,
             }
         }
+        RenderJob::ClamshellAssets {
+            generation,
+            key,
+            theme,
+        } => {
+            let canvases = ClamshellCanvases {
+                spindle_cap: render_clamshell_spindle_cap(key.width, key.height, &theme, key.shape),
+                lid_top: render_clamshell_lid_top(key.width, key.height, &theme, key.shape),
+                lid_under: render_clamshell_lid_under(key.width, key.height, &theme, key.shape),
+            };
+            RenderOutput::ClamshellAssets {
+                generation,
+                key,
+                canvases,
+            }
+        }
     }
 }
 
@@ -395,6 +439,7 @@ pub struct ArtCache {
     console_backs: LruCache<ConsoleBackKey, SdlTexture>,
     console_fronts: LruCache<ConsoleFrontKey, SdlTexture>,
     psp_umd_doors: LruCache<ConsoleBackKey, SdlTexture>,
+    clamshell_assets: LruCache<ConsoleBackKey, ClamshellTextures>,
     wifi_icon: Option<(WifiIconKey, SdlTexture)>,
     osd_icon: Option<(OsdIconKey, SdlTexture)>,
     printer_preview: Option<(PrinterPreviewKey, SdlTexture)>,
@@ -408,6 +453,7 @@ pub struct ArtCache {
     in_flight_discs: HashSet<DiscCacheKey>,
     in_flight_console_backs: HashSet<ConsoleBackKey>,
     in_flight_console_fronts: HashSet<ConsoleFrontKey>,
+    in_flight_clamshells: HashSet<ConsoleBackKey>,
     worker_handle: Option<JoinHandle<()>>,
 }
 
@@ -439,6 +485,7 @@ impl ArtCache {
             console_backs: LruCache::new(MAX_CONSOLE_BACK_SLOTS),
             console_fronts: LruCache::new(MAX_CONSOLE_FRONT_SLOTS),
             psp_umd_doors: LruCache::new(MAX_CONSOLE_BACK_SLOTS),
+            clamshell_assets: LruCache::new(MAX_CONSOLE_BACK_SLOTS),
             wifi_icon: None,
             osd_icon: None,
             printer_preview: None,
@@ -452,6 +499,7 @@ impl ArtCache {
             in_flight_discs: HashSet::new(),
             in_flight_console_backs: HashSet::new(),
             in_flight_console_fronts: HashSet::new(),
+            in_flight_clamshells: HashSet::new(),
             worker_handle: Some(worker_handle),
         }
     }
@@ -611,12 +659,15 @@ impl ArtCache {
         self.ready.retain(|output| match output {
             RenderOutput::Cart { key, .. } => key.game_id != game_id,
             RenderOutput::Disc { key, .. } => key.game_id != game_id,
-            RenderOutput::ConsoleBack { .. } | RenderOutput::ConsoleFront { .. } => true,
+            RenderOutput::ConsoleBack { .. }
+            | RenderOutput::ConsoleFront { .. }
+            | RenderOutput::ClamshellAssets { .. } => true,
         });
         self.in_flight_carts.clear();
         self.in_flight_discs.clear();
         self.in_flight_console_backs.clear();
         self.in_flight_console_fronts.clear();
+        self.in_flight_clamshells.clear();
     }
 
     pub fn clear(&mut self) {
@@ -627,6 +678,7 @@ impl ArtCache {
         self.console_backs.clear();
         self.console_fronts.clear();
         self.psp_umd_doors.clear();
+        self.clamshell_assets.clear();
         self.wifi_icon = None;
         self.osd_icon = None;
         self.printer_preview = None;
@@ -637,6 +689,7 @@ impl ArtCache {
         self.in_flight_discs.clear();
         self.in_flight_console_backs.clear();
         self.in_flight_console_fronts.clear();
+        self.in_flight_clamshells.clear();
     }
 
     fn drain_worker_results(&mut self) {
@@ -666,6 +719,12 @@ impl ArtCache {
                 RenderOutput::ConsoleFront { key, .. } => {
                     self.in_flight_console_fronts.remove(key);
                     if self.console_fronts.contains(key) {
+                        continue;
+                    }
+                }
+                RenderOutput::ClamshellAssets { key, .. } => {
+                    self.in_flight_clamshells.remove(key);
+                    if self.clamshell_assets.contains(key) {
                         continue;
                     }
                 }
@@ -738,6 +797,15 @@ impl ArtCache {
                         renderer.create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
                     {
                         self.console_fronts.put(key, tex);
+                        uploads += 1;
+                    }
+                }
+                RenderOutput::ClamshellAssets { key, canvases, .. } => {
+                    if self.clamshell_assets.contains(&key) {
+                        continue;
+                    }
+                    if let Some(textures) = upload_clamshell_textures(renderer, &canvases) {
+                        self.clamshell_assets.put(key, textures);
                         uploads += 1;
                     }
                 }
@@ -881,6 +949,9 @@ impl ArtCache {
         self.enqueue_console_back(width, height, theme, style.shape);
         self.enqueue_console_front(width, height, theme, style.shape, false);
         self.enqueue_console_front(width, height, theme, style.shape, true);
+        if style.shape.has_clamshell_lid() {
+            self.enqueue_clamshell_assets(width, height, theme, style.shape);
+        }
 
         self.prewarm_neighbors(text_engine, games, focus_idx, theme);
     }
@@ -1004,6 +1075,37 @@ impl ArtCache {
             }
         }
         self.in_flight_console_fronts.remove(&key);
+        false
+    }
+
+    fn enqueue_clamshell_assets(
+        &mut self,
+        width: i32,
+        height: i32,
+        theme: &Theme,
+        shape: MediaShape,
+    ) -> bool {
+        let key = ConsoleBackKey {
+            width,
+            height,
+            theme_id: theme.cache_key(),
+            layout: theme.layout,
+            shape,
+        };
+        if self.clamshell_assets.contains(&key) || !self.in_flight_clamshells.insert(key.clone()) {
+            return false;
+        }
+        if let Some(tx) = &self.job_tx {
+            let sent = tx.send(RenderJob::ClamshellAssets {
+                generation: self.generation,
+                key: key.clone(),
+                theme: theme.clone(),
+            });
+            if sent.is_ok() {
+                return true;
+            }
+        }
+        self.in_flight_clamshells.remove(&key);
         false
     }
 
@@ -1211,6 +1313,67 @@ impl ArtCache {
         }
         self.psp_umd_doors.get(&key)
     }
+
+    pub fn get_or_render_clamshell_assets(
+        &mut self,
+        renderer: &SdlRenderer,
+        width: i32,
+        height: i32,
+        theme: &Theme,
+        shape: MediaShape,
+    ) -> Option<&ClamshellTextures> {
+        let key = ConsoleBackKey {
+            width,
+            height,
+            theme_id: theme.cache_key(),
+            layout: theme.layout,
+            shape,
+        };
+        if !self.clamshell_assets.contains(&key) {
+            let canvases = ClamshellCanvases {
+                spindle_cap: render_clamshell_spindle_cap(width, height, theme, shape),
+                lid_top: render_clamshell_lid_top(width, height, theme, shape),
+                lid_under: render_clamshell_lid_under(width, height, theme, shape),
+            };
+            let textures = upload_clamshell_textures(renderer, &canvases)?;
+            self.in_flight_clamshells.remove(&key);
+            self.clamshell_assets.put(key.clone(), textures);
+            return self.clamshell_assets.peek(&key);
+        }
+        self.clamshell_assets.get(&key)
+    }
+}
+
+fn upload_clamshell_textures(
+    renderer: &SdlRenderer,
+    canvases: &ClamshellCanvases,
+) -> Option<ClamshellTextures> {
+    let spindle_cap = renderer
+        .create_texture_from_rgba(
+            canvases.spindle_cap.width,
+            canvases.spindle_cap.height,
+            &canvases.spindle_cap.data,
+        )
+        .ok()?;
+    let lid_top = renderer
+        .create_texture_from_rgba(
+            canvases.lid_top.width,
+            canvases.lid_top.height,
+            &canvases.lid_top.data,
+        )
+        .ok()?;
+    let lid_under = renderer
+        .create_texture_from_rgba(
+            canvases.lid_under.width,
+            canvases.lid_under.height,
+            &canvases.lid_under.data,
+        )
+        .ok()?;
+    Some(ClamshellTextures {
+        spindle_cap,
+        lid_top,
+        lid_under,
+    })
 }
 
 fn evict_matching<K: Eq + std::hash::Hash + Clone, V>(

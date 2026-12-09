@@ -1,13 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
-  <!-- Seamless cool-grey PlayStation rear top deck matching ps1_front.svg at y=40 -->
-  <path d="M 27 52 L 27 36 Q 27 28 35 28 L 365 28 Q 373 28 373 36 L 373 52 Z"
-        fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
-  <line x1="35" y1="30.2" x2="365" y2="30.2" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.65"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 144">
+  <defs>
+    <linearGradient id="ps1-top-deck" x1="0" y1="8" x2="0" y2="85" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="55%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <linearGradient id="ps1-front-wall" x1="0" y1="85" x2="0" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
 
-  <!-- Subtle rear lid-hinge notch grooves flanking the optical disc area -->
-  <line x1="114" y1="28" x2="114" y2="38" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.58"/>
-  <line x1="286" y1="28" x2="286" y2="38" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.58"/>
+  <path d="M 36 12 Q 36.8 8 42 8 L 358 8 Q 363.2 8 364 12 L 373 85 L 27 85 Z"
+        fill="url(#ps1-top-deck)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="42" y1="10.2" x2="358" y2="10.2" stroke="{{BODY_HI}}" stroke-width="1.2" opacity="0.65"/>
 
-  <!-- Snug dark optical disc cavity behind the 120mm CD -->
-  <rect x="118" y="33" width="164" height="11" rx="2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <path d="M 114 8 L 112 85" fill="none" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.55"/>
+  <path d="M 286 8 L 288 85" fill="none" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.55"/>
+
+  <rect x="150" y="9.0" width="16" height="4.5" rx="1.0" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
+  <rect x="234" y="9.0" width="16" height="4.5" rx="1.0" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
+
+  <ellipse cx="200" cy="46.5" rx="89" ry="36.8" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <ellipse cx="200" cy="46.5" rx="86" ry="35.0" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.25"/>
+  <ellipse cx="200" cy="46.5" rx="79" ry="31.5" fill="none" stroke="{{OUTLINE}}" stroke-width="0.7" opacity="0.34"/>
+
+  <line x1="205" y1="48.5" x2="246" y2="66.5" stroke="{{TRIM}}" stroke-width="3.6" stroke-linecap="round" opacity="0.55"/>
+  <line x1="205" y1="48.5" x2="246" y2="66.5" stroke="{{OUTLINE}}" stroke-width="1.2" stroke-linecap="round" opacity="0.65"/>
+  <ellipse cx="226" cy="57.8" rx="4.2" ry="2.6" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="0.8"/>
+
+  <ellipse cx="64" cy="51.0" rx="10.0" ry="5.0" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="0.95"/>
+  <ellipse cx="64" cy="50.4" rx="8.2" ry="4.0" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+
+  <ellipse cx="66" cy="67.5" rx="17.5" ry="9.4" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <ellipse cx="66" cy="66.8" rx="15.0" ry="7.9" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <path d="M 55 64.2 Q 66 60.8 77 64.2" fill="none" stroke="{{BODY_HI}}" stroke-width="0.95" opacity="0.55" stroke-linecap="round"/>
+
+  <line x1="286" y1="53.0" x2="316" y2="63.0" stroke="{{OUTLINE}}" stroke-width="1.05" opacity="0.58" stroke-linecap="round"/>
+  <ellipse cx="334" cy="67.5" rx="17.5" ry="9.4" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <ellipse cx="334" cy="66.8" rx="15.0" ry="7.9" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <path d="M 323 64.2 Q 334 60.8 345 64.2" fill="none" stroke="{{BODY_HI}}" stroke-width="0.95" opacity="0.55" stroke-linecap="round"/>
+
+  <path d="M 27 85 L 373 85 L 373 148 L 27 148 Z" fill="url(#ps1-front-wall)"/>
 </svg>
