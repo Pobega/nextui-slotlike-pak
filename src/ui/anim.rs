@@ -173,6 +173,12 @@ pub const EXIT_HINT_TAP_HOLD_SECS: f32 = 1.20;
 pub const EXIT_HINT_FADE_SECS: f32 = 0.25;
 const EXIT_HOLD_DRAIN_RATE: f32 = 3.5;
 
+pub const REORDER_HOLD_SECS: f32 = 0.38;
+pub const REORDER_PRE_LIFT_DELAY_SECS: f32 = 0.08;
+pub const REORDER_LIFT_IN_SECS: f32 = 0.16;
+pub const REORDER_LIFT_OUT_SECS: f32 = 0.14;
+pub const REORDER_SWAP_SLIDE_SECS: f32 = 0.18;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ExitHoldState {
     armed: bool,
@@ -233,6 +239,114 @@ impl ExitHoldState {
 
     pub fn is_visible(&self) -> bool {
         self.alpha() > 0.005
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfirmHoldOutcome {
+    None,
+    Launch,
+    EnterReorder,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ShelfConfirmState {
+    armed: bool,
+    held_elapsed: f32,
+}
+
+impl ShelfConfirmState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn reset(&mut self) {
+        self.armed = false;
+        self.held_elapsed = 0.0;
+    }
+
+    pub fn is_armed(&self) -> bool {
+        self.armed
+    }
+
+    pub fn on_press(&mut self) {
+        self.armed = true;
+        self.held_elapsed = 0.0;
+    }
+
+    pub fn step(&mut self, confirm_held: bool, dt: f32) -> ConfirmHoldOutcome {
+        if !self.armed {
+            return ConfirmHoldOutcome::None;
+        }
+        if !confirm_held {
+            self.reset();
+            return ConfirmHoldOutcome::Launch;
+        }
+        self.held_elapsed += dt;
+        if self.held_elapsed >= REORDER_HOLD_SECS {
+            self.reset();
+            return ConfirmHoldOutcome::EnterReorder;
+        }
+        ConfirmHoldOutcome::None
+    }
+
+    pub fn pre_lift_progress(&self) -> f32 {
+        if !self.armed || self.held_elapsed <= REORDER_PRE_LIFT_DELAY_SECS {
+            return 0.0;
+        }
+        let span = (REORDER_HOLD_SECS - REORDER_PRE_LIFT_DELAY_SECS).max(0.001);
+        ease_out_cubic(((self.held_elapsed - REORDER_PRE_LIFT_DELAY_SECS) / span).clamp(0.0, 1.0))
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ShelfReorderAnim {
+    lift: f32,
+    displaced_idx: Option<usize>,
+    displaced_dir: f32,
+    swap_elapsed: f32,
+}
+
+impl ShelfReorderAnim {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn trigger_swap(&mut self, displaced_idx: usize, move_delta: isize) {
+        self.displaced_idx = Some(displaced_idx);
+        self.displaced_dir = move_delta.signum() as f32;
+        self.swap_elapsed = 0.0;
+    }
+
+    pub fn clear_swap(&mut self) {
+        self.displaced_idx = None;
+        self.swap_elapsed = REORDER_SWAP_SLIDE_SECS;
+    }
+
+    pub fn step(&mut self, active: bool, dt: f32) {
+        if active {
+            self.lift = (self.lift + dt / REORDER_LIFT_IN_SECS).min(1.0);
+        } else {
+            self.lift = (self.lift - dt / REORDER_LIFT_OUT_SECS).max(0.0);
+        }
+        if self.displaced_idx.is_some() {
+            self.swap_elapsed += dt;
+            if self.swap_elapsed >= REORDER_SWAP_SLIDE_SECS {
+                self.displaced_idx = None;
+            }
+        }
+    }
+
+    pub fn lift_progress(&self) -> f32 {
+        ease_out_cubic(self.lift)
+    }
+
+    pub fn displaced_slot_offset(&self) -> (Option<usize>, f32) {
+        let Some(idx) = self.displaced_idx else {
+            return (None, 0.0);
+        };
+        let t = (self.swap_elapsed / REORDER_SWAP_SLIDE_SECS).clamp(0.0, 1.0);
+        (Some(idx), self.displaced_dir * (1.0 - ease_out_cubic(t)))
     }
 }
 
@@ -735,5 +849,61 @@ mod tests {
         hold.on_press();
         assert!(hold.step(true, EXIT_HOLD_SECS));
         assert_eq!(hold.progress(), 1.0);
+    }
+
+    #[test]
+    fn shelf_confirm_distinguishes_tap_launch_and_hold_reorder() {
+        let mut confirm = ShelfConfirmState::new();
+        assert_eq!(confirm.step(true, 0.5), ConfirmHoldOutcome::None);
+
+        confirm.on_press();
+        assert_eq!(confirm.step(true, 0.05), ConfirmHoldOutcome::None);
+        assert_eq!(confirm.pre_lift_progress(), 0.0);
+        assert_eq!(confirm.step(false, 0.016), ConfirmHoldOutcome::Launch);
+        assert!(!confirm.is_armed());
+
+        confirm.on_press();
+        assert_eq!(
+            confirm.step(true, REORDER_PRE_LIFT_DELAY_SECS + 0.10),
+            ConfirmHoldOutcome::None
+        );
+        let pre = confirm.pre_lift_progress();
+        assert!(pre > 0.0 && pre < 1.0);
+        assert_eq!(
+            confirm.step(true, REORDER_HOLD_SECS),
+            ConfirmHoldOutcome::EnterReorder
+        );
+        assert!(!confirm.is_armed());
+
+        confirm.on_press();
+        confirm.reset();
+        assert_eq!(confirm.step(false, 0.016), ConfirmHoldOutcome::None);
+    }
+
+    #[test]
+    fn shelf_reorder_anim_ramps_lift_and_decays_swap_slide() {
+        let mut anim = ShelfReorderAnim::new();
+        anim.step(true, REORDER_LIFT_IN_SECS * 0.5);
+        let mid_lift = anim.lift_progress();
+        assert!(mid_lift > 0.5 && mid_lift < 1.0);
+
+        anim.step(true, REORDER_LIFT_IN_SECS);
+        assert!((anim.lift_progress() - 1.0).abs() < 1e-5);
+
+        anim.trigger_swap(2, 1);
+        let (idx, off0) = anim.displaced_slot_offset();
+        assert_eq!(idx, Some(2));
+        assert!((off0 - 1.0).abs() < 1e-5);
+
+        anim.step(true, REORDER_SWAP_SLIDE_SECS * 0.5);
+        let (idx_mid, off_mid) = anim.displaced_slot_offset();
+        assert_eq!(idx_mid, Some(2));
+        assert!(off_mid > 0.0 && off_mid < 0.5);
+
+        anim.step(true, REORDER_SWAP_SLIDE_SECS);
+        assert_eq!(anim.displaced_slot_offset(), (None, 0.0));
+
+        anim.step(false, REORDER_LIFT_OUT_SECS);
+        assert_eq!(anim.lift_progress(), 0.0);
     }
 }

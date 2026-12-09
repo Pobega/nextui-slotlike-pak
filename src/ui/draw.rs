@@ -93,6 +93,7 @@ impl SystemStatus {
 #[derive(Clone, Copy, Debug)]
 pub struct CarouselCardPose {
     pub idx: usize,
+    pub slot: isize,
     pub is_focused: bool,
     pub abs_dist: f32,
     pub variant: MediaRenderVariant,
@@ -104,6 +105,37 @@ pub struct CarouselCardPose {
     pub alpha: f32,
     pub tint: f32,
     pub shadow_alpha: f32,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ShelfReorderView {
+    pub active: bool,
+    pub lift_progress: f32,
+    pub pre_lift_progress: f32,
+    pub clock_secs: f32,
+    pub displaced_idx: Option<usize>,
+    pub displaced_slot_offset: f32,
+    pub can_move_left: bool,
+    pub can_move_right: bool,
+}
+
+fn theme_card_gap_px(theme: &Theme, g: &LayoutGeometry) -> f32 {
+    let gap_frac = theme.card_spacing.unwrap_or(match theme.layout {
+        LayoutMode::SingleHero => 0.14,
+        LayoutMode::EditorialInk => 0.21,
+        LayoutMode::HifiGeometric => 0.205,
+        LayoutMode::CardFan => 0.195,
+    });
+    g.width as f32 * gap_frac
+}
+
+fn focused_resting_bottom(theme: &Theme, g: &LayoutGeometry) -> f32 {
+    match theme.layout {
+        LayoutMode::SingleHero => g.hero_resting_bottom,
+        LayoutMode::EditorialInk => g.hero_resting_bottom - 10.0,
+        LayoutMode::HifiGeometric => g.hero_resting_bottom - 8.0,
+        LayoutMode::CardFan => g.hero_resting_bottom - 12.0,
+    }
 }
 
 pub fn compute_idle_carousel_poses(
@@ -143,13 +175,7 @@ pub fn compute_idle_carousel_poses(
     });
 
     let center_x = g.width as f32 * 0.5;
-    let gap_frac = theme.card_spacing.unwrap_or(match theme.layout {
-        LayoutMode::SingleHero => 0.14,
-        LayoutMode::EditorialInk => 0.21,
-        LayoutMode::HifiGeometric => 0.205,
-        LayoutMode::CardFan => 0.195,
-    });
-    let gap_px = g.width as f32 * gap_frac;
+    let gap_px = theme_card_gap_px(theme, g);
     let card_centers = compute_edge_spaced_centers(
         games, slot_min, slot_count, scroll_pos, g, theme, center_x, gap_px,
     );
@@ -257,6 +283,7 @@ pub fn compute_idle_carousel_poses(
         let draw_w = draw_h * style.aspect_ratio;
         poses.push(CarouselCardPose {
             idx,
+            slot,
             is_focused,
             abs_dist,
             variant,
@@ -947,6 +974,13 @@ fn draw_flip_slab_edge(
     }
 }
 
+const REORDER_PRE_LIFT_PX: f32 = 6.0;
+const REORDER_LIFT_PX: f32 = 26.0;
+const REORDER_LIFT_SCALE_BOOST: f32 = 0.05;
+const REORDER_BOB_AMP_PX: f32 = 2.5;
+const REORDER_BOB_SPEED: f32 = 3.8;
+const REORDER_NEIGHBOR_DIM_ALPHA: f32 = 0.68;
+
 #[allow(clippy::too_many_arguments)]
 pub fn draw_carousel(
     renderer: &SdlRenderer,
@@ -961,6 +995,7 @@ pub fn draw_carousel(
     neighbor_reveal: f32,
     now_ms: u32,
     theme: &Theme,
+    reorder: &ShelfReorderView,
 ) {
     if games.is_empty() {
         return;
@@ -969,11 +1004,16 @@ pub fn draw_carousel(
     let g = m.layout(theme);
     let poses = compute_idle_carousel_poses(&g, games, focused_idx, scroll_pos, scroll_vel, theme);
     let focused_pose = poses.iter().find(|p| p.is_focused).copied();
-    let focused_shape = games
-        .get(focused_idx)
-        .map(|entry| MediaStyle::for_game(entry).shape);
+    let focused_style = games.get(focused_idx).map(MediaStyle::for_game);
+    let focused_shape = focused_style.as_ref().map(|s| s.shape);
     let flips_on_insert = focused_shape.is_some_and(MediaShape::flips_on_insert);
     let flips_to_back = focused_shape.is_some_and(MediaShape::flips_to_back_on_insert);
+    let is_lifting = matches!(insert_phase, InsertPhase::Idle) && reorder.lift_progress > 0.005;
+    let gap_px = theme_card_gap_px(theme, &g);
+    let focused_hero_w = focused_style.as_ref().map_or(g.hero_h as f32, |style| {
+        let scale = layout_card_scale(theme, 0.0, 1.0);
+        g.hero_h as f32 * scale * style.shape.relative_scale() * style.aspect_ratio
+    });
     let rise = console_rise_progress(insert_phase);
     let lift_offset = if flips_on_insert || flips_to_back {
         26.0
@@ -1100,6 +1140,10 @@ pub fn draw_carousel(
         let game = &games[pose.idx];
         let is_focused = pose.is_focused;
 
+        if is_lifting && is_focused {
+            continue;
+        }
+
         if is_focused {
             if let Some(dpose) = &disc_pose {
                 draw_focused_disc_case(renderer, text, cache, &g, game, &pose, dpose, theme);
@@ -1107,11 +1151,20 @@ pub fn draw_carousel(
             }
         }
 
-        let alpha_f = if is_focused {
+        let mut alpha_f = if is_focused {
             pose.alpha
         } else {
             pose.alpha * neighbor_alpha
         };
+        if is_lifting {
+            let wrap_fade = if pose.slot < 0 || pose.slot >= games.len() as isize {
+                (1.0 - reorder.lift_progress).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            let dim_factor = 1.0 - (1.0 - REORDER_NEIGHBOR_DIM_ALPHA) * reorder.lift_progress;
+            alpha_f *= wrap_fade * dim_factor;
+        }
         if alpha_f <= 0.02 {
             continue;
         }
@@ -1141,15 +1194,39 @@ pub fn draw_carousel(
             continue;
         }
 
-        let lift_y = if is_focused { focus_lift_extra } else { 0.0 };
+        let pre_lift = if !is_lifting
+            && is_focused
+            && matches!(insert_phase, InsertPhase::Idle)
+            && reorder.pre_lift_progress > 0.001
+        {
+            -REORDER_PRE_LIFT_PX * reorder.pre_lift_progress
+        } else {
+            0.0
+        };
+        let displaced_shift_x = if is_lifting
+            && reorder.displaced_idx == Some(pose.idx)
+            && pose.slot == pose.idx as isize
+        {
+            let shift_step_px = 0.5 * focused_hero_w + gap_px + 0.5 * pose.draw_w;
+            reorder.displaced_slot_offset * shift_step_px
+        } else {
+            0.0
+        };
+
+        let draw_cx = pose.cx + displaced_shift_x;
+        let lift_y = if is_focused {
+            focus_lift_extra + pre_lift
+        } else {
+            0.0
+        };
         let drop_y = if is_focused { focus_drop_y } else { 0.0 };
         let dst_y = pose.bottom_y - pose.draw_h + lift_y + drop_y;
         let is_turning_midflip = is_focused && focus_yaw_deg > 0.5 && focus_yaw_deg < 179.5;
         let slab = is_turning_midflip
-            .then(|| project_flip_slab(pose.cx, pose.draw_w, pose.draw_h, focus_yaw_deg));
+            .then(|| project_flip_slab(draw_cx, pose.draw_w, pose.draw_h, focus_yaw_deg));
         let dst_x = slab
             .as_ref()
-            .map_or(pose.cx - pose.draw_w * 0.5, |p| p.face_dst_x);
+            .map_or(draw_cx - pose.draw_w * 0.5, |p| p.face_dst_x);
         let draw_w = slab.as_ref().map_or(pose.draw_w, |p| p.face_dst_w);
         let shadow_w = slab.as_ref().map_or(pose.draw_w, |p| p.footprint_w) * 0.84;
 
@@ -1159,10 +1236,10 @@ pub fn draw_carousel(
         {
             draw_contact_shadow(
                 renderer,
-                pose.cx as i32,
+                draw_cx as i32,
                 pose.bottom_y as i32 + 1,
                 shadow_w as i32,
-                pose.shadow_alpha * reveal,
+                pose.shadow_alpha * reveal * if is_lifting { 0.8 } else { 1.0 },
             );
         }
 
@@ -1206,9 +1283,121 @@ pub fn draw_carousel(
         }
     }
 
-    if theme.layout == LayoutMode::SingleHero && games.len() > 1 && !insert_phase.is_busy() {
+    if is_lifting {
+        if let Some(game) = games.get(focused_idx) {
+            draw_lifted_reorder_card(
+                renderer,
+                text,
+                cache,
+                &g,
+                game,
+                focused_pose.as_ref(),
+                reorder,
+                now_ms,
+                theme,
+            );
+        }
+    }
+
+    if theme.layout == LayoutMode::SingleHero
+        && games.len() > 1
+        && !insert_phase.is_busy()
+        && !is_lifting
+    {
         draw_single_hero_chevrons_sdl(renderer, &g, games.len(), theme);
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_lifted_reorder_card(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    cache: &mut ArtCache,
+    g: &LayoutGeometry,
+    game: &GameEntry,
+    focused_pose: Option<&CarouselCardPose>,
+    reorder: &ShelfReorderView,
+    now_ms: u32,
+    theme: &Theme,
+) {
+    let style = MediaStyle::for_game(game);
+    let lp = reorder.lift_progress.clamp(0.0, 1.0);
+    let scale = layout_card_scale(theme, 0.0, 1.0) * (1.0 + REORDER_LIFT_SCALE_BOOST * lp);
+    let draw_h = (g.hero_h as f32) * scale * style.shape.relative_scale();
+    let draw_w = draw_h * style.aspect_ratio;
+
+    let center_x = g.width as f32 * 0.5;
+    let cx = match focused_pose {
+        Some(fp) => fp.cx + (center_x - fp.cx) * lp,
+        None => center_x,
+    };
+    let base_bottom = focused_resting_bottom(theme, g);
+    let max_lift = (base_bottom - draw_h - (g.header_h as f32 + 4.0)).clamp(12.0, REORDER_LIFT_PX);
+    let bob = (reorder.clock_secs * REORDER_BOB_SPEED).sin() * REORDER_BOB_AMP_PX * lp;
+    let dst_y = base_bottom - draw_h - max_lift * lp + bob;
+    let dst_x = cx - draw_w * 0.5;
+
+    let variant = if theme.layout == LayoutMode::EditorialInk {
+        MediaRenderVariant::InkColor
+    } else {
+        MediaRenderVariant::Standard
+    };
+    let Some((tex, card_fade)) =
+        cache.get_or_render_with_fade(text, game, theme, variant, true, now_ms)
+    else {
+        return;
+    };
+
+    if theme.layout != LayoutMode::EditorialInk {
+        let shadow_w = draw_w * (0.84 + 0.14 * lp);
+        let shadow_a = (0.85 - 0.23 * lp) * theme.shadow_strength * card_fade;
+        draw_contact_shadow(
+            renderer,
+            cx.round() as i32,
+            base_bottom.round() as i32 + 2,
+            shadow_w.round() as i32,
+            shadow_a,
+        );
+    }
+
+    let chev_cy = (dst_y + draw_h * 0.5).round() as i32;
+    let chev_offset = (draw_w * 0.5 + 18.0).round() as i32;
+    let accent = theme.resolved_accent(style.accent_color);
+    let active_a = (225.0 * lp).round() as u8;
+    let edge_a = (46.0 * lp).round() as u8;
+    let left_col = if reorder.can_move_left {
+        accent.with_alpha(active_a)
+    } else {
+        theme.text_muted.with_alpha(edge_a)
+    };
+    let right_col = if reorder.can_move_right {
+        accent.with_alpha(active_a)
+    } else {
+        theme.text_muted.with_alpha(edge_a)
+    };
+    let chev_size = 8;
+    let lx = cx.round() as i32 - chev_offset;
+    renderer.draw_line(lx, chev_cy - chev_size, lx - chev_size, chev_cy, left_col);
+    renderer.draw_line(lx - chev_size, chev_cy, lx, chev_cy + chev_size, left_col);
+
+    let rx = cx.round() as i32 + chev_offset;
+    renderer.draw_line(rx, chev_cy - chev_size, rx + chev_size, chev_cy, right_col);
+    renderer.draw_line(rx + chev_size, chev_cy, rx, chev_cy + chev_size, right_col);
+
+    let alpha_u8 = (card_fade * 255.0).round().clamp(0.0, 255.0) as u8;
+    tex.set_alpha(alpha_u8);
+    tex.set_color_mod(255, 255, 255);
+    renderer.copy_ex_f(
+        tex,
+        SdlFRect {
+            x: dst_x,
+            y: dst_y,
+            w: draw_w,
+            h: draw_h,
+        },
+        0.0,
+        None,
+    );
 }
 
 fn draw_single_hero_chevrons_sdl(
@@ -2405,6 +2594,41 @@ pub fn draw_hold_exit_pill(
             );
         }
     }
+}
+
+pub fn draw_reorder_pill(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    m: &UiMetrics,
+    alpha: f32,
+    osd_visible: bool,
+    theme: &Theme,
+) {
+    let alpha_u8 = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+    if alpha_u8 == 0 {
+        return;
+    }
+
+    let g = m.layout(theme);
+    let label_size = g.hint_size;
+    let max_text_w = (g.width - g.pad_x * 2 - 36).max(120);
+    let label = text.truncate_to_width(
+        "Move Shelf   ·   A Place   ·   B Cancel",
+        label_size,
+        max_text_w,
+    );
+    let text_w = text.measure_width(&label, label_size);
+    let line_h = text.line_height(label_size);
+    let pill_w = (text_w + 36).min((g.width - g.pad_x * 2).max(140));
+    let pill_h = (line_h + 16).clamp(34, 44);
+    let pill_x = (g.width - pill_w) / 2;
+    let pill_y = top_hud_pill_y(&g, osd_visible);
+
+    draw_top_hud_pill_frame(renderer, pill_x, pill_y, pill_w, pill_h, alpha_u8, theme);
+
+    let fg = theme.text_primary.with_alpha(alpha_u8);
+    let label_y = pill_y + (pill_h - line_h) / 2;
+    text.draw_ui_centered(renderer, &label, g.width / 2, label_y, label_size, fg);
 }
 
 pub fn draw_hardware_osd(

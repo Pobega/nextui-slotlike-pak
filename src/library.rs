@@ -189,6 +189,50 @@ pub fn remove_from_collection(path: &Path, rel_path: &str) -> io::Result<bool> {
     Ok(true)
 }
 
+pub fn reorder_collection(path: &Path, ordered_rel_paths: &[&str]) -> io::Result<bool> {
+    if ordered_rel_paths.is_empty() {
+        return Ok(false);
+    }
+    let raw = match fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(err),
+    };
+
+    let original_lines: Vec<String> = raw.lines().map(str::to_string).collect();
+    let mut matched_lines: Vec<Option<String>> = vec![None; ordered_rel_paths.len()];
+    let mut matched_indices: Vec<usize> = Vec::new();
+
+    for (line_idx, line) in original_lines.iter().enumerate() {
+        if let Some(order_pos) = ordered_rel_paths
+            .iter()
+            .position(|&rel| collection_line_matches_rel(line, rel))
+        {
+            if matched_lines[order_pos].is_none() {
+                matched_lines[order_pos] = Some(line.clone());
+                matched_indices.push(line_idx);
+            }
+        }
+    }
+
+    let ordered_present: Vec<String> = matched_lines.into_iter().flatten().collect();
+    if ordered_present.len() != matched_indices.len() {
+        return Ok(false);
+    }
+
+    let mut reordered = original_lines.clone();
+    for (slot_idx, line_idx) in matched_indices.into_iter().enumerate() {
+        reordered[line_idx] = ordered_present[slot_idx].clone();
+    }
+
+    if reordered == original_lines {
+        return Ok(false);
+    }
+
+    write_lines(path, &reordered)?;
+    Ok(true)
+}
+
 pub fn list_rom_systems(paths: &NextUiPaths, mock_emus: bool) -> Vec<SystemFolder> {
     let Ok(entries) = fs::read_dir(&paths.roms) else {
         return Vec::new();
@@ -338,6 +382,24 @@ fn collection_line_matches(line: &str, target_rel: &str) -> bool {
     }
     let path_part = trimmed.split('\t').next().unwrap_or(trimmed).trim();
     path_part == target_rel
+}
+
+fn collection_line_matches_rel(line: &str, target_rel: &str) -> bool {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return false;
+    }
+    let path_part = trimmed
+        .split('\t')
+        .next()
+        .unwrap_or(trimmed)
+        .trim()
+        .trim_end_matches('/');
+    if path_part == target_rel {
+        return true;
+    }
+    target_rel.to_ascii_lowercase().ends_with(".m3u")
+        && Path::new(target_rel).parent().and_then(|p| p.to_str()) == Some(path_part)
 }
 
 fn write_lines(path: &Path, lines: &[String]) -> io::Result<()> {

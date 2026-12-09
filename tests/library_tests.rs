@@ -7,8 +7,8 @@ use nextui_slotlike::boot_hook;
 use nextui_slotlike::config::{CliOptions, NextUiPaths, UserConfig};
 use nextui_slotlike::library::{
     add_to_collection, bump_recent, clean_display_title, list_rom_systems, load_collection,
-    load_recents, parse_system_folder, remove_from_collection, resolve_boxart, scan_system_games,
-    try_consume_auto_resume, write_launch_cmd_to, MAX_RECENTS,
+    load_recents, parse_system_folder, remove_from_collection, reorder_collection, resolve_boxart,
+    scan_system_games, try_consume_auto_resume, write_launch_cmd_to, MAX_RECENTS,
 };
 use nextui_slotlike::preview;
 
@@ -159,6 +159,63 @@ fn add_and_remove_collection_entries_preserve_order() {
 
     let raw_after = fs::read_to_string(&col_path).unwrap();
     assert_eq!(raw_after, "/Roms/GBA/Metroid.gba\n");
+}
+
+#[test]
+fn reorder_collection_preserves_comments_aliases_unmatched_and_subfolders() {
+    let sd = TempSd::new("col_reorder");
+    let paths = sd.paths();
+
+    sd.touch("Emus/h700/GB.pak/launch.sh", b"#!/bin/sh\n");
+    sd.touch("Emus/h700/PS.pak/launch.sh", b"#!/bin/sh\n");
+
+    sd.touch("Roms/01) Game Boy (GB)/Tetris.gb", b"rom");
+    sd.touch("Roms/01) Game Boy (GB)/Links Awakening.gb", b"rom");
+    sd.touch(
+        "Roms/02) PlayStation (PS)/Final Fantasy VII/Final Fantasy VII.m3u",
+        b"Disc 1.chd\n",
+    );
+    sd.touch(
+        "Roms/02) PlayStation (PS)/Final Fantasy VII/Disc 1.chd",
+        b"chd",
+    );
+
+    let col_path = sd.touch(
+        "Collections/Slotlike.txt",
+        b"# Curated shelf\n\
+          \n\
+          /Roms/02) PlayStation (PS)/Final Fantasy VII\n\
+          /Roms/01) Game Boy (GB)/Tetris.gb\tTetris DX Custom\n\
+          /Roms/01) Game Boy (GB)/DoesNotExist.gb\n\
+          /Roms/01) Game Boy (GB)/Links Awakening.gb\n",
+    );
+
+    let new_order = [
+        "/Roms/01) Game Boy (GB)/Links Awakening.gb",
+        "/Roms/02) PlayStation (PS)/Final Fantasy VII/Final Fantasy VII.m3u",
+        "/Roms/01) Game Boy (GB)/Tetris.gb",
+    ];
+    assert!(reorder_collection(&col_path, &new_order).unwrap());
+
+    let raw_after = fs::read_to_string(&col_path).unwrap();
+    assert_eq!(
+        raw_after,
+        "# Curated shelf\n\
+         \n\
+         /Roms/01) Game Boy (GB)/Links Awakening.gb\n\
+         /Roms/02) PlayStation (PS)/Final Fantasy VII\n\
+         /Roms/01) Game Boy (GB)/DoesNotExist.gb\n\
+         /Roms/01) Game Boy (GB)/Tetris.gb\tTetris DX Custom\n"
+    );
+
+    let shelf = load_collection(&paths, "Slotlike", false);
+    let titles: Vec<&str> = shelf.games.iter().map(|g| g.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        vec!["Links Awakening", "Final Fantasy VII", "Tetris DX Custom"]
+    );
+
+    assert!(!reorder_collection(&col_path, &new_order).unwrap());
 }
 
 #[test]

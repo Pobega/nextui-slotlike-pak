@@ -15,9 +15,9 @@ use crate::config::{detect_resolution, resolve_resume_slot, CliOptions, NextUiPa
 use crate::input::{Action, InputFrame, InputManager};
 use crate::library::{
     add_to_collection, list_rom_systems, load_collection, picker_disambiguation_tags,
-    remove_from_collection, resolve_launch_rom_path, scan_system_games, try_consume_auto_resume,
-    write_next_launch_cmd, GameEntry, ShelfCollection, SystemFolder, DEFAULT_NEXT_PATH,
-    DEFAULT_RESUME_SLOT_PATH,
+    remove_from_collection, reorder_collection, resolve_launch_rom_path, scan_system_games,
+    try_consume_auto_resume, write_next_launch_cmd, GameEntry, ShelfCollection, SystemFolder,
+    DEFAULT_NEXT_PATH, DEFAULT_RESUME_SLOT_PATH,
 };
 use crate::media_style::{MediaShape, MediaStyle};
 use crate::osd::HardwareOsd;
@@ -37,9 +37,9 @@ use crate::sdl::{
 use crate::text::TextEngine;
 use crate::theme::{Theme, ThemeRegistry};
 use crate::ui::anim::{
-    BackdropBlend, ExitHoldState, InsertPhase, LaunchAnimKind, PostPrintAction, PrinterBenchPhase,
-    ScreenFade, Spring, ToastState, CASE_OPEN_HINGE_FRAC, PRINTER_FEED_PRINT_SECS,
-    PRINT_ADMIRE_END_S, PRINT_APPLY_END_S,
+    BackdropBlend, ConfirmHoldOutcome, ExitHoldState, InsertPhase, LaunchAnimKind, PostPrintAction,
+    PrinterBenchPhase, ScreenFade, ShelfConfirmState, ShelfReorderAnim, Spring, ToastState,
+    CASE_OPEN_HINGE_FRAC, PRINTER_FEED_PRINT_SECS, PRINT_ADMIRE_END_S, PRINT_APPLY_END_S,
 };
 use crate::ui::draw::{
     clamshell_disc_on_spindle, clamshell_lid_angle_deg, console_led_active, console_rise_progress,
@@ -47,9 +47,9 @@ use crate::ui::draw::{
     draw_clamshell_spindle_cap, draw_console_back, draw_console_front, draw_empty_state,
     draw_focus_caption, draw_hardware_osd, draw_header, draw_hold_exit_pill,
     draw_label_printer_workbench, draw_menu_overlay, draw_overlay_footer_hints,
-    draw_picker_overlay, draw_psp_umd_door, draw_shelf_bottom_rule, draw_toast,
-    umd_door_close_progress, ErrorSheet, FlyingStickerView, SystemStatus, TitlePickerSheet,
-    UiMetrics, WifiStatus, WorkbenchView,
+    draw_picker_overlay, draw_psp_umd_door, draw_reorder_pill, draw_shelf_bottom_rule, draw_toast,
+    umd_door_close_progress, ErrorSheet, FlyingStickerView, ShelfReorderView, SystemStatus,
+    TitlePickerSheet, UiMetrics, WifiStatus, WorkbenchView,
 };
 
 const FRAME_BUDGET_MS: u32 = 16;
@@ -191,6 +191,11 @@ enum MenuAction {
     PowerOff,
 }
 
+struct ShelfReorderState {
+    original_games: Vec<GameEntry>,
+    original_idx: usize,
+}
+
 struct AppState {
     paths: NextUiPaths,
     opts: CliOptions,
@@ -205,6 +210,9 @@ struct AppState {
     backdrop: BackdropBlend,
     insert_phase: InsertPhase,
     exit_hold: ExitHoldState,
+    confirm_hold: ShelfConfirmState,
+    reorder: Option<ShelfReorderState>,
+    reorder_anim: ShelfReorderAnim,
     neighbor_reveal: f32,
     screen_fade: ScreenFade,
     overlay: OverlayMode,
@@ -308,6 +316,9 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         backdrop: BackdropBlend::new(initial_style.backdrop_color, initial_style.accent_color),
         insert_phase,
         exit_hold: ExitHoldState::new(),
+        confirm_hold: ShelfConfirmState::new(),
+        reorder: None,
+        reorder_anim: ShelfReorderAnim::new(),
         neighbor_reveal: 0.0,
         screen_fade: ScreenFade::boot_fade_in(),
         overlay: OverlayMode::None,
@@ -341,6 +352,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
                         );
                         input.drain();
                         app.exit_hold.reset();
+                        app.confirm_hold.reset();
                         app.osd.resync_silent();
                         app.status = SystemStatus::read_live();
                         app.screen_fade = ScreenFade::wake_fade_in();
@@ -475,8 +487,14 @@ fn handle_input(
 }
 
 fn handle_shelf_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank) {
+    if app.reorder.is_some() {
+        handle_reorder_input(app, frame, sfx);
+        return;
+    }
+
     if frame.just(Action::Menu) {
         app.exit_hold.reset();
+        app.confirm_hold.reset();
         app.overlay = OverlayMode::Menu {
             page: MenuPage::Root,
             idx: 0,
@@ -486,6 +504,7 @@ fn handle_shelf_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBan
     }
 
     if frame.just(Action::Back) {
+        app.confirm_hold.reset();
         app.exit_hold.on_press();
         sfx.play(SoundEffect::Tick);
         return;
@@ -493,11 +512,13 @@ fn handle_shelf_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBan
 
     if app.opts.preview {
         if frame.just(Action::ShelfNext) {
+            app.confirm_hold.reset();
             cycle_theme(app, 1, sfx);
             app.toast
                 .show(format!("Theme: {}", app.current_theme().name));
             return;
         } else if frame.just(Action::ShelfPrev) {
+            app.confirm_hold.reset();
             cycle_theme(app, -1, sfx);
             app.toast
                 .show(format!("Theme: {}", app.current_theme().name));
@@ -510,18 +531,107 @@ fn handle_shelf_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBan
     }
 
     if frame.triggered(Action::Left) {
+        app.confirm_hold.reset();
         app.exit_hold.cancel_hold();
         move_game(app, -1, sfx);
     } else if frame.triggered(Action::Right) {
+        app.confirm_hold.reset();
         app.exit_hold.cancel_hold();
         move_game(app, 1, sfx);
     } else if frame.just(Action::Info) {
+        app.confirm_hold.reset();
         app.exit_hold.reset();
         open_label_printer(app, sfx);
     } else if frame.just(Action::Confirm) {
         app.exit_hold.cancel_hold();
-        begin_insert_animation(app, sfx);
+        if app.collection.games.len() <= 1 {
+            begin_insert_animation(app, sfx);
+        } else {
+            app.confirm_hold.on_press();
+        }
     }
+}
+
+fn handle_reorder_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank) {
+    if frame.triggered(Action::Left) {
+        step_reorder_swap(app, -1, sfx);
+    } else if frame.triggered(Action::Right) {
+        step_reorder_swap(app, 1, sfx);
+    } else if frame.just(Action::Confirm) {
+        commit_reorder_mode(app, sfx);
+    } else if frame.just(Action::Back) || frame.just(Action::Menu) {
+        cancel_reorder_mode(app, sfx);
+    }
+}
+
+fn enter_reorder_mode(app: &mut AppState, sfx: &SoundBank) {
+    let count = app.collection.games.len();
+    if count <= 1 || app.reorder.is_some() {
+        return;
+    }
+    let len_f = count as f32;
+    let shift = ((app.scroll.target - app.game_idx as f32) / len_f).round() * len_f;
+    app.scroll.pos -= shift;
+    app.scroll.target -= shift;
+    app.exit_hold.reset();
+    app.reorder_anim.clear_swap();
+    app.reorder = Some(ShelfReorderState {
+        original_games: app.collection.games.clone(),
+        original_idx: app.game_idx,
+    });
+    sfx.play(SoundEffect::InsertLift);
+}
+
+fn step_reorder_swap(app: &mut AppState, delta: isize, sfx: &SoundBank) {
+    let count = app.collection.games.len() as isize;
+    let next_idx = app.game_idx as isize + delta;
+    if next_idx < 0 || next_idx >= count {
+        return;
+    }
+    let old_idx = app.game_idx;
+    let next_idx = next_idx as usize;
+    app.collection.games.swap(old_idx, next_idx);
+    app.game_idx = next_idx;
+    app.scroll.target = next_idx as f32;
+    app.reorder_anim.trigger_swap(old_idx, delta);
+    sfx.play(SoundEffect::Tick);
+}
+
+fn commit_reorder_mode(app: &mut AppState, sfx: &SoundBank) {
+    let Some(state) = app.reorder.take() else {
+        return;
+    };
+    app.reorder_anim.clear_swap();
+    if !app.opts.preview {
+        let col_path = app.paths.collection_path(&app.cfg.collection);
+        let ordered_rels: Vec<&str> = app
+            .collection
+            .games
+            .iter()
+            .map(|g| g.rel_path.as_str())
+            .collect();
+        if let Err(err) = reorder_collection(&col_path, &ordered_rels) {
+            app.collection.games = state.original_games;
+            app.game_idx = state.original_idx;
+            clamp_cursor_and_snap(app);
+            sfx.play(SoundEffect::Back);
+            app.toast.show(format!("Collection error: {err}"));
+            return;
+        }
+        save_cursor_config(app);
+    }
+    sfx.play(SoundEffect::Toggle);
+}
+
+fn cancel_reorder_mode(app: &mut AppState, sfx: &SoundBank) {
+    let Some(state) = app.reorder.take() else {
+        return;
+    };
+    app.collection.games = state.original_games;
+    app.game_idx = state.original_idx;
+    app.reorder_anim.clear_swap();
+    clamp_cursor_and_snap(app);
+    sfx.play(SoundEffect::Back);
 }
 
 fn handle_menu_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank) {
@@ -1098,20 +1208,28 @@ fn step_animations(
     let on_idle_shelf = matches!(app.overlay, OverlayMode::None)
         && !app.insert_phase.is_busy()
         && !app.screen_fade.is_powering_off();
-    if on_idle_shelf {
+    if on_idle_shelf && app.reorder.is_none() {
         let back_held = frame.pressed[Action::Back as usize];
+        let confirm_held = frame.pressed[Action::Confirm as usize];
         if app.exit_hold.step(back_held, dt) {
             sfx.play(SoundEffect::Back);
             app.should_exit = true;
             return false;
         }
-    } else {
+        match app.confirm_hold.step(confirm_held, dt) {
+            ConfirmHoldOutcome::Launch => begin_insert_animation(app, sfx),
+            ConfirmHoldOutcome::EnterReorder => enter_reorder_mode(app, sfx),
+            ConfirmHoldOutcome::None => {}
+        }
+    } else if !on_idle_shelf {
         app.exit_hold.reset();
+        app.confirm_hold.reset();
     }
+    app.reorder_anim.step(app.reorder.is_some(), dt);
 
     app.scroll.step(dt);
     let count = app.collection.games.len();
-    if count > 1 {
+    if count > 1 && app.reorder.is_none() {
         let len_f = count as f32;
         if app.scroll.pos.abs() >= len_f * 2.0 {
             let shift = (app.scroll.target / len_f).floor() * len_f;
@@ -1412,6 +1530,17 @@ fn render_frame(
         let has_clamshell = style.shape.has_clamshell_lid();
         let lid_angle_deg = clamshell_lid_angle_deg(app.insert_phase);
         let on_spindle = clamshell_disc_on_spindle(app.insert_phase);
+        let (displaced_idx, displaced_slot_offset) = app.reorder_anim.displaced_slot_offset();
+        let reorder_view = ShelfReorderView {
+            active: app.reorder.is_some(),
+            lift_progress: app.reorder_anim.lift_progress(),
+            pre_lift_progress: app.confirm_hold.pre_lift_progress(),
+            clock_secs: app.clock_secs,
+            displaced_idx,
+            displaced_slot_offset,
+            can_move_left: app.game_idx > 0,
+            can_move_right: app.game_idx + 1 < app.collection.games.len(),
+        };
 
         draw_shelf_bottom_rule(renderer, m, theme);
         if has_clamshell {
@@ -1444,6 +1573,7 @@ fn render_frame(
                 app.neighbor_reveal,
                 now_ms,
                 theme,
+                &reorder_view,
             );
         } else {
             draw_empty_state(renderer, text, m, &app.cfg.collection, theme);
@@ -1489,7 +1619,16 @@ fn render_frame(
         }
 
         let osd_visible = app.osd.active_view().is_some();
-        if app.exit_hold.is_visible() && !app.insert_phase.is_busy() {
+        if reorder_view.lift_progress > 0.005 {
+            draw_reorder_pill(
+                renderer,
+                text,
+                m,
+                reorder_view.lift_progress,
+                osd_visible,
+                theme,
+            );
+        } else if app.exit_hold.is_visible() && !app.insert_phase.is_busy() {
             draw_hold_exit_pill(
                 renderer,
                 text,
