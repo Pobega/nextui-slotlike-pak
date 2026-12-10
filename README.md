@@ -15,9 +15,13 @@ It starts up pretty quick since it avoids scanning `/Roms/` and reuses your exis
 Because having 2500 games on an SD card sometimes gives my ADHD too much to focus on. Inspired by Slot, I wanted to create a similar experience that didn't require needing an entirely separate CFW from the one I already setup and loved.
 
 ## Features
+- **Real-world physical media & 1:1 console decks**: Hardware-accurate game media and matching handheld and home console decks at 1:1 scale, with bespoke insert and eject animations.
+- **Direct tactile shelf controls**: Hold `A` to lift and reorder games right on the shelf, hold `Y` to shrink and remove a game cleanly, and hold `B` to exit back to NextUI through a closing screen shutter (preventing accidental exits).
+- **Diegetic hardware controls**: Adjusting volume, brightness, or color temperature slides physical controls out from the left edge instead of floating HUD pills.
+- **Built-in Label Printer**: Fetch and print cartridge labels, box art, and synthesized Logo Labels from ScreenScraper right on your device.
 - **Minarch settings**: allows overriding Minarch to get a really minimalist experience. You can flip Minarch to simple mode (replacing Options with Reset in the menu), or completely drop the Menu altogether.
 - **Save&Exit, Load on boot**: The default experience binds Menu+Start to save & exit, which writes your current progress to save slot 0. Next time you load the game it will automatically start exactly where you left off!
-- **Autoboot to Slotlike**: by turning this setting ON Slotlike will create a boot hook. Next time you restart your device it will immediately go into Slotlike! (press B or select "Exit to NextUI" anytime to get back to the full NextUI experience.) Note that you can also bypass this autoboot by holding B or Menu during startup to go directly into NextUI.
+- **Autoboot to Slotlike**: by turning this setting ON Slotlike will create a boot hook. Next time you restart your device it will immediately go into Slotlike! (Hold `B` or select "Exit to NextUI" anytime to get back to the full NextUI experience.) Note that you can also bypass this autoboot by holding B or Menu during startup to go directly into NextUI.
 
 ## Themes Showcase
 
@@ -37,16 +41,21 @@ Because having 2500 games on an SD card sometimes gives my ADHD too much to focu
 
 | Button | Action |
 |---|---|
-| `Left` / `Right` | Scroll cartridges and jewel cases along the shelf |
-| `A` | Insert cartridge or disc into the console & launch emulator |
+| `Left` / `Right` | Scroll cartridges and jewel cases along the shelf (or slide the lifted game while reordering) |
+| `A` *(tap)* | Insert cartridge or disc into the console & launch emulator |
+| `A` *(hold)* | Lift the focused game to reorder it on the shelf (`Left`/`Right` to move, `A` to save, `B`/`Menu` to cancel) |
+| `Y` *(hold)* | Shrink and remove the focused game from your shelf (quick taps gently recoil to avoid accidents) |
 | `X` | Open **Label Printer** for the focused game (download artwork & synthesized Logo Labels) |
 | `Start` / `Menu` | Open Slotlike menu (`Shelf Management >`, `Settings >`, `Minarch Settings >`, `Exit to NextUI`, `Power Off`) |
-| `B` | Back / Close menu / Exit back to NextUI |
+| `B` *(hold on shelf / tap in menus)* | Hold on the shelf to exit back to NextUI; tap to go back or close menus |
 | `Menu + Start` *(in-game)* | Save & Quit back to Slotlike when **Disable Emulator Menus** is enabled |
+| `Power` *(tap / hold)* | Tap to sleep; hold to power off with live closing-shutter feedback |
 
 ## Curating Your Shelf
 
-- **In-app**: Press `Start` or `Menu`, open **Shelf Management → Add Game**, choose a system folder, and press `A` to toggle games on or off `Collections/Slotlike.txt` (`L`/`R` page through long lists). Use **Shelf Management → Remove Game** to remove the focused title.
+- **Reorder on the shelf**: Hold **`A`** on any focused game to lift it above a recessed landing well, move it `Left`/`Right`, and press **`A`** to save (`B` or `Menu` cancels). Reordering preserves comments, aliases, unmatched lines, and subfolder `.m3u` paths in `Collections/Slotlike.txt`.
+- **Remove on the shelf**: Hold **`Y`** on the focused game until it recedes and fades away cleanly (or use **Menu → Shelf Management → Remove Game**).
+- **Add games in-app**: Press `Start` or `Menu`, open **Shelf Management → Add Game**, choose a system folder, and press `A` to toggle games on or off `Collections/Slotlike.txt` (`L`/`R` page through long lists). Duplicate titles display right-aligned region/variant tags, scanning and scrolling stay fast even on multi-thousand-ROM libraries, and multi-disc `.m3u` sets work in subfolders (including folders with region tags in parentheses).
 - **Manual / custom collection**: Edit `/mnt/SDCARD/Collections/Slotlike.txt` directly, or set `collection=MyCollection` in `$USERDATA_PATH/slotlike.cfg`.
 
 ## Label Printer (ScreenScraper)
@@ -75,7 +84,8 @@ slotlike-themes/<your-theme>/
 ├── font.ttf           # optional custom TTF font
 ├── console_back.png   # optional bottom console back layer (drawn behind inserting media)
 ├── console_front.png  # optional bottom console front lip (drawn over inserting media)
-└── media/             # optional custom cartridge/case/disc PNGs (gba.png, gb.png, ps.png, cart_wide.png, cart_tall.png, jewel_case.png, jewel_tray.png, disc_overlay.png)
+├── media/             # optional custom cartridge/case/disc PNGs (gba.png, gb.png, ps.png, cart_wide.png, cart_tall.png, jewel_case.png, jewel_tray.png, disc_overlay.png)
+└── sfx/               # optional custom .wav sound effect overrides
 ```
 
 Every PNG and font is optional — Slotlike falls back to its built-in renderer for omitted assets and automatically composites NextUI `.media/` boxart into custom media label boxes.
