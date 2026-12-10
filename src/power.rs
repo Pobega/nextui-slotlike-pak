@@ -16,9 +16,9 @@ const EVDEV_SCAN_MAX: usize = 8;
 const EVDEV_RESCAN_INTERVAL_MS: u32 = 2000;
 const KEY_POWER: u16 = 116;
 
-const POWER_TAP_MAX_MS: u32 = 1200;
+const POWER_TAP_MAX_MS: u32 = 500;
 const POWER_HOLD_MIN_MS: u32 = 1500;
-const POWER_HOLD_VISUAL_DELAY_MS: u32 = 220;
+const POWER_HOLD_VISUAL_DELAY_MS: u32 = POWER_TAP_MAX_MS;
 
 const HALLKEY_PATH: &str = "/sys/class/power_supply/axp2202-battery/hallkey";
 const WORK_LED_PATH: &str = "/sys/class/power_supply/axp2202-battery/work_led";

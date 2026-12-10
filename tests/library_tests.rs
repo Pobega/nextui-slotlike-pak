@@ -1286,15 +1286,20 @@ fn power_key_tap_sleeps_and_long_hold_powers_off() {
 
     let mut sm = PowerStateMachine::new(None);
 
-    // Short tap (< 1200ms) -> Sleep on release
+    // Short tap (< 500ms) -> zero shutter motion and Sleep on release
     assert_eq!(sm.on_power_key(1, 1_000), None);
-    assert_eq!(sm.poll_hold(2_199), None);
-    assert_eq!(sm.on_power_key(0, 2_199), Some(PowerEvent::Sleep));
+    assert_eq!(sm.hold_progress(1_499), 0.0);
+    assert_eq!(sm.poll_hold(1_499), None);
+    assert_eq!(sm.on_power_key(0, 1_499), Some(PowerEvent::Sleep));
 
-    // Mid-range hold (1200ms..1500ms) released early -> neither Sleep nor PowerOff
+    // Mid-range hold (500ms..1500ms) released early -> cancels cleanly without Sleep or PowerOff
     assert_eq!(sm.on_power_key(1, 3_000), None);
-    assert_eq!(sm.poll_hold(4_300), None);
-    assert_eq!(sm.on_power_key(0, 4_300), None);
+    assert_eq!(sm.poll_hold(3_500), None);
+    assert_eq!(sm.on_power_key(0, 3_500), None);
+
+    assert_eq!(sm.on_power_key(1, 3_800), None);
+    assert_eq!(sm.poll_hold(4_900), None);
+    assert_eq!(sm.on_power_key(0, 4_900), None);
 
     // Long hold (>= 1500ms) with evdev auto-repeat (value == 2) -> PowerOff once
     assert_eq!(sm.on_power_key(1, 5_000), None);
@@ -1312,14 +1317,17 @@ fn power_hold_progress_waits_past_tap_delay_and_ramps_to_poweroff() {
     let mut sm = PowerStateMachine::new(None);
     assert_eq!(sm.hold_progress(1_000), 0.0);
 
+    // Never moves during the 500ms sleep-tap window
     assert_eq!(sm.on_power_key(1, 1_000), None);
-    assert_eq!(sm.hold_progress(1_200), 0.0);
+    assert_eq!(sm.hold_progress(1_499), 0.0);
+    assert_eq!(sm.hold_progress(1_500), 0.0);
 
-    let mid = sm.hold_progress(1_860);
+    let mid = sm.hold_progress(2_000);
     assert!(mid > 0.45 && mid < 0.55, "mid={mid}");
     let later = sm.hold_progress(2_300);
     assert!(later > mid && later < 1.0, "later={later}");
 
+    // Releasing in the preview window cancels without sleeping
     assert_eq!(sm.on_power_key(0, 2_350), None);
     assert_eq!(sm.hold_progress(2_350), 0.0);
 
