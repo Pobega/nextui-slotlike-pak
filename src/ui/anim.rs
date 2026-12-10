@@ -208,8 +208,8 @@ pub const REMOVE_HOLD_SECS: f32 = 0.78;
 pub const REMOVE_TAP_PULSE_SECS: f32 = 0.24;
 const REMOVE_TAP_PEAK_PROGRESS: f32 = 0.18;
 const REMOVE_HOLD_DRAIN_RATE: f32 = 3.5;
-const REMOVE_GLIDE_OFFSET_MULTI: f32 = 0.45;
-const REMOVE_GLIDE_OFFSET_SINGLE: f32 = 0.65;
+pub const REMOVE_SETTLE_SECS: f32 = 0.44;
+pub const REMOVE_CAPTION_FADE_DELAY_FRAC: f32 = 0.22;
 
 pub const REORDER_HOLD_SECS: f32 = 0.38;
 pub const REORDER_PRE_LIFT_DELAY_SECS: f32 = 0.08;
@@ -359,19 +359,74 @@ impl RemoveHoldState {
     }
 }
 
-pub fn compute_post_remove_scroll_pos(old_idx: usize, new_idx: usize, new_len: usize) -> f32 {
-    if new_len == 0 {
-        0.0
-    } else if new_len == 1 {
-        if old_idx == 0 {
-            -REMOVE_GLIDE_OFFSET_SINGLE
-        } else {
-            REMOVE_GLIDE_OFFSET_SINGLE
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RemoveSettleAnim {
+    active: bool,
+    elapsed: f32,
+    direction: f32,
+    removed_width_factor: f32,
+}
+
+impl RemoveSettleAnim {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn start(&mut self, old_idx: usize, new_len: usize, removed_width_factor: f32) {
+        if new_len == 0 {
+            self.clear();
+            return;
         }
-    } else if old_idx < new_len {
-        new_idx as f32 - REMOVE_GLIDE_OFFSET_MULTI
-    } else {
-        new_idx as f32 + REMOVE_GLIDE_OFFSET_MULTI
+        self.active = true;
+        self.elapsed = 0.0;
+        self.direction = if old_idx < new_len { 1.0 } else { -1.0 };
+        self.removed_width_factor = removed_width_factor.max(0.1);
+    }
+
+    pub fn clear(&mut self) {
+        self.active = false;
+        self.elapsed = 0.0;
+        self.direction = 0.0;
+        self.removed_width_factor = 0.0;
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+
+    pub fn step(&mut self, dt: f32) {
+        if !self.active {
+            return;
+        }
+        self.elapsed += dt;
+        if self.elapsed >= REMOVE_SETTLE_SECS {
+            self.clear();
+        }
+    }
+
+    pub fn remaining(&self) -> f32 {
+        if !self.active {
+            return 0.0;
+        }
+        let t = (self.elapsed / REMOVE_SETTLE_SECS).clamp(0.0, 1.0);
+        (1.0 - ease_in_out_cubic(t)).clamp(0.0, 1.0)
+    }
+
+    pub fn direction(&self) -> f32 {
+        self.direction
+    }
+
+    pub fn removed_width_factor(&self) -> f32 {
+        self.removed_width_factor
+    }
+
+    pub fn caption_alpha(&self) -> f32 {
+        if !self.active {
+            return 1.0;
+        }
+        let t = (self.elapsed / REMOVE_SETTLE_SECS).clamp(0.0, 1.0);
+        let span = (1.0 - REMOVE_CAPTION_FADE_DELAY_FRAC).max(0.001);
+        ease_out_cubic(((t - REMOVE_CAPTION_FADE_DELAY_FRAC) / span).clamp(0.0, 1.0))
     }
 }
 
@@ -1167,11 +1222,36 @@ mod tests {
     }
 
     #[test]
-    fn post_remove_scroll_pos_glides_neighbor_into_focus() {
-        assert_eq!(compute_post_remove_scroll_pos(0, 0, 0), 0.0);
-        assert!((compute_post_remove_scroll_pos(0, 0, 1) - (-0.65)).abs() < 1e-5);
-        assert!((compute_post_remove_scroll_pos(1, 0, 1) - 0.65).abs() < 1e-5);
-        assert!((compute_post_remove_scroll_pos(1, 1, 3) - (1.0 - 0.45)).abs() < 1e-5);
-        assert!((compute_post_remove_scroll_pos(3, 2, 3) - (2.0 + 0.45)).abs() < 1e-5);
+    fn remove_settle_anim_glides_and_fades_caption_smoothly() {
+        let mut settle = RemoveSettleAnim::new();
+        assert!(!settle.is_active());
+        assert_eq!(settle.remaining(), 0.0);
+        assert_eq!(settle.caption_alpha(), 1.0);
+
+        settle.start(0, 0, 1.0);
+        assert!(!settle.is_active());
+        assert_eq!(settle.remaining(), 0.0);
+
+        settle.start(1, 3, 1.15);
+        assert!(settle.is_active());
+        assert_eq!(settle.direction(), 1.0);
+        assert!((settle.removed_width_factor() - 1.15).abs() < 1e-5);
+        assert!((settle.remaining() - 1.0).abs() < 1e-5);
+        assert_eq!(settle.caption_alpha(), 0.0);
+
+        settle.step(REMOVE_SETTLE_SECS * 0.5);
+        assert!(settle.is_active());
+        assert!((settle.remaining() - 0.5).abs() < 1e-4);
+        let mid_cap = settle.caption_alpha();
+        assert!(mid_cap > 0.0 && mid_cap < 1.0, "mid_cap={mid_cap}");
+
+        settle.step(REMOVE_SETTLE_SECS * 0.5);
+        assert!(!settle.is_active());
+        assert_eq!(settle.remaining(), 0.0);
+        assert_eq!(settle.caption_alpha(), 1.0);
+
+        settle.start(3, 3, 0.9);
+        assert!(settle.is_active());
+        assert_eq!(settle.direction(), -1.0);
     }
 }

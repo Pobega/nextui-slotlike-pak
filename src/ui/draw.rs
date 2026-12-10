@@ -108,6 +108,19 @@ pub struct CarouselCardPose {
     pub shadow_alpha: f32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RemoveSettleView {
+    pub remaining: f32,
+    pub direction: f32,
+    pub removed_width_factor: f32,
+}
+
+impl RemoveSettleView {
+    pub fn is_active(self) -> bool {
+        self.remaining > REMOVE_VISUAL_EPSILON && self.direction != 0.0
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ShelfReorderView {
     pub active: bool,
@@ -139,6 +152,35 @@ fn focused_resting_bottom(theme: &Theme, g: &LayoutGeometry) -> f32 {
     }
 }
 
+fn slot_shifts_in_on_remove(slot: isize, focused_slot: isize, direction: f32) -> bool {
+    if direction > 0.0 {
+        slot >= focused_slot
+    } else {
+        slot <= focused_slot
+    }
+}
+
+fn effective_settle_dist(
+    slot: isize,
+    scroll_pos: f32,
+    focused_slot: isize,
+    settle: RemoveSettleView,
+) -> f32 {
+    let base = slot as f32 - scroll_pos;
+    if settle.is_active() && slot_shifts_in_on_remove(slot, focused_slot, settle.direction) {
+        base + settle.direction * settle.remaining
+    } else {
+        base
+    }
+}
+
+fn slot_card_width(game: &GameEntry, abs_dist: f32, g: &LayoutGeometry, theme: &Theme) -> f32 {
+    let focus_t = (1.0 - abs_dist).clamp(0.0, 1.0);
+    let scale = layout_card_scale(theme, abs_dist, focus_t);
+    let style = MediaStyle::for_game(game);
+    (g.hero_h as f32) * scale * style.shape.relative_scale() * style.aspect_ratio
+}
+
 pub fn compute_idle_carousel_poses(
     g: &LayoutGeometry,
     games: &[GameEntry],
@@ -146,6 +188,26 @@ pub fn compute_idle_carousel_poses(
     scroll_pos: f32,
     scroll_vel: f32,
     theme: &Theme,
+) -> Vec<CarouselCardPose> {
+    compute_carousel_poses_with_settle(
+        g,
+        games,
+        focused_idx,
+        scroll_pos,
+        scroll_vel,
+        theme,
+        RemoveSettleView::default(),
+    )
+}
+
+pub fn compute_carousel_poses_with_settle(
+    g: &LayoutGeometry,
+    games: &[GameEntry],
+    focused_idx: usize,
+    scroll_pos: f32,
+    scroll_vel: f32,
+    theme: &Theme,
+    settle: RemoveSettleView,
 ) -> Vec<CarouselCardPose> {
     if games.is_empty() {
         return Vec::new();
@@ -165,38 +227,64 @@ pub fn compute_idle_carousel_poses(
         (base - radius, base + radius)
     };
     let slot_count = (slot_max - slot_min + 1) as usize;
+    let len_isize = games.len() as isize;
+    let settle_focused_slot = focused_idx.min(games.len() - 1) as isize;
 
     let mut visible_slots: Vec<isize> = (slot_min..=slot_max)
-        .filter(|&slot| (slot as f32 - scroll_pos).abs() <= max_dist)
+        .filter(|&slot| {
+            effective_settle_dist(slot, scroll_pos, settle_focused_slot, settle).abs() <= max_dist
+        })
         .collect();
+
+    let focused_slot = if settle.is_active() {
+        Some(settle_focused_slot)
+    } else {
+        visible_slots
+            .iter()
+            .copied()
+            .filter(|&slot| slot.rem_euclid(len_isize) as usize == focused_idx)
+            .min_by(|&a, &b| {
+                let da = (a as f32 - scroll_pos).abs();
+                let db = (b as f32 - scroll_pos).abs();
+                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+            })
+    };
+
     visible_slots.sort_by(|&a, &b| {
-        let da = (a as f32 - scroll_pos).abs();
-        let db = (b as f32 - scroll_pos).abs();
-        db.partial_cmp(&da).unwrap_or(std::cmp::Ordering::Equal)
+        let da = effective_settle_dist(a, scroll_pos, settle_focused_slot, settle).abs();
+        let db = effective_settle_dist(b, scroll_pos, settle_focused_slot, settle).abs();
+        db.partial_cmp(&da)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| (Some(a) == focused_slot).cmp(&(Some(b) == focused_slot)))
     });
 
     let center_x = g.width as f32 * 0.5;
     let gap_px = theme_card_gap_px(theme, g);
-    let card_centers = compute_edge_spaced_centers(
-        games, slot_min, slot_count, scroll_pos, g, theme, center_x, gap_px,
-    );
-    let len_isize = games.len() as isize;
-    let focused_slot = visible_slots
-        .iter()
-        .copied()
-        .filter(|&slot| slot.rem_euclid(len_isize) as usize == focused_idx)
-        .min_by(|&a, &b| {
-            let da = (a as f32 - scroll_pos).abs();
-            let db = (b as f32 - scroll_pos).abs();
-            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-        });
+    let card_centers = if settle.is_active() {
+        compute_settle_card_centers(
+            games,
+            slot_min,
+            slot_count,
+            settle_focused_slot,
+            scroll_pos,
+            g,
+            theme,
+            center_x,
+            gap_px,
+            settle,
+        )
+    } else {
+        compute_edge_spaced_centers(
+            games, slot_min, slot_count, scroll_pos, g, theme, center_x, gap_px,
+        )
+    };
     let mut poses = Vec::with_capacity(visible_slots.len());
 
     for slot in visible_slots {
         let idx = slot.rem_euclid(len_isize) as usize;
         let game = &games[idx];
         let style = MediaStyle::for_game(game);
-        let dist = slot as f32 - scroll_pos;
+        let dist = effective_settle_dist(slot, scroll_pos, settle_focused_slot, settle);
         let abs_dist = dist.abs();
         let focus_t = (1.0 - abs_dist).clamp(0.0, 1.0);
         let is_focused = Some(slot) == focused_slot;
@@ -328,12 +416,8 @@ fn compute_edge_spaced_centers(
         .map(|offset| {
             let slot = slot_min + offset as isize;
             let idx = slot.rem_euclid(len_isize) as usize;
-            let game = &games[idx];
             let abs_dist = (slot as f32 - scroll_pos).abs();
-            let focus_t = (1.0 - abs_dist).clamp(0.0, 1.0);
-            let scale = layout_card_scale(theme, abs_dist, focus_t);
-            let style = MediaStyle::for_game(game);
-            (g.hero_h as f32) * scale * style.shape.relative_scale() * style.aspect_ratio
+            slot_card_width(&games[idx], abs_dist, g, theme)
         })
         .collect();
 
@@ -353,6 +437,77 @@ fn compute_edge_spaced_centers(
         .into_iter()
         .map(|rx| center_x + (rx - scroll_x))
         .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compute_settle_card_centers(
+    games: &[GameEntry],
+    slot_min: isize,
+    slot_count: usize,
+    focused_slot: isize,
+    scroll_pos: f32,
+    g: &LayoutGeometry,
+    theme: &Theme,
+    center_x: f32,
+    gap_px: f32,
+    settle: RemoveSettleView,
+) -> Vec<f32> {
+    let len_isize = games.len() as isize;
+    let widths: Vec<f32> = (0..slot_count)
+        .map(|offset| {
+            let slot = slot_min + offset as isize;
+            let idx = slot.rem_euclid(len_isize) as usize;
+            let abs_dist = effective_settle_dist(slot, scroll_pos, focused_slot, settle).abs();
+            slot_card_width(&games[idx], abs_dist, g, theme)
+        })
+        .collect();
+
+    let mut centers = vec![center_x; slot_count];
+    let focus_off =
+        (focused_slot - slot_min).clamp(0, slot_count.saturating_sub(1) as isize) as usize;
+    let hero_scale = layout_card_scale(theme, 0.0, 1.0);
+    let hero_w_removed = (g.hero_h as f32) * hero_scale * settle.removed_width_factor;
+    let focused_idx = focused_slot.rem_euclid(len_isize) as usize;
+    let focused_style = MediaStyle::for_game(&games[focused_idx]);
+    let hero_w_new = (g.hero_h as f32)
+        * hero_scale
+        * focused_style.shape.relative_scale()
+        * focused_style.aspect_ratio;
+    let rem = settle.remaining.clamp(0.0, 1.0);
+
+    let start_offset = (0.5 * hero_w_removed + gap_px + 0.5 * widths[focus_off]
+        - REMOVE_NEIGHBOR_NUDGE_PX)
+        .max(0.0);
+    centers[focus_off] = center_x + settle.direction * start_offset * rem;
+
+    let anchor_half_w = 0.5 * (hero_w_new * (1.0 - rem) + hero_w_removed * rem);
+    if settle.direction > 0.0 {
+        for i in (focus_off + 1)..slot_count {
+            centers[i] = centers[i - 1] + 0.5 * widths[i - 1] + gap_px + 0.5 * widths[i];
+        }
+        if focus_off > 0 {
+            centers[focus_off - 1] = center_x
+                - (anchor_half_w + gap_px + 0.5 * widths[focus_off - 1])
+                + REMOVE_NEIGHBOR_NUDGE_PX * rem;
+            for i in (0..(focus_off - 1)).rev() {
+                centers[i] = centers[i + 1] - 0.5 * widths[i + 1] - gap_px - 0.5 * widths[i];
+            }
+        }
+    } else {
+        for i in (0..focus_off).rev() {
+            centers[i] = centers[i + 1] - 0.5 * widths[i + 1] - gap_px - 0.5 * widths[i];
+        }
+        if focus_off + 1 < slot_count {
+            centers[focus_off + 1] = center_x
+                + (anchor_half_w + gap_px + 0.5 * widths[focus_off + 1])
+                - REMOVE_NEIGHBOR_NUDGE_PX * rem;
+            for i in (focus_off + 2)..slot_count {
+                centers[i] = centers[i - 1] + 0.5 * widths[i - 1] + gap_px + 0.5 * widths[i];
+            }
+        }
+    }
+
+    centers
 }
 
 fn interp3(t_abs: f32, v0: f32, v1: f32, v2: f32) -> f32 {
@@ -1244,13 +1399,22 @@ pub fn draw_carousel(
     theme: &Theme,
     reorder: &ShelfReorderView,
     remove_progress: f32,
+    remove_settle: RemoveSettleView,
 ) {
     if games.is_empty() {
         return;
     }
 
     let g = m.layout(theme);
-    let poses = compute_idle_carousel_poses(&g, games, focused_idx, scroll_pos, scroll_vel, theme);
+    let poses = compute_carousel_poses_with_settle(
+        &g,
+        games,
+        focused_idx,
+        scroll_pos,
+        scroll_vel,
+        theme,
+        remove_settle,
+    );
     let focused_pose = poses.iter().find(|p| p.is_focused).copied();
     let focused_style = games.get(focused_idx).map(MediaStyle::for_game);
     let focused_shape = focused_style.as_ref().map(|s| s.shape);
@@ -2384,12 +2548,14 @@ pub fn draw_focus_caption(
     insert_phase: InsertPhase,
     theme: &Theme,
     remove_progress: f32,
+    settle_caption_alpha: f32,
 ) {
     if insert_phase.is_busy() {
         return;
     }
 
-    let caption_alpha = compute_remove_card_transform(remove_progress).caption_alpha;
+    let caption_alpha = compute_remove_card_transform(remove_progress).caption_alpha
+        * settle_caption_alpha.clamp(0.0, 1.0);
     let draw_title_and_pill = caption_alpha > 0.01;
     let g = m.layout(theme);
     let tag_size = (g.sub_size * 0.80).clamp(14.0, 20.0);
@@ -5023,5 +5189,135 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
         assert_eq!(end.shadow_alpha, 0.0);
         assert_eq!(end.caption_alpha, 0.0);
         assert!((end.neighbor_nudge_px - 18.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn remove_settle_poses_are_continuous_with_hold_and_idle() {
+        use crate::config::AppearanceMode;
+        use crate::preview::build_preview_library;
+        use crate::theme::ThemeRegistry;
+
+        let registry = ThemeRegistry::builtin_only();
+        let theme = registry
+            .get(registry.find_index("card-fan"))
+            .resolved_for_appearance(AppearanceMode::Dark);
+        let g = LayoutGeometry::new(720, 480, theme.layout);
+        let center_x = g.width as f32 * 0.5;
+
+        let full_games: Vec<GameEntry> =
+            build_preview_library().games.into_iter().take(4).collect();
+        let removed = &full_games[1];
+        let removed_style = MediaStyle::for_game(removed);
+        let removed_width_factor =
+            removed_style.shape.relative_scale() * removed_style.aspect_ratio;
+
+        // Pre-removal end frame (remove_progress == 1.0) on index 1 of [A, B, C, D]
+        let pre_poses = compute_idle_carousel_poses(&g, &full_games, 1, 1.0, 0.0, &theme);
+        let nudge = compute_remove_card_transform(1.0).neighbor_nudge_px;
+        let pre_a = pre_poses.iter().find(|p| p.slot == 0).unwrap();
+        let pre_c = pre_poses.iter().find(|p| p.slot == 2).unwrap();
+        let pre_a_nudged_cx = pre_a.cx + (center_x - pre_a.cx).signum() * nudge;
+        let pre_c_nudged_cx = pre_c.cx + (center_x - pre_c.cx).signum() * nudge;
+
+        let mut remaining_games = full_games.clone();
+        remaining_games.remove(1); // [A, C, D], focused_idx = 1 (C)
+
+        let settle_start = RemoveSettleView {
+            remaining: 1.0,
+            direction: 1.0,
+            removed_width_factor,
+        };
+        let post_start = compute_carousel_poses_with_settle(
+            &g,
+            &remaining_games,
+            1,
+            1.0,
+            0.0,
+            &theme,
+            settle_start,
+        );
+        let post_a = post_start.iter().find(|p| p.slot == 0).unwrap();
+        let post_c = post_start.iter().find(|p| p.slot == 1).unwrap();
+
+        assert!((post_a.cx - pre_a_nudged_cx).abs() < 0.5);
+        assert!((post_a.draw_w - pre_a.draw_w).abs() < 0.5);
+        assert!((post_a.draw_h - pre_a.draw_h).abs() < 0.5);
+        assert!((post_a.angle_deg - pre_a.angle_deg).abs() < 0.1);
+        assert!((post_a.bottom_y - pre_a.bottom_y).abs() < 0.5);
+
+        assert!((post_c.cx - pre_c_nudged_cx).abs() < 0.5);
+        assert!((post_c.draw_w - pre_c.draw_w).abs() < 0.5);
+        assert!((post_c.draw_h - pre_c.draw_h).abs() < 0.5);
+        assert!((post_c.angle_deg - pre_c.angle_deg).abs() < 0.1);
+        assert!((post_c.bottom_y - pre_c.bottom_y).abs() < 0.5);
+
+        let settle_end = RemoveSettleView {
+            remaining: 0.0,
+            direction: 1.0,
+            removed_width_factor,
+        };
+        let post_end = compute_carousel_poses_with_settle(
+            &g,
+            &remaining_games,
+            1,
+            1.0,
+            0.0,
+            &theme,
+            settle_end,
+        );
+        let idle_after = compute_idle_carousel_poses(&g, &remaining_games, 1, 1.0, 0.0, &theme);
+        assert_eq!(post_end.len(), idle_after.len());
+        for (a, b) in post_end.iter().zip(idle_after.iter()) {
+            assert_eq!(a.slot, b.slot);
+            assert!((a.cx - b.cx).abs() < 0.01);
+            assert!((a.draw_w - b.draw_w).abs() < 0.01);
+        }
+
+        // Removing the last game (direction = -1.0) glides previous neighbor smoothly from left
+        let settle_last = RemoveSettleView {
+            remaining: 1.0,
+            direction: -1.0,
+            removed_width_factor,
+        };
+        let post_last = compute_carousel_poses_with_settle(
+            &g,
+            &remaining_games,
+            2,
+            2.0,
+            0.0,
+            &theme,
+            settle_last,
+        );
+        let last_focus = post_last.iter().find(|p| p.is_focused).unwrap();
+        assert!(last_focus.cx < center_x);
+
+        // Reducing 2 games down to 1 game (new_len == 1) glides single card to center_x
+        let single_game = vec![full_games[1].clone()];
+        let settle_single = RemoveSettleView {
+            remaining: 1.0,
+            direction: 1.0,
+            removed_width_factor,
+        };
+        let post_single = compute_carousel_poses_with_settle(
+            &g,
+            &single_game,
+            0,
+            0.0,
+            0.0,
+            &theme,
+            settle_single,
+        );
+        assert_eq!(post_single.len(), 1);
+        assert!(post_single[0].cx > center_x);
+        let post_single_done = compute_carousel_poses_with_settle(
+            &g,
+            &single_game,
+            0,
+            0.0,
+            0.0,
+            &theme,
+            RemoveSettleView::default(),
+        );
+        assert!((post_single_done[0].cx - center_x).abs() < 0.01);
     }
 }
