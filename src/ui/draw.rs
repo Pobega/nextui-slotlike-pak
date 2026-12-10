@@ -2655,36 +2655,151 @@ pub fn draw_overlay_footer_hints(
     );
 }
 
+const TOAST_BOTTOM_MARGIN_PX: i32 = 14;
+const TOAST_SLIDE_TRAVEL_PX: f32 = 10.0;
+const TOAST_PAD_X_PX: i32 = 18;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ToastLayout {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    text_y: i32,
+}
+
+fn compute_toast_layout(m: &UiMetrics, text_w: i32, line_h: i32, slide: f32) -> ToastLayout {
+    let max_w = (m.width - m.pad_x * 2).max(120);
+    let w = (text_w + TOAST_PAD_X_PX * 2).min(max_w);
+    let h = (line_h + 14).clamp(30, 42);
+    let x = (m.width - w) / 2;
+    let offset_y = ((1.0 - slide.clamp(0.0, 1.0)) * TOAST_SLIDE_TRAVEL_PX).round() as i32;
+    let y = m.height - h - TOAST_BOTTOM_MARGIN_PX + offset_y;
+    ToastLayout {
+        x,
+        y,
+        w,
+        h,
+        text_y: y + (h - line_h) / 2,
+    }
+}
+
 pub fn draw_toast(
     renderer: &SdlRenderer,
     text: &mut TextEngine,
     m: &UiMetrics,
     msg: &str,
     alpha: u8,
+    slide: f32,
     theme: &Theme,
 ) {
     if alpha == 0 || msg.is_empty() {
         return;
     }
-    let tw = text.measure_width(msg, m.hint_size) + 28;
-    let th = text.line_height(m.hint_size) + 12;
-    let x = (m.width - tw) / 2;
-    let y = 16;
-    let bg_a = ((alpha as u32 * 238) / 255) as u8;
-    let border_a = ((alpha as u32 * theme.overlay_border.a as u32) / 255) as u8;
-    renderer.fill_rect(
-        SdlRect { x, y, w: tw, h: th },
-        theme.overlay_bg.with_alpha(bg_a),
-    );
-    renderer.draw_rect(
-        SdlRect { x, y, w: tw, h: th },
-        theme.overlay_border.with_alpha(border_a),
-    );
+
+    let max_w = (m.width - m.pad_x * 2).max(120);
+    let max_text_w = (max_w - TOAST_PAD_X_PX * 2).max(40);
+    let label = text.truncate_to_width(msg, m.hint_size, max_text_w);
+    let text_w = text.measure_width(&label, m.hint_size);
+    let line_h = text.line_height(m.hint_size);
+    let layout = compute_toast_layout(m, text_w, line_h, slide);
+
+    if theme.layout == LayoutMode::EditorialInk {
+        let outline_col = theme.console_outline.with_alpha(alpha);
+        renderer.fill_rect(
+            SdlRect {
+                x: layout.x + 3,
+                y: layout.y + 3,
+                w: layout.w,
+                h: layout.h,
+            },
+            outline_col,
+        );
+        renderer.fill_rect(
+            SdlRect {
+                x: layout.x,
+                y: layout.y,
+                w: layout.w,
+                h: layout.h,
+            },
+            theme.console_body.with_alpha(alpha),
+        );
+        let stroke = 2;
+        renderer.fill_rect(
+            SdlRect {
+                x: layout.x,
+                y: layout.y,
+                w: layout.w,
+                h: stroke,
+            },
+            outline_col,
+        );
+        renderer.fill_rect(
+            SdlRect {
+                x: layout.x,
+                y: layout.y + layout.h - stroke,
+                w: layout.w,
+                h: stroke,
+            },
+            outline_col,
+        );
+        renderer.fill_rect(
+            SdlRect {
+                x: layout.x,
+                y: layout.y,
+                w: stroke,
+                h: layout.h,
+            },
+            outline_col,
+        );
+        renderer.fill_rect(
+            SdlRect {
+                x: layout.x + layout.w - stroke,
+                y: layout.y,
+                w: stroke,
+                h: layout.h,
+            },
+            outline_col,
+        );
+    } else {
+        let scale_a = |base: u8| -> u8 { ((alpha as u32 * base as u32) / 255) as u8 };
+        let radius = layout.h / 2;
+        fill_rounded_pill_sdl(
+            renderer,
+            layout.x,
+            layout.y + 2,
+            layout.w,
+            layout.h,
+            radius,
+            Color::rgba(0, 0, 0, scale_a(48)),
+        );
+        fill_rounded_pill_sdl(
+            renderer,
+            layout.x,
+            layout.y,
+            layout.w,
+            layout.h,
+            radius,
+            theme
+                .overlay_border
+                .with_alpha(scale_a(theme.overlay_border.a)),
+        );
+        fill_rounded_pill_sdl(
+            renderer,
+            layout.x + 1,
+            layout.y + 1,
+            (layout.w - 2).max(1),
+            (layout.h - 2).max(1),
+            (radius - 1).max(0),
+            theme.overlay_bg.with_alpha(scale_a(244)),
+        );
+    }
+
     text.draw_ui_centered(
         renderer,
-        msg,
+        &label,
         m.width / 2,
-        y + 6,
+        layout.text_y,
         m.hint_size,
         theme.text_primary.with_alpha(alpha),
     );
@@ -4498,5 +4613,17 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
         assert_eq!(po_end.dim_alpha, 255);
         assert!(po_end.shutter_px * 2 >= 480);
         assert_eq!(po_end.bar_color, Color::rgb(0, 0, 0));
+    }
+
+    #[test]
+    fn toast_layout_stays_within_bottom_bounds_and_slides_up() {
+        let metrics = UiMetrics::from_size(720, 480);
+
+        let entry = compute_toast_layout(&metrics, 180, 18, 0.0);
+        let settled = compute_toast_layout(&metrics, 180, 18, 1.0);
+        assert!(entry.y > settled.y);
+        assert_eq!(settled.y + settled.h, 480 - TOAST_BOTTOM_MARGIN_PX);
+        assert!(settled.x >= metrics.pad_x);
+        assert!(settled.x + settled.w <= metrics.width - metrics.pad_x);
     }
 }

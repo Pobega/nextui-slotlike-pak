@@ -134,7 +134,6 @@ struct PendingPrintCommit {
     game_id: String,
     cover_dest: Option<PathBuf>,
     saved_cover: bool,
-    saved_disc: bool,
 }
 
 struct LabelPrinterState {
@@ -875,11 +874,6 @@ fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBa
                 Ok(()) => {
                     app.boot_enabled = next;
                     sfx.play(SoundEffect::Toggle);
-                    app.toast.show(if next {
-                        "Boot into Slotlike enabled"
-                    } else {
-                        "Boot into Slotlike disabled"
-                    });
                 }
                 Err(e) => {
                     app.toast.show(format!("Hook error: {e}"));
@@ -1073,11 +1067,6 @@ fn toggle_game_in_collection(app: &mut AppState, rel_path: &str, sfx: &SoundBank
                 },
             );
             sfx.play(SoundEffect::Toggle);
-            app.toast.show(if already_on_shelf {
-                "Removed from shelf"
-            } else {
-                "Added to shelf"
-            });
         }
         Err(e) => {
             app.toast.show(format!("Collection error: {e}"));
@@ -1096,7 +1085,6 @@ fn remove_current_from_shelf(app: &mut AppState, sfx: &SoundBank) {
         }
         clamp_cursor_and_snap(app);
         sfx.play(SoundEffect::Toggle);
-        app.toast.show("Removed from shelf");
         return;
     }
 
@@ -1105,7 +1093,6 @@ fn remove_current_from_shelf(app: &mut AppState, sfx: &SoundBank) {
         Ok(_) => {
             reload_collection_preserving_cursor(app, None);
             sfx.play(SoundEffect::Toggle);
-            app.toast.show("Removed from shelf");
         }
         Err(e) => {
             app.toast.show(format!("Collection error: {e}"));
@@ -1484,14 +1471,6 @@ fn step_animations(
         }
         art_cache.invalidate_game(&commit.game_id);
         committed_print = true;
-        let msg = if commit.saved_cover && commit.saved_disc {
-            "Cover & disc printed"
-        } else if commit.saved_disc {
-            "Disc label printed"
-        } else {
-            "Label printed"
-        };
-        app.toast.show(msg);
     }
 
     if close_printer {
@@ -1796,7 +1775,15 @@ fn render_frame(
         draw_overlay_footer_hints(renderer, text, m, hints, theme);
     }
 
-    draw_toast(renderer, text, m, &app.toast.text, app.toast.alpha(), theme);
+    draw_toast(
+        renderer,
+        text,
+        m,
+        &app.toast.text,
+        app.toast.alpha(),
+        app.toast.slide(),
+        theme,
+    );
 
     if let Some(view) = app.osd.active_view() {
         draw_hardware_osd(renderer, art_cache, m, &view, theme);
@@ -2347,7 +2334,6 @@ fn print_active_label(app: &mut AppState, sfx: &mut SoundBank) {
         game_id: lp.game.id.clone(),
         cover_dest: (!is_disc).then_some(dest),
         saved_cover: !is_disc,
-        saved_disc: is_disc,
     });
     lp.bench_phase = PrinterBenchPhase::printing(post_action);
 }

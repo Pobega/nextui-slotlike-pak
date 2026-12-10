@@ -73,10 +73,15 @@ impl InsertPhase {
     }
 }
 
+const TOAST_DURATION_SECS: f32 = 2.0;
+const TOAST_SLIDE_IN_SECS: f32 = 0.14;
+const TOAST_FADE_OUT_SECS: f32 = 0.32;
+
 #[derive(Clone, Debug)]
 pub struct ToastState {
     pub text: String,
     pub timer: f32,
+    elapsed: f32,
 }
 
 impl Default for ToastState {
@@ -90,28 +95,42 @@ impl ToastState {
         Self {
             text: String::new(),
             timer: 0.0,
+            elapsed: 0.0,
         }
     }
 
     pub fn show(&mut self, msg: impl Into<String>) {
         self.text = msg.into();
-        self.timer = 1.6;
+        self.timer = TOAST_DURATION_SECS;
+        self.elapsed = 0.0;
     }
 
     pub fn step(&mut self, dt: f32) {
         if self.timer > 0.0 {
             self.timer = (self.timer - dt).max(0.0);
+            self.elapsed += dt;
         }
     }
 
-    pub fn alpha(&self) -> u8 {
+    fn envelope(&self) -> f32 {
         if self.timer <= 0.0 {
-            0
-        } else if self.timer < 0.35 {
-            ((self.timer / 0.35) * 255.0).round() as u8
-        } else {
-            255
+            return 0.0;
         }
+        let fade_in = if TOAST_SLIDE_IN_SECS <= 0.0 {
+            1.0
+        } else {
+            ease_out_cubic((self.elapsed / TOAST_SLIDE_IN_SECS).clamp(0.0, 1.0))
+        };
+        let fade_out = (self.timer / TOAST_FADE_OUT_SECS).clamp(0.0, 1.0);
+        fade_in.min(fade_out)
+    }
+
+    pub fn alpha(&self) -> u8 {
+        (self.envelope() * 255.0).round().clamp(0.0, 255.0) as u8
+    }
+
+    pub fn slide(&self) -> f32 {
+        self.envelope()
     }
 }
 
@@ -692,6 +711,30 @@ pub fn ease_in_out_cubic(t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toast_state_slides_in_holds_and_fades_out() {
+        let mut toast = ToastState::new();
+        assert_eq!(toast.alpha(), 0);
+        assert_eq!(toast.slide(), 0.0);
+
+        toast.show("Connect to WiFi to open Label Printer");
+        assert_eq!(toast.alpha(), 0);
+        toast.step(TOAST_SLIDE_IN_SECS * 0.5);
+        assert!(toast.alpha() > 0 && toast.alpha() < 255);
+        assert!(toast.slide() > 0.0 && toast.slide() < 1.0);
+
+        toast.step(TOAST_SLIDE_IN_SECS);
+        assert_eq!(toast.alpha(), 255);
+        assert_eq!(toast.slide(), 1.0);
+
+        toast.step(TOAST_DURATION_SECS - TOAST_SLIDE_IN_SECS - TOAST_FADE_OUT_SECS * 0.5);
+        assert!(toast.alpha() > 0 && toast.alpha() < 255);
+
+        toast.step(TOAST_FADE_OUT_SECS);
+        assert_eq!(toast.alpha(), 0);
+        assert_eq!(toast.slide(), 0.0);
+    }
 
     #[test]
     fn boot_fade_in_clears_from_black() {
