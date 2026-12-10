@@ -50,9 +50,9 @@ use crate::ui::draw::{
     draw_console_back, draw_console_front, draw_empty_state, draw_focus_caption,
     draw_game_picker_overlay, draw_hardware_osd, draw_header, draw_label_printer_workbench,
     draw_menu_overlay, draw_overlay_footer_hints, draw_picker_overlay, draw_power_down_shutter,
-    draw_psp_umd_door, draw_shelf_bottom_rule, draw_toast, umd_door_close_progress, ErrorSheet,
-    FlyingStickerView, ShelfReorderView, SystemStatus, TitlePickerSheet, UiMetrics, WifiStatus,
-    WorkbenchView,
+    draw_printer_footer_hints, draw_psp_umd_door, draw_shelf_bottom_rule, draw_toast,
+    umd_door_close_progress, ErrorSheet, FlyingStickerView, ShelfReorderView, SystemStatus,
+    TitlePickerSheet, UiMetrics, WifiStatus, WorkbenchView,
 };
 
 const FRAME_BUDGET_MS: u32 = 16;
@@ -1887,7 +1887,15 @@ fn render_frame(
             }
         }
 
-        draw_overlay_footer_hints(renderer, text, m, hints, theme);
+        if let OverlayMode::LabelPrinter(lp) = &app.overlay {
+            if !matches!(lp.phase, PrinterPhase::TitlePicker { .. }) {
+                draw_printer_footer_hints(renderer, text, m, hints, theme);
+            } else {
+                draw_overlay_footer_hints(renderer, text, m, hints, theme);
+            }
+        } else {
+            draw_overlay_footer_hints(renderer, text, m, hints, theme);
+        }
     }
 
     draw_toast(

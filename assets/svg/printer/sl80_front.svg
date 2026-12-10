@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 608 136" width="608" height="136">
+  <path d="M 22 146 L 22 22 L 586 22 L 586 146" fill="{{FRONT_BODY}}" stroke="{{OUTLINE_COLOR}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <rect x="23.5" y="23" width="561" height="2" fill="{{RIM}}"/>
+  <rect x="184" y="18" width="240" height="6" rx="1.5" fill="{{TEAR_SHIELD}}" fill-opacity="{{TEAR_OPACITY}}"/>
+
+  <rect x="38" y="32" width="532" height="56" rx="6" fill="{{FASCIA_BG}}" stroke="{{FASCIA_BORDER}}" stroke-width="{{OUTLINE_W}}"/>
+  <rect x="46" y="39" width="240" height="42" rx="4" fill="{{LCD_BG}}" stroke="{{LCD_BORDER}}" stroke-width="{{LCD_STROKE}}"/>
+
+  <rect x="394" y="42" width="50" height="36" rx="4" fill="{{KEY_SHADOW}}"/>
+  <rect x="452" y="42" width="50" height="36" rx="4" fill="{{KEY_SHADOW}}"/>
+  <rect x="510" y="42" width="50" height="36" rx="4" fill="{{KEY_SHADOW}}"/>
+
+  <rect x="23" y="96" width="562" height="50" fill="{{APRON}}"/>
+  <rect x="22" y="95" width="564" height="2" fill="{{APRON_RULE}}"/>
+</svg>

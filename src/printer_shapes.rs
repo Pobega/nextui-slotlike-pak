@@ -7,33 +7,57 @@ use crate::sdl::Color;
 use crate::svg_assets::{apply_tokens, color_hex, render_svg_to_rgba};
 use crate::theme::{LayoutMode, Theme};
 
-const PRINTER_DECK_SVG: &str = include_str!("../assets/svg/printer/sl80_deck.svg");
-const DECK_SVG_W: f32 = 400.0;
-const DECK_SVG_H: f32 = 72.0;
+const PRINTER_BACK_SVG: &str = include_str!("../assets/svg/printer/sl80_back.svg");
+const PRINTER_FRONT_SVG: &str = include_str!("../assets/svg/printer/sl80_front.svg");
+const DECK_SVG_W: f32 = 608.0;
+const DECK_SVG_H: f32 = 136.0;
 
-const MIN_DECK_W: i32 = 280;
-const MAX_DECK_W: i32 = 560;
-const MIN_DECK_H: i32 = 60;
-const MAX_DECK_H: i32 = 92;
-const DECK_W_FRAC: f32 = 0.62;
-const DECK_H_FRAC: f32 = 0.138;
-const DECK_BOTTOM_GAP_FRAC: f32 = 0.028;
-const SLOT_X_FRAC: f32 = 72.0 / DECK_SVG_W;
-const SLOT_W_FRAC: f32 = 256.0 / DECK_SVG_W;
-const SLOT_Y_FRAC: f32 = 9.0 / DECK_SVG_H;
-const SLOT_H_FRAC: f32 = 7.0 / DECK_SVG_H;
-const SEAM_Y_FRAC: f32 = 24.0 / DECK_SVG_H;
-const LED_CX_FRAC: f32 = 22.0 / DECK_SVG_W;
-const LED_CY_FRAC: f32 = 41.0 / DECK_SVG_H;
-const SWATCH_Y_FRAC: f32 = 59.0 / DECK_SVG_H;
+const MIN_DECK_W: i32 = 360;
+const MAX_DECK_W: i32 = 840;
+const MIN_DECK_H: i32 = 90;
+const MAX_DECK_H: i32 = 184;
+const DECK_W_FRAC: f32 = 0.84;
+const DECK_H_FRAC: f32 = 0.272;
+const SLOT_X_FRAC: f32 = 182.0 / DECK_SVG_W;
+const SLOT_W_FRAC: f32 = 244.0 / DECK_SVG_W;
+const SLOT_Y_FRAC: f32 = 20.0 / DECK_SVG_H;
+const SLOT_H_FRAC: f32 = 12.0 / DECK_SVG_H;
+const SEAM_Y_FRAC: f32 = 22.0 / DECK_SVG_H;
+const LCD_X_FRAC: f32 = 46.0 / DECK_SVG_W;
+const LCD_Y_FRAC: f32 = 39.0 / DECK_SVG_H;
+const LCD_W_FRAC: f32 = 240.0 / DECK_SVG_W;
+const LCD_H_FRAC: f32 = 42.0 / DECK_SVG_H;
+const KEY_ONLINE_X_FRAC: f32 = 394.0 / DECK_SVG_W;
+const KEY_FEED_X_FRAC: f32 = 452.0 / DECK_SVG_W;
+const KEY_CUT_X_FRAC: f32 = 510.0 / DECK_SVG_W;
+const KEY_Y_FRAC: f32 = 42.0 / DECK_SVG_H;
+const KEY_W_FRAC: f32 = 50.0 / DECK_SVG_W;
+const KEY_H_FRAC: f32 = 36.0 / DECK_SVG_H;
+const APRON_Y_SVG: f32 = 95.0;
+const APRON_Y_FRAC: f32 = APRON_Y_SVG / DECK_SVG_H;
 const BROWSE_PEEK_STAGE_FRAC: f32 = 0.22;
 const MAX_STICKER_STAGE_FRAC: f32 = 0.62;
 
-const PUTTY_BODY: Color = Color::rgb(218, 215, 206);
-const PUTTY_RIM: Color = Color::rgb(242, 239, 232);
-const PUTTY_SEAM: Color = Color::rgb(178, 174, 165);
-const PUTTY_SLOT: Color = Color::rgb(24, 26, 32);
-const PUTTY_TEAR_BAR: Color = Color::rgb(154, 158, 166);
+const PLATEN_REAR_BEIGE: Color = Color::rgb(214, 206, 188);
+const PLATEN_FRONT_BEIGE: Color = Color::rgb(224, 218, 202);
+const PLATEN_RIM: Color = Color::rgb(244, 240, 228);
+const PLATEN_APRON: Color = Color::rgb(198, 190, 174);
+const PLATEN_OUTLINE: Color = Color::rgb(118, 112, 100);
+const PLATEN_RIB: Color = Color::rgb(154, 148, 134);
+const PLATEN_APRON_RULE: Color = Color::rgb(148, 142, 130);
+const PLATEN_SLOT: Color = Color::rgb(24, 26, 30);
+const PLATEN_BAIL: Color = Color::rgb(186, 190, 196);
+const PLATEN_ROLLER: Color = Color::rgb(46, 50, 56);
+const PLATEN_TEAR_SHIELD: Color = Color::rgb(52, 60, 70);
+const PLATEN_KNOB: Color = Color::rgb(64, 68, 76);
+const PLATEN_KNOB_OUTLINE: Color = Color::rgb(28, 30, 34);
+const PLATEN_KNOB_RIDGE: Color = Color::rgb(96, 102, 112);
+const PLATEN_KNOB_SHAFT: Color = Color::rgb(166, 162, 152);
+const PLATEN_FASCIA_BG: Color = Color::rgb(44, 48, 54);
+const PLATEN_FASCIA_BORDER: Color = Color::rgb(146, 140, 128);
+const PLATEN_LCD_BG: Color = Color::rgb(22, 32, 28);
+const PLATEN_LCD_BORDER: Color = Color::rgb(72, 80, 86);
+const PLATEN_KEY_SHADOW: Color = Color::rgb(28, 31, 36);
 
 const CARRIER_PAPER: Color = Color::rgb(245, 242, 234);
 const CARRIER_INK_PAPER: Color = Color::rgb(242, 238, 228);
@@ -41,7 +65,7 @@ const CARRIER_BORDER_DARK: Color = Color::rgb(198, 194, 184);
 const CARRIER_BORDER_INK: Color = Color::rgb(38, 38, 42);
 const DIECUT_EDGE: Color = Color::rgba(26, 28, 34, 110);
 
-/// Responsive layout metrics for the tactile Label Printer workbench across all resolutions.
+/// Responsive layout metrics for the off-screen retro platen Label Printer workbench across all resolutions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PrinterDeckLayout {
     pub deck_x: i32,
@@ -53,6 +77,17 @@ pub struct PrinterDeckLayout {
     pub slot_w: i32,
     pub slot_h: i32,
     pub seam_y: i32,
+    pub lcd_x: i32,
+    pub lcd_y: i32,
+    pub lcd_w: i32,
+    pub lcd_h: i32,
+    pub key_online_x: i32,
+    pub key_feed_x: i32,
+    pub key_cut_x: i32,
+    pub key_y: i32,
+    pub key_w: i32,
+    pub key_h: i32,
+    pub apron_y: i32,
     pub sticker_w: i32,
     pub sticker_h: i32,
     pub browse_visible_h: i32,
@@ -60,11 +95,6 @@ pub struct PrinterDeckLayout {
     pub cart_cy: i32,
     pub cart_w: i32,
     pub cart_h: i32,
-    pub led_cx: i32,
-    pub led_cy: i32,
-    pub led_r: i32,
-    pub status_x: i32,
-    pub brand_cx: i32,
     pub swatch_cx: i32,
     pub swatch_y: i32,
     pub swatch_step: i32,
@@ -87,28 +117,46 @@ impl PrinterDeckLayout {
         let safe_nw = label_nw.clamp(0.20, 0.96);
         let safe_nh = label_nh.clamp(0.20, 0.96);
         let top_start = header_h + 2;
-        let deck_bottom_gap =
-            ((screen_h as f32 * DECK_BOTTOM_GAP_FRAC).round() as i32).clamp(12, 20);
-        let footer_reserve = footer_h + deck_bottom_gap;
+
+        let min_apron_h = footer_h.max(24) as f32;
+        let min_deck_h =
+            ((min_apron_h * DECK_SVG_H / (DECK_SVG_H - APRON_Y_SVG)).ceil() as i32).max(MIN_DECK_H);
+        let max_deck_h_stage = (((screen_h - top_start - 148) as f32 * DECK_SVG_H
+            / (DECK_SVG_H - 20.0))
+            .floor() as i32)
+            .max(min_deck_h);
 
         let deck_h = ((screen_h as f32 * DECK_H_FRAC).round() as i32)
-            .clamp(MIN_DECK_H, MAX_DECK_H)
-            .min((screen_h - top_start - footer_reserve - 130).max(58));
+            .clamp(min_deck_h, MAX_DECK_H)
+            .min(max_deck_h_stage);
         let deck_w = ((screen_w as f32 * DECK_W_FRAC).round() as i32)
             .clamp(MIN_DECK_W, MAX_DECK_W)
-            .min(screen_w - 32);
+            .min(screen_w - 16);
         let deck_x = (screen_w - deck_w) / 2;
-        let deck_y = screen_h - footer_reserve - deck_h;
+        let deck_y = screen_h - deck_h;
 
         let slot_x = deck_x + (deck_w as f32 * SLOT_X_FRAC).round() as i32;
         let slot_y = deck_y + (deck_h as f32 * SLOT_Y_FRAC).round() as i32;
         let slot_w = (deck_w as f32 * SLOT_W_FRAC).round() as i32;
-        let slot_h = ((deck_h as f32 * SLOT_H_FRAC).round() as i32).max(5);
+        let slot_h = ((deck_h as f32 * SLOT_H_FRAC).round() as i32).max(7);
         let seam_y = deck_y + (deck_h as f32 * SEAM_Y_FRAC).round() as i32;
 
-        let vertical_stage = (slot_y - top_start).max(160);
+        let lcd_x = deck_x + (deck_w as f32 * LCD_X_FRAC).round() as i32;
+        let lcd_y = deck_y + (deck_h as f32 * LCD_Y_FRAC).round() as i32;
+        let lcd_w = (deck_w as f32 * LCD_W_FRAC).round() as i32;
+        let lcd_h = (deck_h as f32 * LCD_H_FRAC).round() as i32;
+
+        let key_online_x = deck_x + (deck_w as f32 * KEY_ONLINE_X_FRAC).round() as i32;
+        let key_feed_x = deck_x + (deck_w as f32 * KEY_FEED_X_FRAC).round() as i32;
+        let key_cut_x = deck_x + (deck_w as f32 * KEY_CUT_X_FRAC).round() as i32;
+        let key_y = deck_y + (deck_h as f32 * KEY_Y_FRAC).round() as i32;
+        let key_w = (deck_w as f32 * KEY_W_FRAC).round() as i32;
+        let key_h = (deck_h as f32 * KEY_H_FRAC).round() as i32;
+        let apron_y = deck_y + (deck_h as f32 * APRON_Y_FRAC).round() as i32;
+
+        let vertical_stage = (slot_y - top_start).max(140);
         let browse_gap =
-            ((vertical_stage as f32 * BROWSE_PEEK_STAGE_FRAC).round() as i32).clamp(42, 108);
+            ((vertical_stage as f32 * BROWSE_PEEK_STAGE_FRAC).round() as i32).clamp(40, 108);
         let cart_top_min = top_start + 2;
         let cart_bottom_max = (slot_y - browse_gap - 6).max(cart_top_min + 72);
         let cart_budget_h = (cart_bottom_max - cart_top_min).max(72);
@@ -124,11 +172,9 @@ impl PrinterDeckLayout {
         let cart_cx = screen_w / 2;
         let cart_cy = cart_top_min + cart_budget_h / 2;
 
-        // Match the enlarged cartridge's exact 1:1 label recess dimensions, capping
-        // proportionally only when a wide cover/disc would exceed the printer slot.
         let mut sticker_w = (cart_w as f32 * safe_nw).round().max(48.0) as i32;
         let mut sticker_h = (cart_h as f32 * safe_nh).round().max(40.0) as i32;
-        let max_sticker_w = (slot_w - 18).max(48);
+        let max_sticker_w = (slot_w - 22).max(48);
         let max_sticker_h =
             ((vertical_stage as f32 * MAX_STICKER_STAGE_FRAC).round() as i32).max(64);
         if sticker_w > max_sticker_w {
@@ -144,16 +190,10 @@ impl PrinterDeckLayout {
         let cart_bottom = cart_cy + cart_h / 2;
         let browse_visible_h = (slot_y - cart_bottom - 6).max(32).min(sticker_h);
 
-        let led_r = if deck_h >= 80 { 5 } else { 4 };
-        let led_cx = deck_x + (deck_w as f32 * LED_CX_FRAC).round() as i32;
-        let led_cy = deck_y + (deck_h as f32 * LED_CY_FRAC).round() as i32;
-        let status_x = led_cx + led_r + 9;
-
-        let brand_cx = deck_x + deck_w / 2;
-        let swatch_cx = brand_cx;
-        let swatch_y = deck_y + (deck_h as f32 * SWATCH_Y_FRAC).round() as i32;
-        let swatch_step = 18;
-        let swatch_r = 5;
+        let swatch_cx = lcd_x + lcd_w / 2;
+        let swatch_y = lcd_y + (lcd_h * 7) / 10;
+        let swatch_step = ((lcd_w - 24) / 7).clamp(11, 22);
+        let swatch_r = if lcd_h >= 40 { 5 } else { 4 };
 
         Self {
             deck_x,
@@ -165,6 +205,17 @@ impl PrinterDeckLayout {
             slot_w,
             slot_h,
             seam_y,
+            lcd_x,
+            lcd_y,
+            lcd_w,
+            lcd_h,
+            key_online_x,
+            key_feed_x,
+            key_cut_x,
+            key_y,
+            key_w,
+            key_h,
+            apron_y,
             sticker_w,
             sticker_h,
             browse_visible_h,
@@ -172,11 +223,6 @@ impl PrinterDeckLayout {
             cart_cy,
             cart_w,
             cart_h,
-            led_cx,
-            led_cy,
-            led_r,
-            status_x,
-            brand_cx,
             swatch_cx,
             swatch_y,
             swatch_step,
@@ -186,13 +232,30 @@ impl PrinterDeckLayout {
 }
 
 struct PrinterPalette {
-    body: Color,
+    rear_body: Color,
+    front_body: Color,
     rim: Color,
-    seam: Color,
+    apron: Color,
+    outline: Color,
+    rib: Color,
+    apron_rule: Color,
     slot: Color,
-    tear_bar: Color,
-    vent: Color,
-    outline: Option<Color>,
+    bail: Color,
+    roller: Color,
+    tear_shield: Color,
+    tear_opacity: &'static str,
+    knob: Color,
+    knob_outline: Color,
+    knob_ridge: Color,
+    knob_shaft: Color,
+    fascia_bg: Color,
+    fascia_border: Color,
+    lcd_bg: Color,
+    lcd_border: Color,
+    key_shadow: Color,
+    outline_w: &'static str,
+    roller_stroke: &'static str,
+    lcd_stroke: &'static str,
 }
 
 fn palette_for_theme(theme: &Theme) -> PrinterPalette {
@@ -207,75 +270,119 @@ fn palette_for_theme(theme: &Theme) -> PrinterPalette {
         } else {
             CARRIER_BORDER_INK
         };
+        let accent = theme.resolved_accent(Color::rgb(217, 56, 41));
         return PrinterPalette {
-            body: paper,
-            rim: shift_color(paper, 10),
-            seam: ink,
+            rear_body: paper,
+            front_body: paper,
+            rim: paper,
+            apron: paper,
+            outline: ink,
+            rib: ink,
+            apron_rule: ink,
             slot: ink,
-            tear_bar: shift_color(paper, -22),
-            vent: ink,
-            outline: Some(ink),
+            bail: paper,
+            roller: accent,
+            tear_shield: paper,
+            tear_opacity: "0.0",
+            knob: paper,
+            knob_outline: ink,
+            knob_ridge: ink,
+            knob_shaft: paper,
+            fascia_bg: paper,
+            fascia_border: ink,
+            lcd_bg: ink,
+            lcd_border: ink,
+            key_shadow: ink,
+            outline_w: "2.2",
+            roller_stroke: "1",
+            lcd_stroke: "0",
         };
     }
     PrinterPalette {
-        body: PUTTY_BODY,
-        rim: PUTTY_RIM,
-        seam: PUTTY_SEAM,
-        slot: PUTTY_SLOT,
-        tear_bar: PUTTY_TEAR_BAR,
-        vent: PUTTY_SEAM,
-        outline: None,
+        rear_body: PLATEN_REAR_BEIGE,
+        front_body: PLATEN_FRONT_BEIGE,
+        rim: PLATEN_RIM,
+        apron: PLATEN_APRON,
+        outline: PLATEN_OUTLINE,
+        rib: PLATEN_RIB,
+        apron_rule: PLATEN_APRON_RULE,
+        slot: PLATEN_SLOT,
+        bail: PLATEN_BAIL,
+        roller: PLATEN_ROLLER,
+        tear_shield: PLATEN_TEAR_SHIELD,
+        tear_opacity: "0.82",
+        knob: PLATEN_KNOB,
+        knob_outline: PLATEN_KNOB_OUTLINE,
+        knob_ridge: PLATEN_KNOB_RIDGE,
+        knob_shaft: PLATEN_KNOB_SHAFT,
+        fascia_bg: PLATEN_FASCIA_BG,
+        fascia_border: PLATEN_FASCIA_BORDER,
+        lcd_bg: PLATEN_LCD_BG,
+        lcd_border: PLATEN_LCD_BORDER,
+        key_shadow: PLATEN_KEY_SHADOW,
+        outline_w: "1.5",
+        roller_stroke: "0",
+        lcd_stroke: "1",
     }
 }
 
-/// Renders the classic retro putty thermal label printer deck (`SL-80 THERMAL`), or theme-matched line art in Editorial Ink.
-pub fn render_printer_body(layout: &PrinterDeckLayout, theme: &Theme) -> RenderedCart {
+fn render_printer_layer(
+    svg_template: &str,
+    layout: &PrinterDeckLayout,
+    theme: &Theme,
+) -> RenderedCart {
     let pal = palette_for_theme(theme);
     let deck_w = layout.deck_w.max(1);
     let deck_h = layout.deck_h.max(1);
 
-    let (outline_w, outline_col, body_top, body_bot) = if let Some(outline) = pal.outline {
-        (
-            "2",
-            color_hex(outline),
-            color_hex(pal.body),
-            color_hex(pal.body),
-        )
-    } else {
-        (
-            "0",
-            color_hex(pal.body),
-            color_hex(shift_color(pal.body, 6)),
-            color_hex(shift_color(pal.body, -11)),
-        )
-    };
-
-    let body_hex = color_hex(pal.body);
+    let rear_body_hex = color_hex(pal.rear_body);
+    let front_body_hex = color_hex(pal.front_body);
     let rim_hex = color_hex(pal.rim);
-    let tray_hex = color_hex(shift_color(pal.body, -10));
-    let seam_hex = color_hex(pal.seam);
+    let apron_hex = color_hex(pal.apron);
+    let outline_hex = color_hex(pal.outline);
+    let rib_hex = color_hex(pal.rib);
+    let apron_rule_hex = color_hex(pal.apron_rule);
     let slot_hex = color_hex(pal.slot);
-    let tear_shadow_hex = color_hex(shift_color(pal.tear_bar, -20));
-    let tear_bar_hex = color_hex(pal.tear_bar);
-    let led_well_hex = color_hex(shift_color(pal.slot, 6));
-    let vent_hex = color_hex(pal.vent);
+    let bail_hex = color_hex(pal.bail);
+    let roller_hex = color_hex(pal.roller);
+    let tear_shield_hex = color_hex(pal.tear_shield);
+    let knob_hex = color_hex(pal.knob);
+    let knob_outline_hex = color_hex(pal.knob_outline);
+    let knob_ridge_hex = color_hex(pal.knob_ridge);
+    let knob_shaft_hex = color_hex(pal.knob_shaft);
+    let fascia_bg_hex = color_hex(pal.fascia_bg);
+    let fascia_border_hex = color_hex(pal.fascia_border);
+    let lcd_bg_hex = color_hex(pal.lcd_bg);
+    let lcd_border_hex = color_hex(pal.lcd_border);
+    let key_shadow_hex = color_hex(pal.key_shadow);
 
     let svg = apply_tokens(
-        PRINTER_DECK_SVG,
+        svg_template,
         &[
-            ("BODY_TOP", &body_top),
-            ("BODY", &body_hex),
-            ("BODY_BOT", &body_bot),
-            ("OUTLINE_COLOR", &outline_col),
-            ("OUTLINE_W", outline_w),
+            ("REAR_BODY", &rear_body_hex),
+            ("FRONT_BODY", &front_body_hex),
             ("RIM", &rim_hex),
-            ("TRAY", &tray_hex),
-            ("SEAM", &seam_hex),
+            ("APRON", &apron_hex),
+            ("OUTLINE_COLOR", &outline_hex),
+            ("OUTLINE_W", pal.outline_w),
+            ("RIB", &rib_hex),
+            ("APRON_RULE", &apron_rule_hex),
             ("SLOT", &slot_hex),
-            ("TEAR_SHADOW", &tear_shadow_hex),
-            ("TEAR_BAR", &tear_bar_hex),
-            ("LED_WELL", &led_well_hex),
-            ("VENT", &vent_hex),
+            ("BAIL", &bail_hex),
+            ("ROLLER", &roller_hex),
+            ("ROLLER_STROKE", pal.roller_stroke),
+            ("TEAR_SHIELD", &tear_shield_hex),
+            ("TEAR_OPACITY", pal.tear_opacity),
+            ("KNOB", &knob_hex),
+            ("KNOB_OUTLINE", &knob_outline_hex),
+            ("KNOB_RIDGE", &knob_ridge_hex),
+            ("KNOB_SHAFT", &knob_shaft_hex),
+            ("FASCIA_BG", &fascia_bg_hex),
+            ("FASCIA_BORDER", &fascia_border_hex),
+            ("LCD_BG", &lcd_bg_hex),
+            ("LCD_BORDER", &lcd_border_hex),
+            ("LCD_STROKE", pal.lcd_stroke),
+            ("KEY_SHADOW", &key_shadow_hex),
         ],
     );
 
@@ -287,6 +394,16 @@ pub fn render_printer_body(layout: &PrinterDeckLayout, theme: &Theme) -> Rendere
         height: deck_h,
         rgba,
     }
+}
+
+/// Renders the rear platen deck layer (housing, cooling ribs, knurled side wheel, platen cavity & bail) drawn behind emerging stickers.
+pub fn render_printer_back(layout: &PrinterDeckLayout, theme: &Theme) -> RenderedCart {
+    render_printer_layer(PRINTER_BACK_SVG, layout, theme)
+}
+
+/// Renders the front platen bezel layer (smoked tear shield, console fascia, LCD bezel & lower apron) drawn over emerging stickers.
+pub fn render_printer_front(layout: &PrinterDeckLayout, theme: &Theme) -> RenderedCart {
+    render_printer_layer(PRINTER_FRONT_SVG, layout, theme)
 }
 
 /// Renders an extruded die-cut sticker sheet (rectangular or circular optical disc)
@@ -505,7 +622,7 @@ mod tests {
         ];
         let footer_h = 26;
         for (w, h) in resolutions {
-            for cart_aspect in [0.68, 0.88, 1.38] {
+            for cart_aspect in [0.68, 0.80, 0.88, 1.38, 1.72] {
                 for (nw, nh) in [(0.49, 0.455), (0.76, 0.52), (0.86, 0.86)] {
                     let l =
                         PrinterDeckLayout::compute(w, h, 42, footer_h, cart_aspect, 1.0, nw, nh);
@@ -513,15 +630,20 @@ mod tests {
                         l.deck_x >= 0 && l.deck_x + l.deck_w <= w,
                         "{w}x{h} deck x overflow"
                     );
+                    assert_eq!(l.deck_y + l.deck_h, h, "{w}x{h} deck not flush to bottom");
                     assert!(
-                        l.deck_y >= 0 && l.deck_y + l.deck_h + 10 <= h - footer_h,
-                        "{w}x{h} deck footer clearance violation"
+                        l.apron_y <= h - footer_h,
+                        "{w}x{h} deck apron footer clearance violation"
                     );
                     assert!(
                         l.slot_x >= l.deck_x && l.slot_x + l.slot_w <= l.deck_x + l.deck_w,
                         "{w}x{h} slot outside deck"
                     );
                     assert!(l.sticker_w <= l.slot_w, "{w}x{h} sticker wider than slot");
+                    assert!(
+                        l.lcd_x + l.lcd_w < l.key_online_x,
+                        "{w}x{h} lcd overlaps online key"
+                    );
 
                     let cart_top = l.cart_cy - l.cart_h / 2;
                     let cart_bottom = l.cart_cy + l.cart_h / 2;
@@ -539,7 +661,7 @@ mod tests {
     #[test]
     fn printer_body_and_sticker_sheets_render_across_themes() {
         let reg = ThemeRegistry::builtin_only();
-        let layout = PrinterDeckLayout::compute(640, 480, 42, 26, 0.88, 1.0, 0.68, 0.56);
+        let layout = PrinterDeckLayout::compute(720, 480, 42, 26, 0.80, 1.0, 0.78, 0.86);
 
         let dark_theme = reg.get(0).resolved_for_appearance(AppearanceMode::Dark);
         let light_theme = reg.get(0).resolved_for_appearance(AppearanceMode::Light);
@@ -550,15 +672,37 @@ mod tests {
             .expect("EditorialInk theme exists")
             .resolved_for_appearance(AppearanceMode::Light);
 
-        let body_dark = render_printer_body(&layout, &dark_theme);
-        let body_light = render_printer_body(&layout, &light_theme);
-        let body_ink = render_printer_body(&layout, &ink_theme);
+        let back_dark = render_printer_back(&layout, &dark_theme);
+        let back_light = render_printer_back(&layout, &light_theme);
+        let back_ink = render_printer_back(&layout, &ink_theme);
+        let front_dark = render_printer_front(&layout, &dark_theme);
+        let front_ink = render_printer_front(&layout, &ink_theme);
+
         assert_eq!(
-            (body_dark.width, body_dark.height),
+            (back_dark.width, back_dark.height),
             (layout.deck_w, layout.deck_h)
         );
-        assert_eq!(body_dark.rgba, body_light.rgba);
-        assert_ne!(body_dark.rgba, body_ink.rgba);
+        assert_eq!(
+            (front_dark.width, front_dark.height),
+            (layout.deck_w, layout.deck_h)
+        );
+        assert_eq!(back_dark.rgba, back_light.rgba);
+        assert_ne!(back_dark.rgba, back_ink.rgba);
+        assert_ne!(front_dark.rgba, front_ink.rgba);
+        assert!(back_dark
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|px| px[3] > 200));
+        assert!(front_dark
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|px| px[3] > 200));
+        // Top-left corner of front layer above housing remains transparent
+        assert_eq!(front_dark.rgba[3], 0);
 
         let art = RgbaImage::from_pixel(64, 64, Rgba([220, 70, 50, 255]));
         let rect_carrier = render_sticker_sheet(&art, 96, 80, false, true, false);

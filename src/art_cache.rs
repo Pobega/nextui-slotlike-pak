@@ -21,7 +21,9 @@ use crate::console_shapes::{
 use crate::hardware_controls::{render_hardware_control_canvases, HardwareControlGeometry};
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
-use crate::printer_shapes::{render_printer_body, render_sticker_sheet, PrinterDeckLayout};
+use crate::printer_shapes::{
+    render_printer_back, render_printer_front, render_sticker_sheet, PrinterDeckLayout,
+};
 use crate::scraper::PreviewKey;
 use crate::sdl::{Color, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
@@ -457,7 +459,7 @@ pub struct ArtCache {
     wifi_icon: Option<(WifiIconKey, SdlTexture)>,
     hardware_controls: Option<(HardwareControlKey, HardwareControlTextures)>,
     printer_preview: Option<(PrinterPreviewKey, SdlTexture)>,
-    printer_deck: Option<(PrinterDeckKey, SdlTexture)>,
+    printer_deck: Option<(PrinterDeckKey, SdlTexture, SdlTexture)>,
     printer_stickers: LruCache<PrinterStickerKey, SdlTexture>,
     generation: u64,
     job_tx: Option<Sender<RenderJob>>,
@@ -618,22 +620,28 @@ impl ArtCache {
         renderer: &SdlRenderer,
         layout: &PrinterDeckLayout,
         theme: &Theme,
-    ) -> Option<&SdlTexture> {
+    ) -> Option<(&SdlTexture, &SdlTexture)> {
         let key = PrinterDeckKey {
             theme_id: theme.cache_key(),
             layout: theme.layout,
             deck_w: layout.deck_w,
             deck_h: layout.deck_h,
         };
-        let needs_render = !matches!(&self.printer_deck, Some((k, _)) if *k == key);
+        let needs_render = !matches!(&self.printer_deck, Some((k, _, _)) if *k == key);
         if needs_render {
-            let rendered = render_printer_body(layout, theme);
-            let tex = renderer
-                .create_texture_from_rgba(rendered.width, rendered.height, &rendered.rgba)
+            let back = render_printer_back(layout, theme);
+            let front = render_printer_front(layout, theme);
+            let back_tex = renderer
+                .create_texture_from_rgba(back.width, back.height, &back.rgba)
                 .ok()?;
-            self.printer_deck = Some((key, tex));
+            let front_tex = renderer
+                .create_texture_from_rgba(front.width, front.height, &front.rgba)
+                .ok()?;
+            self.printer_deck = Some((key, back_tex, front_tex));
         }
-        self.printer_deck.as_ref().map(|(_, tex)| tex)
+        self.printer_deck
+            .as_ref()
+            .map(|(_, back_tex, front_tex)| (back_tex, front_tex))
     }
 
     #[allow(clippy::too_many_arguments)]

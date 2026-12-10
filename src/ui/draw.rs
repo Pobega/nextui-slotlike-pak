@@ -2750,6 +2750,27 @@ pub fn draw_overlay_footer_hints(
     );
 }
 
+/// Draws Label Printer control hints centered on the lower front printer apron.
+pub fn draw_printer_footer_hints(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    m: &UiMetrics,
+    hints: &str,
+    theme: &Theme,
+) {
+    if hints.is_empty() {
+        return;
+    }
+    let y = m.height - text.line_height(m.hint_size) - 10;
+    let clipped = text.truncate_to_width(hints, m.hint_size, m.width - m.pad_x * 4);
+    let col = if theme.layout == LayoutMode::EditorialInk {
+        theme.console_outline
+    } else {
+        Color::rgb(52, 56, 64)
+    };
+    text.draw_ui_centered(renderer, &clipped, m.width / 2, y, m.hint_size, col);
+}
+
 const TOAST_BOTTOM_MARGIN_PX: i32 = 14;
 const TOAST_SLIDE_TRAVEL_PX: f32 = 10.0;
 const TOAST_PAD_X_PX: i32 = 18;
@@ -3774,20 +3795,10 @@ pub fn draw_label_printer_workbench(
     );
 
     let deck_rise = ease_out_cubic(bench_p);
-    let deck_offset_y = ((1.0 - deck_rise) * (layout.deck_h as f32 + 44.0)).round() as i32;
+    let deck_offset_y = ((1.0 - deck_rise) * (layout.deck_h as f32 + 24.0)).round() as i32;
     let slot_draw_y = layout.slot_y + deck_offset_y;
 
-    draw_workbench_printer_deck(
-        renderer,
-        text,
-        cache,
-        theme,
-        system_accent,
-        clock_secs,
-        &layout,
-        &view,
-        deck_offset_y,
-    );
+    draw_workbench_printer_back(renderer, cache, theme, &layout, deck_offset_y);
 
     draw_workbench_emerging_sticker(
         renderer,
@@ -3797,6 +3808,18 @@ pub fn draw_label_printer_workbench(
         &view,
         slot_draw_y,
         deck_rise,
+    );
+
+    draw_workbench_printer_front(
+        renderer,
+        text,
+        cache,
+        theme,
+        system_accent,
+        clock_secs,
+        &layout,
+        &view,
+        deck_offset_y,
     );
 
     if view.bench_phase.snip_flash() > 0.01 {
@@ -4264,8 +4287,31 @@ fn draw_workbench_flying_sticker(
     );
 }
 
+fn draw_workbench_printer_back(
+    renderer: &SdlRenderer,
+    cache: &mut ArtCache,
+    theme: &Theme,
+    layout: &PrinterDeckLayout,
+    deck_offset_y: i32,
+) {
+    if let Some((back_tex, _)) = cache.get_or_render_printer_deck(renderer, layout, theme) {
+        back_tex.set_alpha(255);
+        back_tex.set_color_mod(255, 255, 255);
+        renderer.copy(
+            back_tex,
+            None,
+            Some(SdlRect {
+                x: layout.deck_x,
+                y: layout.deck_y + deck_offset_y,
+                w: layout.deck_w,
+                h: layout.deck_h,
+            }),
+        );
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-fn draw_workbench_printer_deck(
+fn draw_workbench_printer_front(
     renderer: &SdlRenderer,
     text: &mut TextEngine,
     cache: &mut ArtCache,
@@ -4277,11 +4323,11 @@ fn draw_workbench_printer_deck(
     deck_offset_y: i32,
 ) {
     let accent = theme.accent_override.unwrap_or(system_accent);
-    if let Some(deck_tex) = cache.get_or_render_printer_deck(renderer, layout, theme) {
-        deck_tex.set_alpha(255);
-        deck_tex.set_color_mod(255, 255, 255);
+    if let Some((_, front_tex)) = cache.get_or_render_printer_deck(renderer, layout, theme) {
+        front_tex.set_alpha(255);
+        front_tex.set_color_mod(255, 255, 255);
         renderer.copy(
-            deck_tex,
+            front_tex,
             None,
             Some(SdlRect {
                 x: layout.deck_x,
@@ -4292,63 +4338,210 @@ fn draw_workbench_printer_deck(
         );
     }
 
+    let is_ink = theme.layout == LayoutMode::EditorialInk;
     let (led_color, status_str) = printer_status_telemetry(view, clock_secs);
-    let led_cy = layout.led_cy + deck_offset_y;
-    fill_circle_sdl(
-        renderer,
-        layout.led_cx,
-        led_cy,
-        layout.led_r + 2,
-        led_color.with_alpha(80),
-    );
-    fill_circle_sdl(renderer, layout.led_cx, led_cy, layout.led_r, led_color);
+    let lcd_y = layout.lcd_y + deck_offset_y;
+    let header_sz = if layout.lcd_h >= 40 { 10.5 } else { 9.5 };
+    let lcd_sz = if layout.lcd_h >= 40 { 12.5 } else { 11.0 };
 
-    let (deck_fg, deck_muted) = if theme.layout == LayoutMode::EditorialInk {
-        (theme.console_outline, theme.console_outline.with_alpha(175))
+    let lcd_header_col = if is_ink {
+        theme.console_body
     } else {
-        (Color::rgb(38, 42, 50), Color::rgb(98, 102, 112))
+        Color::rgb(138, 166, 152)
     };
-
-    let micro_sz = if layout.deck_h >= 82 { 13.0 } else { 11.0 };
-    let opt_sz = if layout.deck_h >= 82 { 14.0 } else { 12.0 };
-
+    let lcd_pad_x = (layout.lcd_w / 22).clamp(8, 14);
     text.draw_ui(
         renderer,
-        status_str,
-        layout.status_x,
-        led_cy - text.visual_center_offset_y(status_str, micro_sz),
-        micro_sz,
-        deck_fg,
-    );
-    text.draw_ui_centered(
-        renderer,
-        "SL-80 THERMAL",
-        layout.brand_cx,
-        led_cy - text.visual_center_offset_y("SL-80 THERMAL", micro_sz),
-        micro_sz,
-        deck_muted,
+        "SL-80 PLATEN",
+        layout.lcd_x + lcd_pad_x,
+        lcd_y + (layout.lcd_h / 9).clamp(3, 6),
+        header_sz,
+        lcd_header_col,
     );
 
     if view.is_logo_option && view.title_picker.is_none() && view.error_card.is_none() {
+        let swatch_ring_col = if is_ink {
+            theme.console_body
+        } else {
+            Color::rgb(214, 208, 194)
+        };
+        let swatch_accent = if is_ink {
+            theme.resolved_accent(Color::rgb(217, 56, 41))
+        } else {
+            accent
+        };
         draw_logo_swatch_dots(
             renderer,
             layout,
             deck_offset_y,
             view.logo_preset_idx,
-            deck_fg,
-            accent,
+            swatch_ring_col,
+            swatch_accent,
         );
-    } else if view.has_options && view.title_picker.is_none() && view.error_card.is_none() {
-        let max_opt_w = (layout.deck_w - 36).max(120);
-        let clipped = text.truncate_to_width(view.option_label, opt_sz, max_opt_w);
-        text.draw_ui_centered(
+    } else {
+        let lcd_line = if view.has_options
+            && !view.option_label.is_empty()
+            && view.title_picker.is_none()
+            && view.error_card.is_none()
+            && view.loading_status.is_none()
+        {
+            format!("{status_str}: {}", view.option_label)
+        } else {
+            status_str.to_string()
+        };
+        let clipped =
+            text.truncate_to_width(&lcd_line, lcd_sz, (layout.lcd_w - lcd_pad_x * 2).max(60));
+        let lcd_val_col = if is_ink {
+            theme.resolved_accent(Color::rgb(217, 56, 41))
+        } else if status_str == "ERROR" {
+            Color::rgb(240, 96, 96)
+        } else if status_str == "LOOKUP" || status_str == "FETCH" {
+            Color::rgb(246, 186, 72)
+        } else {
+            Color::rgb(154, 242, 174)
+        };
+        let line_y = lcd_y + (layout.lcd_h * 56) / 100;
+        text.draw_ui(
             renderer,
             &clipped,
-            layout.swatch_cx,
-            layout.swatch_y + deck_offset_y - text.visual_center_offset_y(&clipped, opt_sz),
-            opt_sz,
-            deck_fg,
+            layout.lcd_x + lcd_pad_x,
+            line_y,
+            lcd_sz,
+            lcd_val_col,
         );
+    }
+
+    let key_y = layout.key_y + deck_offset_y;
+    let key_sz = if layout.key_h >= 34 { 10.0 } else { 9.0 };
+    let online_lit = !matches!(status_str, "ERROR" | "IDLE");
+    let feed_pressed =
+        view.candidate_art.is_some() && view.feed_bounce_elapsed < PRINTER_FEED_PRINT_SECS;
+    let cut_pressed = view.bench_phase.is_printing();
+
+    draw_printer_keycap(
+        renderer,
+        text,
+        layout.key_online_x,
+        key_y,
+        layout.key_w,
+        layout.key_h,
+        "ONLINE",
+        key_sz,
+        Some(led_color),
+        online_lit,
+        false,
+        is_ink,
+        theme,
+    );
+    draw_printer_keycap(
+        renderer,
+        text,
+        layout.key_feed_x,
+        key_y,
+        layout.key_w,
+        layout.key_h,
+        "FEED",
+        key_sz,
+        None,
+        feed_pressed,
+        feed_pressed,
+        is_ink,
+        theme,
+    );
+    draw_printer_keycap(
+        renderer,
+        text,
+        layout.key_cut_x,
+        key_y,
+        layout.key_w,
+        layout.key_h,
+        "CUT",
+        key_sz,
+        None,
+        cut_pressed,
+        cut_pressed,
+        is_ink,
+        theme,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_printer_keycap(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    label: &str,
+    font_sz: f32,
+    led: Option<Color>,
+    highlighted: bool,
+    depressed: bool,
+    is_ink: bool,
+    theme: &Theme,
+) {
+    let draw_y = y + if depressed { 0 } else { -2 };
+    let accent = theme.resolved_accent(Color::rgb(217, 56, 41));
+
+    if is_ink {
+        let (fill, fg) = if highlighted {
+            (accent, theme.console_body)
+        } else {
+            (theme.console_body, theme.console_outline)
+        };
+        renderer.fill_rect(SdlRect { x, y: draw_y, w, h }, fill);
+        renderer.draw_rect(SdlRect { x, y: draw_y, w, h }, theme.console_outline);
+        text.draw_ui_centered(
+            renderer,
+            label,
+            x + w / 2,
+            draw_y + h / 2 - text.visual_center_offset_y(label, font_sz),
+            font_sz,
+            fg,
+        );
+    } else {
+        let cap_col = if depressed {
+            Color::rgb(228, 224, 212)
+        } else {
+            Color::rgb(214, 208, 194)
+        };
+        let border_col = Color::rgb(88, 92, 98);
+        fill_rounded_pill_sdl(renderer, x, draw_y, w, h, 4, border_col);
+        fill_rounded_pill_sdl(
+            renderer,
+            x + 1,
+            draw_y + 1,
+            (w - 2).max(1),
+            (h - 2).max(1),
+            3,
+            cap_col,
+        );
+        if let Some(led_col) = led {
+            let pip_w = (w / 5).clamp(8, 12);
+            let pip_h = 4;
+            let pip_x = x + (w - pip_w) / 2;
+            let pip_y = draw_y + (h / 6).clamp(4, 7);
+            fill_rounded_pill_sdl(renderer, pip_x, pip_y, pip_w, pip_h, 2, led_col);
+            let text_cy = draw_y + (h * 64) / 100;
+            text.draw_ui_centered(
+                renderer,
+                label,
+                x + w / 2,
+                text_cy - text.visual_center_offset_y(label, font_sz),
+                font_sz,
+                Color::rgb(44, 48, 54),
+            );
+        } else {
+            text.draw_ui_centered(
+                renderer,
+                label,
+                x + w / 2,
+                draw_y + h / 2 - text.visual_center_offset_y(label, font_sz),
+                font_sz,
+                Color::rgb(44, 48, 54),
+            );
+        }
     }
 }
 

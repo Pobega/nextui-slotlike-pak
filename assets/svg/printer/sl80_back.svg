@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 608 136" width="608" height="136">
+  <rect x="0" y="32" width="24" height="44" rx="5" fill="{{KNOB}}" stroke="{{KNOB_OUTLINE}}" stroke-width="{{OUTLINE_W}}"/>
+  <rect x="2" y="37" width="18" height="2" rx="1" fill="{{KNOB_RIDGE}}"/>
+  <rect x="2" y="43" width="18" height="2" rx="1" fill="{{KNOB_RIDGE}}"/>
+  <rect x="2" y="49" width="18" height="2" rx="1" fill="{{KNOB_RIDGE}}"/>
+  <rect x="2" y="55" width="18" height="2" rx="1" fill="{{KNOB_RIDGE}}"/>
+  <rect x="2" y="61" width="18" height="2" rx="1" fill="{{KNOB_RIDGE}}"/>
+  <rect x="2" y="67" width="18" height="2" rx="1" fill="{{KNOB_RIDGE}}"/>
+  <rect x="17" y="43" width="9" height="22" rx="2" fill="{{KNOB_SHAFT}}"/>
+
+  <rect x="22" y="1" width="564" height="145" rx="9" fill="{{REAR_BODY}}" stroke="{{OUTLINE_COLOR}}" stroke-width="{{OUTLINE_W}}"/>
+  <rect x="28" y="3" width="552" height="2" rx="1" fill="{{RIM}}"/>
+
+  <rect x="40" y="7" width="4" height="11" rx="1.5" fill="{{RIB}}"/>
+  <rect x="49" y="7" width="4" height="11" rx="1.5" fill="{{RIB}}"/>
+  <rect x="58" y="7" width="4" height="11" rx="1.5" fill="{{RIB}}"/>
+  <rect x="67" y="7" width="4" height="11" rx="1.5" fill="{{RIB}}"/>
+  <rect x="76" y="7" width="4" height="11" rx="1.5" fill="{{RIB}}"/>
+
+  <rect x="528" y="7" width="4" height="11" rx="1.5" fill="{{RIB}}"/>
+  <rect x="537" y="7" width="4" height="11" rx="1.5" fill="{{RIB}}"/>
+  <rect x="546" y="7" width="4" height="11" rx="1.5" fill="{{RIB}}"/>
+  <rect x="555" y="7" width="4" height="11" rx="1.5" fill="{{RIB}}"/>
+  <rect x="564" y="7" width="4" height="11" rx="1.5" fill="{{RIB}}"/>
+
+  <rect x="182" y="7" width="244" height="18" rx="3" fill="{{SLOT}}"/>
+  <rect x="186" y="13" width="236" height="2.5" rx="1" fill="{{BAIL}}"/>
+  <rect x="222" y="10" width="11" height="8" rx="2" fill="{{ROLLER}}" stroke="{{OUTLINE_COLOR}}" stroke-width="{{ROLLER_STROKE}}"/>
+  <rect x="375" y="10" width="11" height="8" rx="2" fill="{{ROLLER}}" stroke="{{OUTLINE_COLOR}}" stroke-width="{{ROLLER_STROKE}}"/>
+</svg>
