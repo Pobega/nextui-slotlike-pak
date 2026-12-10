@@ -31,6 +31,43 @@ Because having 2500 games on an SD card sometimes gives my ADHD too much to focu
   <img src="docs/images/themes_showcase.png" alt="Four built-in Slotlike themes: Single Zen, Editorial Ink, Hi-Fi Geometric, and Card Fan Dark" width="760">
 </p>
 
+## Feature Gallery
+
+### Physical Media & Clamshell Disc Loading
+*Every system uses bespoke insert and eject animations tailored to its real hardware, including rear-hinged 3D flip-top clamshell lids for top-loading CD consoles.*
+
+<p align="center">
+  <img src="docs/images/gallery_insert_clamshell.gif" alt="GBA cartridge insertion followed by PlayStation jewel case opening and flip-top clamshell disc loading" width="600">
+</p>
+
+### Direct Tactile Shelf Controls
+*Hold `A` to lift and reorder games above a recessed landing well, hold `Y` to shrink and remove a title cleanly, and hold `B` to close the screen shutter and exit back to NextUI.*
+
+<p align="center">
+  <img src="docs/images/gallery_shelf_controls.gif" alt="Hold A to reorder, Hold Y to remove, and Hold B to exit with a closing screen shutter" width="600">
+</p>
+
+### Diegetic Left-Edge Hardware Controls
+*Adjusting volume, brightness, or color temperature slides physical controls cleanly out from the left edge without floating OSD popups.*
+
+<p align="center">
+  <img src="docs/images/gallery_hardware_controls.gif" alt="Physical left-edge volume wheel, brightness slider, and color temperature wheel" width="600">
+</p>
+
+### SL-80 Label Printer Workbench
+*Preview and print ScreenScraper stickers, box art, and synthesized Logo Labels right from the off-screen retro platen desk printer.*
+
+<p align="center">
+  <img src="docs/images/label_printer.png" alt="SL-80 Retro Platen Label Printer workbench with GBA cartridge and emerging thermal sticker" width="600">
+</p>
+
+### 25 Real-World Console Decks (1:1 Scale)
+*Handheld and home console decks modeled from real hardware at 1:1 scale relative to their cartridges and discs.*
+
+<p align="center">
+  <img src="docs/images/consoles_showcase.png" alt="All 25 real-world 1:1 handheld and home console decks supported by Slotlike" width="760">
+</p>
+
 ## Installation
 
 1. Download `Slotlike.pak.zip` from the latest release (or build it with `make release`).

@@ -14,7 +14,9 @@
   "release_filename": "Slotlike.pak.zip",
   "screenshots": [
     "docs/images/hero_card_fan_dark.png",
-    "docs/images/themes_showcase.png"
+    "docs/images/themes_showcase.png",
+    "docs/images/label_printer.png",
+    "docs/images/consoles_showcase.png"
   ],
   "changelog": {
     "v2.0.0": "Major UX update: Hold A to reorder games, Hold Y to remove, and Hold B to exit. Replaced top HUD popups with physical side sliders. Also adds flip-top clamshell disc loading for PSX, Dreamcast, Saturn, and Sega CD, and fixes lag on large ROM libraries.",
