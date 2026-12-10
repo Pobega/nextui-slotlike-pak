@@ -127,7 +127,7 @@ pub struct ShelfReorderView {
     pub lift_progress: f32,
     pub pre_lift_progress: f32,
     pub clock_secs: f32,
-    pub displaced_idx: Option<usize>,
+    pub displaced_slot: Option<isize>,
     pub displaced_slot_offset: f32,
     pub can_move_left: bool,
     pub can_move_right: bool,
@@ -1588,13 +1588,13 @@ pub fn draw_carousel(
             pose.alpha * neighbor_alpha
         };
         if is_lifting {
-            let wrap_fade = if pose.slot < 0 || pose.slot >= games.len() as isize {
+            let duplicate_fade = if !is_focused && pose.idx == focused_idx {
                 (1.0 - reorder.lift_progress).clamp(0.0, 1.0)
             } else {
                 1.0
             };
             let dim_factor = 1.0 - (1.0 - REORDER_NEIGHBOR_DIM_ALPHA) * reorder.lift_progress;
-            alpha_f *= wrap_fade * dim_factor;
+            alpha_f *= duplicate_fade * dim_factor;
         }
         if apply_remove && is_focused {
             alpha_f *= remove_xform.alpha;
@@ -1637,10 +1637,7 @@ pub fn draw_carousel(
         } else {
             0.0
         };
-        let displaced_shift_x = if is_lifting
-            && reorder.displaced_idx == Some(pose.idx)
-            && pose.slot == pose.idx as isize
-        {
+        let displaced_shift_x = if is_lifting && reorder.displaced_slot == Some(pose.slot) {
             let shift_step_px = 0.5 * focused_hero_w + gap_px + 0.5 * pose.draw_w;
             reorder.displaced_slot_offset * shift_step_px
         } else {

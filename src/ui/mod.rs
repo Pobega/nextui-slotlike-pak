@@ -628,18 +628,24 @@ fn enter_reorder_mode(app: &mut AppState, sfx: &SoundBank) {
     sfx.play(SoundEffect::InsertLift);
 }
 
-fn step_reorder_swap(app: &mut AppState, delta: isize, sfx: &SoundBank) {
-    let count = app.collection.games.len() as isize;
-    let next_idx = app.game_idx as isize + delta;
-    if next_idx < 0 || next_idx >= count {
-        return;
+fn wrapped_reorder_target(cur_idx: usize, len: usize, delta: isize) -> Option<usize> {
+    if len <= 1 || delta == 0 {
+        return None;
     }
+    Some((cur_idx as isize + delta).rem_euclid(len as isize) as usize)
+}
+
+fn step_reorder_swap(app: &mut AppState, delta: isize, sfx: &SoundBank) {
+    let Some(next_idx) = wrapped_reorder_target(app.game_idx, app.collection.games.len(), delta)
+    else {
+        return;
+    };
     let old_idx = app.game_idx;
-    let next_idx = next_idx as usize;
+    let old_slot = app.scroll.target.round() as isize;
     app.collection.games.swap(old_idx, next_idx);
     app.game_idx = next_idx;
-    app.scroll.target = next_idx as f32;
-    app.reorder_anim.trigger_swap(old_idx, delta);
+    app.scroll.target += delta as f32;
+    app.reorder_anim.trigger_swap(old_slot, delta);
     sfx.play(SoundEffect::Tick);
 }
 
@@ -1673,16 +1679,17 @@ fn render_frame(
         let has_clamshell = style.shape.has_clamshell_lid();
         let lid_angle_deg = clamshell_lid_angle_deg(app.insert_phase);
         let on_spindle = clamshell_disc_on_spindle(app.insert_phase);
-        let (displaced_idx, displaced_slot_offset) = app.reorder_anim.displaced_slot_offset();
+        let (displaced_slot, displaced_slot_offset) = app.reorder_anim.displaced_slot_offset();
+        let can_reorder_move = app.collection.games.len() > 1;
         let reorder_view = ShelfReorderView {
             active: app.reorder.is_some(),
             lift_progress: app.reorder_anim.lift_progress(),
             pre_lift_progress: app.confirm_hold.pre_lift_progress(),
             clock_secs: app.clock_secs,
-            displaced_idx,
+            displaced_slot,
             displaced_slot_offset,
-            can_move_left: app.game_idx > 0,
-            can_move_right: app.game_idx + 1 < app.collection.games.len(),
+            can_move_left: can_reorder_move,
+            can_move_right: can_reorder_move,
         };
 
         draw_shelf_bottom_rule(renderer, m, theme);
@@ -2796,6 +2803,36 @@ fn save_cursor_config(app: &mut AppState) {
         app.cfg.last_game.clear();
     }
     let _ = app.cfg.save(&app.paths.config_path());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wrapped_reorder_target;
+
+    #[test]
+    fn wrapped_reorder_target_loops_both_directions() {
+        assert_eq!(wrapped_reorder_target(0, 0, -1), None);
+        assert_eq!(wrapped_reorder_target(0, 1, 1), None);
+        assert_eq!(wrapped_reorder_target(0, 4, 0), None);
+        assert_eq!(wrapped_reorder_target(0, 4, -1), Some(3));
+        assert_eq!(wrapped_reorder_target(3, 4, 1), Some(0));
+
+        let original = ["a", "b", "c", "d"];
+        let mut items = original;
+        let mut idx = 0;
+
+        let left = wrapped_reorder_target(idx, items.len(), -1).unwrap();
+        items.swap(idx, left);
+        idx = left;
+        assert_eq!(idx, 3);
+        assert_eq!(items, ["d", "b", "c", "a"]);
+
+        let right = wrapped_reorder_target(idx, items.len(), 1).unwrap();
+        items.swap(idx, right);
+        idx = right;
+        assert_eq!(idx, 0);
+        assert_eq!(items, original);
+    }
 }
 
 #[cfg(test)]

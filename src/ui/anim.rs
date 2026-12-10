@@ -490,7 +490,7 @@ impl ShelfConfirmState {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ShelfReorderAnim {
     lift: f32,
-    displaced_idx: Option<usize>,
+    displaced_slot: Option<isize>,
     displaced_dir: f32,
     swap_elapsed: f32,
 }
@@ -500,14 +500,14 @@ impl ShelfReorderAnim {
         Self::default()
     }
 
-    pub fn trigger_swap(&mut self, displaced_idx: usize, move_delta: isize) {
-        self.displaced_idx = Some(displaced_idx);
+    pub fn trigger_swap(&mut self, displaced_slot: isize, move_delta: isize) {
+        self.displaced_slot = Some(displaced_slot);
         self.displaced_dir = move_delta.signum() as f32;
         self.swap_elapsed = 0.0;
     }
 
     pub fn clear_swap(&mut self) {
-        self.displaced_idx = None;
+        self.displaced_slot = None;
         self.swap_elapsed = REORDER_SWAP_SLIDE_SECS;
     }
 
@@ -517,10 +517,10 @@ impl ShelfReorderAnim {
         } else {
             self.lift = (self.lift - dt / REORDER_LIFT_OUT_SECS).max(0.0);
         }
-        if self.displaced_idx.is_some() {
+        if self.displaced_slot.is_some() {
             self.swap_elapsed += dt;
             if self.swap_elapsed >= REORDER_SWAP_SLIDE_SECS {
-                self.displaced_idx = None;
+                self.displaced_slot = None;
             }
         }
     }
@@ -529,12 +529,12 @@ impl ShelfReorderAnim {
         ease_out_cubic(self.lift)
     }
 
-    pub fn displaced_slot_offset(&self) -> (Option<usize>, f32) {
-        let Some(idx) = self.displaced_idx else {
+    pub fn displaced_slot_offset(&self) -> (Option<isize>, f32) {
+        let Some(slot) = self.displaced_slot else {
             return (None, 0.0);
         };
         let t = (self.swap_elapsed / REORDER_SWAP_SLIDE_SECS).clamp(0.0, 1.0);
-        (Some(idx), self.displaced_dir * (1.0 - ease_out_cubic(t)))
+        (Some(slot), self.displaced_dir * (1.0 - ease_out_cubic(t)))
     }
 }
 
@@ -1172,17 +1172,26 @@ mod tests {
         assert!((anim.lift_progress() - 1.0).abs() < 1e-5);
 
         anim.trigger_swap(2, 1);
-        let (idx, off0) = anim.displaced_slot_offset();
-        assert_eq!(idx, Some(2));
+        let (slot, off0) = anim.displaced_slot_offset();
+        assert_eq!(slot, Some(2));
         assert!((off0 - 1.0).abs() < 1e-5);
 
         anim.step(true, REORDER_SWAP_SLIDE_SECS * 0.5);
-        let (idx_mid, off_mid) = anim.displaced_slot_offset();
-        assert_eq!(idx_mid, Some(2));
+        let (slot_mid, off_mid) = anim.displaced_slot_offset();
+        assert_eq!(slot_mid, Some(2));
         assert!(off_mid > 0.0 && off_mid < 0.5);
 
         anim.step(true, REORDER_SWAP_SLIDE_SECS);
         assert_eq!(anim.displaced_slot_offset(), (None, 0.0));
+
+        anim.trigger_swap(-1, -1);
+        let (wrap_slot, wrap_off0) = anim.displaced_slot_offset();
+        assert_eq!(wrap_slot, Some(-1));
+        assert!((wrap_off0 - (-1.0)).abs() < 1e-5);
+        anim.step(true, REORDER_SWAP_SLIDE_SECS * 0.5);
+        let (wrap_slot_mid, wrap_off_mid) = anim.displaced_slot_offset();
+        assert_eq!(wrap_slot_mid, Some(-1));
+        assert!(wrap_off_mid < 0.0 && wrap_off_mid > -0.5);
 
         anim.step(false, REORDER_LIFT_OUT_SECS);
         assert_eq!(anim.lift_progress(), 0.0);
