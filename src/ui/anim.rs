@@ -204,6 +204,13 @@ pub const EXIT_TAP_PULSE_SECS: f32 = 0.24;
 const EXIT_TAP_PEAK_PROGRESS: f32 = 0.16;
 const EXIT_HOLD_DRAIN_RATE: f32 = 3.5;
 
+pub const REMOVE_HOLD_SECS: f32 = 0.78;
+pub const REMOVE_TAP_PULSE_SECS: f32 = 0.24;
+const REMOVE_TAP_PEAK_PROGRESS: f32 = 0.18;
+const REMOVE_HOLD_DRAIN_RATE: f32 = 3.5;
+const REMOVE_GLIDE_OFFSET_MULTI: f32 = 0.45;
+const REMOVE_GLIDE_OFFSET_SINGLE: f32 = 0.65;
+
 pub const REORDER_HOLD_SECS: f32 = 0.38;
 pub const REORDER_PRE_LIFT_DELAY_SECS: f32 = 0.08;
 pub const REORDER_LIFT_IN_SECS: f32 = 0.16;
@@ -278,6 +285,93 @@ impl ExitHoldState {
 
     pub fn is_visible(&self) -> bool {
         self.visual_progress() > 0.005
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RemoveHoldState {
+    armed: bool,
+    hold_elapsed: f32,
+    tap_pulse_elapsed: f32,
+    tap_pulse_active: bool,
+}
+
+impl RemoveHoldState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn reset(&mut self) {
+        self.armed = false;
+        self.hold_elapsed = 0.0;
+        self.tap_pulse_elapsed = 0.0;
+        self.tap_pulse_active = false;
+    }
+
+    pub fn cancel_hold(&mut self) {
+        self.armed = false;
+        self.hold_elapsed = 0.0;
+    }
+
+    pub fn on_press(&mut self) {
+        self.armed = true;
+        self.hold_elapsed = 0.0;
+        self.tap_pulse_elapsed = 0.0;
+        self.tap_pulse_active = true;
+    }
+
+    pub fn step(&mut self, remove_held: bool, dt: f32) -> bool {
+        if self.tap_pulse_active {
+            self.tap_pulse_elapsed += dt;
+            if self.tap_pulse_elapsed >= REMOVE_TAP_PULSE_SECS {
+                self.tap_pulse_active = false;
+            }
+        }
+
+        if self.armed && remove_held {
+            self.hold_elapsed = (self.hold_elapsed + dt).min(REMOVE_HOLD_SECS);
+            self.hold_elapsed >= REMOVE_HOLD_SECS
+        } else {
+            self.armed = false;
+            self.hold_elapsed = (self.hold_elapsed - dt * REMOVE_HOLD_DRAIN_RATE).max(0.0);
+            false
+        }
+    }
+
+    pub fn progress(&self) -> f32 {
+        (self.hold_elapsed / REMOVE_HOLD_SECS).clamp(0.0, 1.0)
+    }
+
+    fn tap_recoil(&self) -> f32 {
+        if !self.tap_pulse_active || REMOVE_TAP_PULSE_SECS <= 0.0 {
+            return 0.0;
+        }
+        let frac = (self.tap_pulse_elapsed / REMOVE_TAP_PULSE_SECS).clamp(0.0, 1.0);
+        (frac * std::f32::consts::PI).sin() * REMOVE_TAP_PEAK_PROGRESS
+    }
+
+    pub fn visual_progress(&self) -> f32 {
+        self.progress().max(self.tap_recoil())
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.visual_progress() > 0.005
+    }
+}
+
+pub fn compute_post_remove_scroll_pos(old_idx: usize, new_idx: usize, new_len: usize) -> f32 {
+    if new_len == 0 {
+        0.0
+    } else if new_len == 1 {
+        if old_idx == 0 {
+            -REMOVE_GLIDE_OFFSET_SINGLE
+        } else {
+            REMOVE_GLIDE_OFFSET_SINGLE
+        }
+    } else if old_idx < new_len {
+        new_idx as f32 - REMOVE_GLIDE_OFFSET_MULTI
+    } else {
+        new_idx as f32 + REMOVE_GLIDE_OFFSET_MULTI
     }
 }
 
@@ -1037,5 +1131,47 @@ mod tests {
 
         anim.step(false, REORDER_LIFT_OUT_SECS);
         assert_eq!(anim.lift_progress(), 0.0);
+    }
+
+    #[test]
+    fn remove_hold_requires_arming_and_pulses_recoil_on_quick_tap() {
+        let mut hold = RemoveHoldState::new();
+        assert!(!hold.step(true, REMOVE_HOLD_SECS * 2.0));
+        assert_eq!(hold.progress(), 0.0);
+        assert!(!hold.is_active());
+
+        hold.on_press();
+        assert!(!hold.step(false, REMOVE_TAP_PULSE_SECS * 0.5));
+        assert_eq!(hold.progress(), 0.0);
+        assert!(hold.visual_progress() > 0.10);
+        assert!(hold.is_active());
+
+        assert!(!hold.step(false, REMOVE_TAP_PULSE_SECS));
+        assert_eq!(hold.visual_progress(), 0.0);
+        assert!(!hold.is_active());
+
+        hold.on_press();
+        assert!(!hold.step(true, REMOVE_HOLD_SECS * 0.4));
+        assert!(hold.progress() > 0.35 && hold.progress() < 0.45);
+        assert!(hold.is_active());
+
+        assert!(!hold.step(false, 0.05));
+        assert!(hold.progress() < 0.4);
+        assert!(!hold.step(false, 0.5));
+        assert_eq!(hold.progress(), 0.0);
+        assert!(!hold.is_active());
+
+        hold.on_press();
+        assert!(hold.step(true, REMOVE_HOLD_SECS));
+        assert_eq!(hold.progress(), 1.0);
+    }
+
+    #[test]
+    fn post_remove_scroll_pos_glides_neighbor_into_focus() {
+        assert_eq!(compute_post_remove_scroll_pos(0, 0, 0), 0.0);
+        assert!((compute_post_remove_scroll_pos(0, 0, 1) - (-0.65)).abs() < 1e-5);
+        assert!((compute_post_remove_scroll_pos(1, 0, 1) - 0.65).abs() < 1e-5);
+        assert!((compute_post_remove_scroll_pos(1, 1, 3) - (1.0 - 0.45)).abs() < 1e-5);
+        assert!((compute_post_remove_scroll_pos(3, 2, 3) - (2.0 + 0.45)).abs() < 1e-5);
     }
 }

@@ -1193,6 +1193,41 @@ fn draw_reorder_landing_well(
     }
 }
 
+const REMOVE_MIN_SCALE: f32 = 0.44;
+const REMOVE_UPWARD_DRIFT_PX: f32 = 10.0;
+const REMOVE_CARD_FADE_RATE: f32 = 1.08;
+const REMOVE_SHADOW_FADE_RATE: f32 = 1.15;
+const REMOVE_CAPTION_FADE_RATE: f32 = 1.35;
+const REMOVE_NEIGHBOR_NUDGE_PX: f32 = 18.0;
+const REMOVE_VISUAL_EPSILON: f32 = 0.005;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RemoveCardTransform {
+    pub scale: f32,
+    pub y_offset: f32,
+    pub alpha: f32,
+    pub shadow_alpha: f32,
+    pub caption_alpha: f32,
+    pub neighbor_nudge_px: f32,
+}
+
+pub fn compute_remove_card_transform(progress: f32) -> RemoveCardTransform {
+    let p = progress.clamp(0.0, 1.0);
+    RemoveCardTransform {
+        scale: 1.0 - (1.0 - REMOVE_MIN_SCALE) * p,
+        y_offset: -REMOVE_UPWARD_DRIFT_PX * p,
+        alpha: (1.0 - REMOVE_CARD_FADE_RATE * p).clamp(0.0, 1.0),
+        shadow_alpha: (1.0 - REMOVE_SHADOW_FADE_RATE * p).clamp(0.0, 1.0),
+        caption_alpha: (1.0 - REMOVE_CAPTION_FADE_RATE * p).clamp(0.0, 1.0),
+        neighbor_nudge_px: REMOVE_NEIGHBOR_NUDGE_PX * p * p,
+    }
+}
+
+fn scale_color_alpha(col: Color, factor: f32) -> Color {
+    let a = ((col.a as f32) * factor.clamp(0.0, 1.0)).round() as u8;
+    col.with_alpha(a)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn draw_carousel(
     renderer: &SdlRenderer,
@@ -1208,6 +1243,7 @@ pub fn draw_carousel(
     now_ms: u32,
     theme: &Theme,
     reorder: &ShelfReorderView,
+    remove_progress: f32,
 ) {
     if games.is_empty() {
         return;
@@ -1221,6 +1257,12 @@ pub fn draw_carousel(
     let flips_on_insert = focused_shape.is_some_and(MediaShape::flips_on_insert);
     let flips_to_back = focused_shape.is_some_and(MediaShape::flips_to_back_on_insert);
     let is_lifting = matches!(insert_phase, InsertPhase::Idle) && reorder.lift_progress > 0.005;
+    let apply_remove = matches!(insert_phase, InsertPhase::Idle)
+        && !is_lifting
+        && remove_progress > REMOVE_VISUAL_EPSILON;
+    let remove_xform =
+        compute_remove_card_transform(if apply_remove { remove_progress } else { 0.0 });
+    let center_x = g.width as f32 * 0.5;
     let gap_px = theme_card_gap_px(theme, &g);
     let focused_hero_w = focused_style.as_ref().map_or(g.hero_h as f32, |style| {
         let scale = layout_card_scale(theme, 0.0, 1.0);
@@ -1390,6 +1432,9 @@ pub fn draw_carousel(
             let dim_factor = 1.0 - (1.0 - REORDER_NEIGHBOR_DIM_ALPHA) * reorder.lift_progress;
             alpha_f *= wrap_fade * dim_factor;
         }
+        if apply_remove && is_focused {
+            alpha_f *= remove_xform.alpha;
+        }
         if alpha_f <= 0.02 {
             continue;
         }
@@ -1438,25 +1483,57 @@ pub fn draw_carousel(
             0.0
         };
 
-        let draw_cx = pose.cx + displaced_shift_x;
+        let remove_neighbor_shift_x = if apply_remove && !is_focused {
+            let to_center = center_x - pose.cx;
+            let nudge = remove_xform.neighbor_nudge_px.min(to_center.abs());
+            if to_center.abs() < 0.01 {
+                0.0
+            } else {
+                to_center.signum() * nudge
+            }
+        } else {
+            0.0
+        };
+
+        let draw_cx = pose.cx + displaced_shift_x + remove_neighbor_shift_x;
         let lift_y = if is_focused {
             focus_lift_extra + pre_lift
         } else {
             0.0
         };
         let drop_y = if is_focused { focus_drop_y } else { 0.0 };
-        let dst_y = pose.bottom_y - pose.draw_h + lift_y + drop_y;
+        let (effective_w, effective_h) = if apply_remove && is_focused {
+            (
+                pose.draw_w * remove_xform.scale,
+                pose.draw_h * remove_xform.scale,
+            )
+        } else {
+            (pose.draw_w, pose.draw_h)
+        };
+        let dst_y = if apply_remove && is_focused {
+            pose.bottom_y - pose.draw_h * 0.5 - effective_h * 0.5
+                + remove_xform.y_offset
+                + lift_y
+                + drop_y
+        } else {
+            pose.bottom_y - pose.draw_h + lift_y + drop_y
+        };
         let is_turning_midflip = is_focused && focus_yaw_deg > 0.5 && focus_yaw_deg < 179.5;
         let slab = is_turning_midflip
-            .then(|| project_flip_slab(draw_cx, pose.draw_w, pose.draw_h, focus_yaw_deg));
+            .then(|| project_flip_slab(draw_cx, effective_w, effective_h, focus_yaw_deg));
         let dst_x = slab
             .as_ref()
-            .map_or(draw_cx - pose.draw_w * 0.5, |p| p.face_dst_x);
-        let draw_w = slab.as_ref().map_or(pose.draw_w, |p| p.face_dst_w);
-        let shadow_w = slab.as_ref().map_or(pose.draw_w, |p| p.footprint_w) * 0.84;
+            .map_or(draw_cx - effective_w * 0.5, |p| p.face_dst_x);
+        let draw_w = slab.as_ref().map_or(effective_w, |p| p.face_dst_w);
+        let shadow_w = slab.as_ref().map_or(effective_w, |p| p.footprint_w) * 0.84;
+        let remove_shadow_scale = if apply_remove && is_focused {
+            remove_xform.shadow_alpha
+        } else {
+            1.0
+        };
 
         if drop_y <= 6.0
-            && pose.shadow_alpha > 0.01
+            && pose.shadow_alpha * remove_shadow_scale > 0.01
             && (theme.layout != LayoutMode::CardFan || is_focused)
         {
             draw_contact_shadow(
@@ -1464,7 +1541,10 @@ pub fn draw_carousel(
                 draw_cx as i32,
                 pose.bottom_y as i32 + 1,
                 shadow_w as i32,
-                pose.shadow_alpha * reveal * if is_lifting { 0.8 } else { 1.0 },
+                pose.shadow_alpha
+                    * reveal
+                    * remove_shadow_scale
+                    * if is_lifting { 0.8 } else { 1.0 },
             );
         }
 
@@ -1481,7 +1561,7 @@ pub fn draw_carousel(
 
         let alpha_u8 = (alpha_f * 255.0).round() as u8;
         if let Some(proj) = &slab {
-            draw_flip_slab_edge(renderer, proj, dst_y, pose.draw_h, alpha_u8, theme);
+            draw_flip_slab_edge(renderer, proj, dst_y, effective_h, alpha_u8, theme);
         }
 
         if slab.as_ref().is_none_or(|p| p.draw_face) {
@@ -1493,11 +1573,11 @@ pub fn draw_carousel(
                 x: dst_x,
                 y: dst_y,
                 w: draw_w,
-                h: pose.draw_h,
+                h: effective_h,
             };
             let center = SdlFPoint {
                 x: draw_w * 0.5,
-                y: pose.draw_h * 0.5,
+                y: effective_h * 0.5,
             };
             let render_angle = pose.angle_deg + if is_focused { focus_angle_extra } else { 0.0 };
             renderer.copy_ex_f(tex, dst, render_angle as f64, Some(center));
@@ -2303,11 +2383,14 @@ pub fn draw_focus_caption(
     total_games: usize,
     insert_phase: InsertPhase,
     theme: &Theme,
+    remove_progress: f32,
 ) {
     if insert_phase.is_busy() {
         return;
     }
 
+    let caption_alpha = compute_remove_card_transform(remove_progress).caption_alpha;
+    let draw_title_and_pill = caption_alpha > 0.01;
     let g = m.layout(theme);
     let tag_size = (g.sub_size * 0.80).clamp(14.0, 20.0);
     let tag_text = game.system_tag.as_str();
@@ -2318,31 +2401,41 @@ pub fn draw_focus_caption(
 
     match theme.layout {
         LayoutMode::SingleHero | LayoutMode::CardFan => {
-            let max_title_w = g.width - g.pad_x * 2 - pill_w - 14;
-            let title = text.truncate_to_width(&game.title, g.title_size, max_title_w);
-            let title_w = text.measure_width(&title, g.title_size);
-            let total_w = title_w + 12 + pill_w;
-            let start_x = (g.width - total_w) / 2;
+            if draw_title_and_pill {
+                let max_title_w = g.width - g.pad_x * 2 - pill_w - 14;
+                let title = text.truncate_to_width(&game.title, g.title_size, max_title_w);
+                let title_w = text.measure_width(&title, g.title_size);
+                let total_w = title_w + 12 + pill_w;
+                let start_x = (g.width - total_w) / 2;
 
-            text.draw_ui(
-                renderer,
-                &title,
-                start_x,
-                g.caption_y,
-                g.title_size,
-                theme.text_primary,
-            );
+                text.draw_ui(
+                    renderer,
+                    &title,
+                    start_x,
+                    g.caption_y,
+                    g.title_size,
+                    scale_color_alpha(theme.text_primary, caption_alpha),
+                );
 
-            let pill_x = start_x + title_w + 12;
-            fill_rounded_pill_sdl(renderer, pill_x, pill_y, pill_w, pill_h, 6, theme.pill_bg);
-            text.draw_ui_centered(
-                renderer,
-                tag_text,
-                pill_x + pill_w / 2,
-                pill_y + (pill_h - text.line_height(tag_size)) / 2,
-                tag_size,
-                theme.pill_text,
-            );
+                let pill_x = start_x + title_w + 12;
+                fill_rounded_pill_sdl(
+                    renderer,
+                    pill_x,
+                    pill_y,
+                    pill_w,
+                    pill_h,
+                    6,
+                    scale_color_alpha(theme.pill_bg, caption_alpha),
+                );
+                text.draw_ui_centered(
+                    renderer,
+                    tag_text,
+                    pill_x + pill_w / 2,
+                    pill_y + (pill_h - text.line_height(tag_size)) / 2,
+                    tag_size,
+                    scale_color_alpha(theme.pill_text, caption_alpha),
+                );
+            }
 
             if total_games > 1 {
                 if theme.layout == LayoutMode::CardFan {
@@ -2355,47 +2448,49 @@ pub fn draw_focus_caption(
         LayoutMode::EditorialInk => {
             let counter = format!("{:02}/{:02}", focused_idx + 1, total_games.max(1));
             let cw = text.measure_width(&counter, g.sub_size);
-            let max_title_w = g.width - g.pad_x * 2 - cw - pill_w - 28;
-            let upper_title = game.title.to_ascii_uppercase();
-            let title = text.truncate_to_width(&upper_title, g.title_size, max_title_w);
-            let title_w = text.measure_width(&title, g.title_size);
+            if draw_title_and_pill {
+                let max_title_w = g.width - g.pad_x * 2 - cw - pill_w - 28;
+                let upper_title = game.title.to_ascii_uppercase();
+                let title = text.truncate_to_width(&upper_title, g.title_size, max_title_w);
+                let title_w = text.measure_width(&title, g.title_size);
 
-            text.draw_ui(
-                renderer,
-                &title,
-                g.pad_x,
-                g.caption_y,
-                g.title_size,
-                theme.text_primary,
-            );
+                text.draw_ui(
+                    renderer,
+                    &title,
+                    g.pad_x,
+                    g.caption_y,
+                    g.title_size,
+                    scale_color_alpha(theme.text_primary, caption_alpha),
+                );
 
-            let pill_x = g.pad_x + title_w + 12;
-            renderer.fill_rect(
-                SdlRect {
-                    x: pill_x,
-                    y: pill_y,
-                    w: pill_w,
-                    h: pill_h,
-                },
-                theme.pill_bg,
-            );
-            renderer.draw_rect(
-                SdlRect {
-                    x: pill_x,
-                    y: pill_y,
-                    w: pill_w,
-                    h: pill_h,
-                },
-                theme.rule_color,
-            );
-            text.draw_ui_centered(
-                renderer,
-                tag_text,
-                pill_x + pill_w / 2,
-                pill_y + (pill_h - text.line_height(tag_size)) / 2,
-                tag_size,
-                theme.pill_text,
-            );
+                let pill_x = g.pad_x + title_w + 12;
+                renderer.fill_rect(
+                    SdlRect {
+                        x: pill_x,
+                        y: pill_y,
+                        w: pill_w,
+                        h: pill_h,
+                    },
+                    scale_color_alpha(theme.pill_bg, caption_alpha),
+                );
+                renderer.draw_rect(
+                    SdlRect {
+                        x: pill_x,
+                        y: pill_y,
+                        w: pill_w,
+                        h: pill_h,
+                    },
+                    scale_color_alpha(theme.rule_color, caption_alpha),
+                );
+                text.draw_ui_centered(
+                    renderer,
+                    tag_text,
+                    pill_x + pill_w / 2,
+                    pill_y + (pill_h - text.line_height(tag_size)) / 2,
+                    tag_size,
+                    scale_color_alpha(theme.pill_text, caption_alpha),
+                );
+            }
 
             let counter_y =
                 g.caption_y + (text.line_height(g.title_size) - text.line_height(g.sub_size)) / 2;
@@ -2411,29 +2506,39 @@ pub fn draw_focus_caption(
         LayoutMode::HifiGeometric => {
             let counter = format!("{:02} / {:02}", focused_idx + 1, total_games.max(1));
             let cw = text.measure_width(&counter, g.sub_size);
-            let max_title_w = g.width - g.pad_x * 2 - cw - pill_w - 28;
-            let title = text.truncate_to_width(&game.title, g.title_size, max_title_w);
-            let title_w = text.measure_width(&title, g.title_size);
+            if draw_title_and_pill {
+                let max_title_w = g.width - g.pad_x * 2 - cw - pill_w - 28;
+                let title = text.truncate_to_width(&game.title, g.title_size, max_title_w);
+                let title_w = text.measure_width(&title, g.title_size);
 
-            text.draw_ui(
-                renderer,
-                &title,
-                g.pad_x,
-                g.caption_y,
-                g.title_size,
-                theme.text_primary,
-            );
+                text.draw_ui(
+                    renderer,
+                    &title,
+                    g.pad_x,
+                    g.caption_y,
+                    g.title_size,
+                    scale_color_alpha(theme.text_primary, caption_alpha),
+                );
 
-            let pill_x = g.pad_x + title_w + 12;
-            fill_rounded_pill_sdl(renderer, pill_x, pill_y, pill_w, pill_h, 6, theme.pill_bg);
-            text.draw_ui_centered(
-                renderer,
-                tag_text,
-                pill_x + pill_w / 2,
-                pill_y + (pill_h - text.line_height(tag_size)) / 2,
-                tag_size,
-                theme.pill_text,
-            );
+                let pill_x = g.pad_x + title_w + 12;
+                fill_rounded_pill_sdl(
+                    renderer,
+                    pill_x,
+                    pill_y,
+                    pill_w,
+                    pill_h,
+                    6,
+                    scale_color_alpha(theme.pill_bg, caption_alpha),
+                );
+                text.draw_ui_centered(
+                    renderer,
+                    tag_text,
+                    pill_x + pill_w / 2,
+                    pill_y + (pill_h - text.line_height(tag_size)) / 2,
+                    tag_size,
+                    scale_color_alpha(theme.pill_text, caption_alpha),
+                );
+            }
 
             let counter_y =
                 g.caption_y + (text.line_height(g.title_size) - text.line_height(g.sub_size)) / 2;
@@ -4698,5 +4803,32 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
         assert!(mid.contains(&1750));
         let end = compute_list_window(3500, 3499, 9);
         assert_eq!(end, 3491..3500);
+    }
+
+    #[test]
+    fn remove_card_transform_shrinks_and_fades_cleanly() {
+        let start = compute_remove_card_transform(0.0);
+        assert_eq!(start.scale, 1.0);
+        assert_eq!(start.y_offset, 0.0);
+        assert_eq!(start.alpha, 1.0);
+        assert_eq!(start.shadow_alpha, 1.0);
+        assert_eq!(start.caption_alpha, 1.0);
+        assert_eq!(start.neighbor_nudge_px, 0.0);
+
+        let mid = compute_remove_card_transform(0.5);
+        assert!(mid.scale > REMOVE_MIN_SCALE && mid.scale < 1.0);
+        assert!(mid.y_offset < 0.0 && mid.y_offset > -REMOVE_UPWARD_DRIFT_PX);
+        assert!(mid.alpha > 0.0 && mid.alpha < 1.0);
+        assert!(mid.shadow_alpha > 0.0 && mid.shadow_alpha < 1.0);
+        assert!(mid.caption_alpha > 0.0 && mid.caption_alpha < 1.0);
+        assert!(mid.neighbor_nudge_px > 0.0 && mid.neighbor_nudge_px < REMOVE_NEIGHBOR_NUDGE_PX);
+
+        let end = compute_remove_card_transform(1.0);
+        assert!((end.scale - 0.44).abs() < 1e-5);
+        assert!((end.y_offset - (-10.0)).abs() < 1e-5);
+        assert_eq!(end.alpha, 0.0);
+        assert_eq!(end.shadow_alpha, 0.0);
+        assert_eq!(end.caption_alpha, 0.0);
+        assert!((end.neighbor_nudge_px - 18.0).abs() < 1e-5);
     }
 }
