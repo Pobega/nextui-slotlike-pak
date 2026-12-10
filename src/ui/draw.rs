@@ -981,6 +981,217 @@ const REORDER_LIFT_SCALE_BOOST: f32 = 0.05;
 const REORDER_BOB_AMP_PX: f32 = 2.5;
 const REORDER_BOB_SPEED: f32 = 3.8;
 const REORDER_NEIGHBOR_DIM_ALPHA: f32 = 0.68;
+const REORDER_WELL_WIDTH_RATIO: f32 = 0.94;
+const REORDER_WELL_MIN_SPAN_SCALE: f32 = 0.86;
+const REORDER_WELL_HEIGHT_480P: f32 = 10.0;
+const REORDER_WELL_RADIUS_480P: f32 = 3.0;
+const REORDER_WELL_HATCH_STEP_480P: f32 = 5.0;
+const REORDER_WELL_TICK_W_480P: f32 = 6.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ReorderLandingWellLayout {
+    cx: i32,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    radius: i32,
+    hatch_step: i32,
+    tick_w: i32,
+    shadow_w: i32,
+    shadow_y: i32,
+}
+
+fn compute_reorder_landing_well(
+    g: &LayoutGeometry,
+    theme: &Theme,
+    base_w: f32,
+    lift_progress: f32,
+) -> Option<ReorderLandingWellLayout> {
+    let lp = lift_progress.clamp(0.0, 1.0);
+    if lp <= 0.005 {
+        return None;
+    }
+
+    let scale_unit = (g.height as f32 / 480.0).clamp(0.85, 2.0);
+    let span_scale = REORDER_WELL_MIN_SPAN_SCALE + (1.0 - REORDER_WELL_MIN_SPAN_SCALE) * lp;
+    let w = (base_w * REORDER_WELL_WIDTH_RATIO * span_scale)
+        .round()
+        .max(24.0) as i32;
+    let h = (REORDER_WELL_HEIGHT_480P * scale_unit).round().max(8.0) as i32;
+    let slot_y = focused_resting_bottom(theme, g).round() as i32 + 2;
+    let cx = g.width / 2;
+    let x = cx - w / 2;
+    let y = slot_y - h / 2 + 1;
+
+    Some(ReorderLandingWellLayout {
+        cx,
+        x,
+        y,
+        w,
+        h,
+        radius: (REORDER_WELL_RADIUS_480P * scale_unit).round().max(2.0) as i32,
+        hatch_step: (REORDER_WELL_HATCH_STEP_480P * scale_unit).round().max(4.0) as i32,
+        tick_w: (REORDER_WELL_TICK_W_480P * scale_unit).round().max(5.0) as i32,
+        shadow_w: (base_w * (0.90 + 0.08 * lp)).round() as i32,
+        shadow_y: slot_y + 2,
+    })
+}
+
+fn draw_reorder_landing_well(
+    renderer: &SdlRenderer,
+    g: &LayoutGeometry,
+    theme: &Theme,
+    style: &MediaStyle,
+    base_w: f32,
+    lift_progress: f32,
+) {
+    let lp = lift_progress.clamp(0.0, 1.0);
+    let Some(well) = compute_reorder_landing_well(g, theme, base_w, lp) else {
+        return;
+    };
+
+    if theme.layout == LayoutMode::EditorialInk {
+        let hatch_col = theme.console_outline.with_alpha((75.0 * lp).round() as u8);
+        let ix0 = well.x + 2;
+        let iy0 = well.y + 2;
+        let ix1 = well.x + well.w - 3;
+        let iy1 = well.y + well.h - 3;
+        if ix0 < ix1 && iy0 < iy1 {
+            let mut k = ix0 + iy0;
+            let k_max = ix1 + iy1;
+            while k <= k_max {
+                let xs = ix0.max(k - iy1);
+                let xe = ix1.min(k - iy0);
+                if xs < xe {
+                    renderer.draw_line(xs, k - xs, xe, k - xe, hatch_col);
+                }
+                k += well.hatch_step;
+            }
+        }
+
+        let border_col = theme.console_outline.with_alpha((190.0 * lp).round() as u8);
+        let stroke = 2;
+        renderer.fill_rect(
+            SdlRect {
+                x: well.x,
+                y: well.y,
+                w: well.w,
+                h: stroke,
+            },
+            border_col,
+        );
+        renderer.fill_rect(
+            SdlRect {
+                x: well.x,
+                y: well.y + well.h - stroke,
+                w: well.w,
+                h: stroke,
+            },
+            border_col,
+        );
+        renderer.fill_rect(
+            SdlRect {
+                x: well.x,
+                y: well.y,
+                w: stroke,
+                h: well.h,
+            },
+            border_col,
+        );
+        renderer.fill_rect(
+            SdlRect {
+                x: well.x + well.w - stroke,
+                y: well.y,
+                w: stroke,
+                h: well.h,
+            },
+            border_col,
+        );
+
+        let tick_col = theme
+            .resolved_accent(style.accent_color)
+            .with_alpha((235.0 * lp).round() as u8);
+        let tick_w = well.tick_w.min(well.w / 2);
+        renderer.fill_rect(
+            SdlRect {
+                x: well.x,
+                y: well.y,
+                w: tick_w,
+                h: stroke,
+            },
+            tick_col,
+        );
+        renderer.fill_rect(
+            SdlRect {
+                x: well.x + well.w - tick_w,
+                y: well.y,
+                w: tick_w,
+                h: stroke,
+            },
+            tick_col,
+        );
+        return;
+    }
+
+    let hover_shadow_alpha = (0.45 - 0.15 * lp) * theme.shadow_strength * lp;
+    draw_contact_shadow(
+        renderer,
+        well.cx,
+        well.shadow_y,
+        well.shadow_w,
+        hover_shadow_alpha,
+    );
+
+    let (well_bg, top_lip, bot_rim) = if theme.is_light {
+        (
+            Color::rgba(40, 42, 46, (44.0 * lp).round() as u8),
+            Color::rgba(28, 30, 34, (92.0 * lp).round() as u8),
+            Color::rgba(255, 255, 255, (195.0 * lp).round() as u8),
+        )
+    } else {
+        (
+            Color::rgba(8, 11, 10, (175.0 * lp).round() as u8),
+            Color::rgba(4, 5, 5, (220.0 * lp).round() as u8),
+            theme
+                .console_outline
+                .lerp(theme.text_muted, 0.35)
+                .with_alpha((105.0 * lp).round() as u8),
+        )
+    };
+
+    fill_rounded_pill_sdl(
+        renderer,
+        well.x,
+        well.y,
+        well.w,
+        well.h,
+        well.radius,
+        well_bg,
+    );
+
+    let inner_w = (well.w - well.radius * 2).max(0);
+    if inner_w > 0 {
+        renderer.fill_rect(
+            SdlRect {
+                x: well.x + well.radius,
+                y: well.y + 1,
+                w: inner_w,
+                h: 2,
+            },
+            top_lip,
+        );
+        renderer.fill_rect(
+            SdlRect {
+                x: well.x + well.radius,
+                y: well.y + well.h,
+                w: inner_w,
+                h: 1,
+            },
+            bot_rim,
+        );
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn draw_carousel(
@@ -1136,6 +1347,19 @@ pub fn draw_carousel(
             (pose.neighbor_alpha, 0.0, 0.0, 0.0, 0.0, Some(pose))
         }
     };
+
+    if is_lifting {
+        if let Some(style) = focused_style.as_ref() {
+            draw_reorder_landing_well(
+                renderer,
+                &g,
+                theme,
+                style,
+                focused_hero_w,
+                reorder.lift_progress,
+            );
+        }
+    }
 
     for pose in poses {
         let game = &games[pose.idx];
@@ -1348,18 +1572,6 @@ fn draw_lifted_reorder_card(
     else {
         return;
     };
-
-    if theme.layout != LayoutMode::EditorialInk {
-        let shadow_w = draw_w * (0.84 + 0.14 * lp);
-        let shadow_a = (0.85 - 0.23 * lp) * theme.shadow_strength * card_fade;
-        draw_contact_shadow(
-            renderer,
-            cx.round() as i32,
-            base_bottom.round() as i32 + 2,
-            shadow_w.round() as i32,
-            shadow_a,
-        );
-    }
 
     let chev_cy = (dst_y + draw_h * 0.5).round() as i32;
     let chev_offset = (draw_w * 0.5 + 18.0).round() as i32;
@@ -2582,40 +2794,6 @@ pub fn draw_hold_exit_pill(
             );
         }
     }
-}
-
-pub fn draw_reorder_pill(
-    renderer: &SdlRenderer,
-    text: &mut TextEngine,
-    m: &UiMetrics,
-    alpha: f32,
-    theme: &Theme,
-) {
-    let alpha_u8 = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
-    if alpha_u8 == 0 {
-        return;
-    }
-
-    let g = m.layout(theme);
-    let label_size = g.hint_size;
-    let max_text_w = (g.width - g.pad_x * 2 - 36).max(120);
-    let label = text.truncate_to_width(
-        "Move Shelf   ·   A Place   ·   B Cancel",
-        label_size,
-        max_text_w,
-    );
-    let text_w = text.measure_width(&label, label_size);
-    let line_h = text.line_height(label_size);
-    let pill_w = (text_w + 36).min((g.width - g.pad_x * 2).max(140));
-    let pill_h = (line_h + 16).clamp(34, 44);
-    let pill_x = (g.width - pill_w) / 2;
-    let pill_y = top_hud_pill_y(&g);
-
-    draw_top_hud_pill_frame(renderer, pill_x, pill_y, pill_w, pill_h, alpha_u8, theme);
-
-    let fg = theme.text_primary.with_alpha(alpha_u8);
-    let label_y = pill_y + (pill_h - line_h) / 2;
-    text.draw_ui_centered(renderer, &label, g.width / 2, label_y, label_size, fg);
 }
 
 pub fn draw_hardware_osd(
@@ -4239,5 +4417,39 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
                 assert_eq!(clamshell_lid_angle_deg(eject), 0.0);
             }
         }
+    }
+
+    #[test]
+    fn reorder_landing_well_expands_and_stays_above_editorial_rule() {
+        use crate::config::AppearanceMode;
+        use crate::theme::ThemeRegistry;
+
+        let registry = ThemeRegistry::builtin_only();
+        let std_dark = registry
+            .get(registry.find_index("card-fan"))
+            .resolved_for_appearance(AppearanceMode::Dark);
+        let g_480 = LayoutGeometry::new(720, 480, std_dark.layout);
+        let g_720 = LayoutGeometry::new(1280, 720, std_dark.layout);
+
+        assert!(compute_reorder_landing_well(&g_480, &std_dark, 220.0, 0.0).is_none());
+
+        let partial = compute_reorder_landing_well(&g_480, &std_dark, 220.0, 0.2).unwrap();
+        let full = compute_reorder_landing_well(&g_480, &std_dark, 220.0, 1.0).unwrap();
+        assert!(full.w > partial.w);
+        assert_eq!(full.cx, g_480.width / 2);
+
+        let full_720 = compute_reorder_landing_well(&g_720, &std_dark, 330.0, 1.0).unwrap();
+        assert!(full_720.h > full.h);
+        assert_eq!(full_720.cx, g_720.width / 2);
+
+        let ink = registry
+            .get(registry.find_index("editorial-ink"))
+            .resolved_for_appearance(AppearanceMode::Light);
+        let g_ink = LayoutGeometry::new(720, 480, ink.layout);
+        let well_ink = compute_reorder_landing_well(&g_ink, &ink, 220.0, 1.0).unwrap();
+        let rule_y = g_ink
+            .rule_bottom_y
+            .expect("editorial ink defines bottom rule");
+        assert!(well_ink.y + well_ink.h < rule_y);
     }
 }

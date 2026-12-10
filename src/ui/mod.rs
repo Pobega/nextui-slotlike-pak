@@ -47,7 +47,7 @@ use crate::ui::draw::{
     draw_clamshell_spindle_cap, draw_console_back, draw_console_front, draw_empty_state,
     draw_focus_caption, draw_hardware_osd, draw_header, draw_hold_exit_pill,
     draw_label_printer_workbench, draw_menu_overlay, draw_overlay_footer_hints,
-    draw_picker_overlay, draw_psp_umd_door, draw_reorder_pill, draw_shelf_bottom_rule, draw_toast,
+    draw_picker_overlay, draw_psp_umd_door, draw_shelf_bottom_rule, draw_toast,
     umd_door_close_progress, ErrorSheet, FlyingStickerView, ShelfReorderView, SystemStatus,
     TitlePickerSheet, UiMetrics, WifiStatus, WorkbenchView,
 };
@@ -1618,9 +1618,10 @@ fn render_frame(
             );
         }
 
-        if reorder_view.lift_progress > 0.005 {
-            draw_reorder_pill(renderer, text, m, reorder_view.lift_progress, theme);
-        } else if app.exit_hold.is_visible() && !app.insert_phase.is_busy() {
+        if reorder_view.lift_progress <= 0.005
+            && app.exit_hold.is_visible()
+            && !app.insert_phase.is_busy()
+        {
             draw_hold_exit_pill(
                 renderer,
                 text,
