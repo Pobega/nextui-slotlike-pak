@@ -265,6 +265,13 @@ extern "C" {
         flip: c_int,
     ) -> c_int;
     fn SDL_RenderPresent(renderer: *mut SdlRendererPtr);
+    fn SDL_RenderReadPixels(
+        renderer: *mut SdlRendererPtr,
+        rect: *const SdlRect,
+        format: u32,
+        pixels: *mut c_void,
+        pitch: c_int,
+    ) -> c_int;
 
     fn SDL_CreateTexture(
         renderer: *mut SdlRendererPtr,
@@ -565,6 +572,25 @@ impl SdlRenderer {
         unsafe {
             SDL_RenderPresent(self.ptr);
         }
+    }
+
+    pub fn read_pixels_rgba(&self) -> Result<(i32, i32, Vec<u8>), String> {
+        let (w, h) = self.output_size();
+        let pitch = w * 4;
+        let mut pixels = vec![0u8; (pitch * h) as usize];
+        let rc = unsafe {
+            SDL_RenderReadPixels(
+                self.ptr,
+                ptr::null(),
+                SDL_PIXELFORMAT_ABGR8888,
+                pixels.as_mut_ptr().cast(),
+                pitch,
+            )
+        };
+        if rc != 0 {
+            return Err(format!("SDL_RenderReadPixels failed: {}", last_error()));
+        }
+        Ok((w, h, pixels))
     }
 
     pub fn create_rgba_texture(

@@ -2765,3 +2765,743 @@ fn save_cursor_config(app: &mut AppState) {
     }
     let _ = app.cfg.save(&app.paths.config_path());
 }
+
+#[cfg(test)]
+mod gallery_capture {
+    use super::*;
+    use crate::config::AppearanceMode;
+    use crate::input::HardwareInput;
+    use crate::osd::HardwareSettingsSnapshot;
+    use crate::scraper::client::ArtOption;
+
+    const DT: f32 = 1.0 / 60.0;
+    const CAPTURE_EVERY_N: usize = 3; // 20fps real-time output
+    const SCRATCH_CAPTURE_ROOT: &str =
+        "/var/home/pobega/.gemini/antigravity/brain/1bc44a01-b1e1-40aa-94d3-f29a752b2ced/scratch/real_capture";
+
+    fn idle_frame() -> InputFrame {
+        InputFrame {
+            pressed: [false; 12],
+            just_pressed: [false; 12],
+            repeated: [false; 12],
+            hardware: HardwareInput::default(),
+        }
+    }
+
+    fn save_rgba_png(path: &Path, w: i32, h: i32, rgba: Vec<u8>) {
+        let img = RgbaImage::from_raw(w as u32, h as u32, rgba).expect("valid framebuffer size");
+        image::DynamicImage::ImageRgba8(img)
+            .to_rgb8()
+            .save(path)
+            .expect("save captured PNG");
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn prewarm_all(
+        app: &mut AppState,
+        renderer: &SdlRenderer,
+        text: &mut TextEngine,
+        art_cache: &mut ArtCache,
+        metrics: &UiMetrics,
+        sfx: &mut SoundBank,
+        now_ms: &mut u32,
+    ) {
+        let theme = app.current_theme().clone();
+        for idx in 0..app.collection.games.len() {
+            art_cache.prewarm_for_focus(
+                metrics.width,
+                metrics.height,
+                text,
+                &app.collection.games,
+                idx,
+                &theme,
+            );
+        }
+        let idle = idle_frame();
+        for _ in 0..50 {
+            *now_ms += 16;
+            std::thread::sleep(std::time::Duration::from_millis(8));
+            handle_input(app, &idle, sfx, art_cache);
+            step_animations(app, DT, &idle, sfx, art_cache);
+            art_cache.begin_frame();
+            art_cache.pump_uploads(renderer, *now_ms);
+            render_frame(app, renderer, text, art_cache, metrics, *now_ms);
+            renderer.present();
+            if app.neighbor_reveal < 1.0 {
+                app.neighbor_reveal = 1.0;
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_ticks(
+        app: &mut AppState,
+        frame: &InputFrame,
+        ticks: usize,
+        dir: Option<&Path>,
+        frame_counter: &mut usize,
+        tick_idx: &mut usize,
+        renderer: &SdlRenderer,
+        text: &mut TextEngine,
+        art_cache: &mut ArtCache,
+        sfx: &mut SoundBank,
+        metrics: &UiMetrics,
+        now_ms: &mut u32,
+        osd_snap: Option<HardwareSettingsSnapshot>,
+    ) {
+        for _ in 0..ticks {
+            *now_ms += 16;
+            if let Some(snap) = osd_snap {
+                app.osd.drive_snapshot(snap, frame.hardware, DT);
+            }
+            handle_input(app, frame, sfx, art_cache);
+            step_animations(app, DT, frame, sfx, art_cache);
+            art_cache.begin_frame();
+            art_cache.pump_uploads(renderer, *now_ms);
+            render_frame(app, renderer, text, art_cache, metrics, *now_ms);
+            if let Some(out_dir) = dir {
+                if (*tick_idx).is_multiple_of(CAPTURE_EVERY_N) {
+                    let (w, h, rgba) = renderer.read_pixels_rgba().expect("read pixels");
+                    let path = out_dir.join(format!("frame_{:04}.png", *frame_counter));
+                    save_rgba_png(&path, w, h, rgba);
+                    *frame_counter += 1;
+                }
+                *tick_idx += 1;
+            }
+            renderer.present();
+        }
+    }
+
+    fn snap_focus(app: &mut AppState, idx: usize) {
+        app.game_idx = idx;
+        app.scroll.snap(idx as f32);
+        app.insert_phase = InsertPhase::Idle;
+        app.reorder = None;
+        app.exit_hold.reset();
+        app.confirm_hold.reset();
+        app.remove_hold.reset();
+        app.neighbor_reveal = 1.0;
+        app.should_exit = false;
+        let style = active_style(&app.collection, idx);
+        app.backdrop = BackdropBlend::new(style.backdrop_color, style.accent_color);
+    }
+
+    #[test]
+    #[ignore]
+    fn capture_real_gallery() {
+        let root = Path::new(SCRATCH_CAPTURE_ROOT);
+        let dir_insert = root.join("insert_clamshell");
+        let dir_shelf = root.join("shelf_controls");
+        let dir_hw = root.join("hardware_controls");
+        for d in [&dir_insert, &dir_shelf, &dir_hw] {
+            let _ = fs::remove_dir_all(d);
+            fs::create_dir_all(d).expect("create capture dir");
+        }
+
+        let sdl = SdlContext::init(SDL_INIT_VIDEO).expect("init SDL video");
+        let _keep_sdl = &sdl;
+        let window = SdlWindow::create("Slotlike", 720, 480).expect("create SDL window");
+        let renderer = SdlRenderer::create(&window).expect("create SDL renderer");
+        let metrics = UiMetrics::from_size(720, 480);
+
+        let paths = NextUiPaths::from_env(None, None);
+        let opts =
+            CliOptions::parse(["slotlike".to_string(), "--preview".to_string()]).expect("preview");
+        let cfg = UserConfig {
+            theme: "card-fan".to_string(),
+            appearance: AppearanceMode::Dark,
+            sfx_enabled: false,
+            ..UserConfig::default()
+        };
+
+        let collection = preview::build_preview_library();
+        let themes = ThemeRegistry::builtin_only();
+        let theme_idx = themes.find_index("card-fan");
+        let resolved_theme = themes
+            .get(theme_idx)
+            .resolved_for_appearance(AppearanceMode::Dark);
+        let font_path = resolved_theme.font_path();
+        let mut text = TextEngine::load_with_fallback(font_path.as_deref(), None).expect("font");
+        let mut art_cache = ArtCache::new();
+        let mut sfx = SoundBank::with_theme_dir(false, None);
+        let initial_style = active_style(&collection, 0);
+
+        let mut app = AppState {
+            paths,
+            opts,
+            cfg,
+            themes,
+            theme_idx,
+            resolved_theme,
+            loaded_theme_font: font_path,
+            collection: collection.clone(),
+            game_idx: 0,
+            scroll: Spring::new(0.0, 210.0, 24.0),
+            backdrop: BackdropBlend::new(initial_style.backdrop_color, initial_style.accent_color),
+            insert_phase: InsertPhase::Idle,
+            exit_hold: ExitHoldState::new(),
+            confirm_hold: ShelfConfirmState::new(),
+            remove_hold: RemoveHoldState::new(),
+            reorder: None,
+            reorder_anim: ShelfReorderAnim::new(),
+            neighbor_reveal: 1.0,
+            screen_fade: ScreenFade::wake_fade_in(),
+            power_hold_visual: 0.0,
+            overlay: OverlayMode::None,
+            boot_enabled: false,
+            toast: ToastState::new(),
+            status: SystemStatus {
+                time_str: "11:15".to_string(),
+                battery_pct: Some(84),
+                charging: false,
+                wifi: WifiStatus::Connected(3),
+            },
+            osd: HardwareOsd::new(false),
+            last_status_poll_ms: 0,
+            clock_secs: 0.0,
+            pending_launch: None,
+            should_exit: false,
+        };
+
+        let mut now_ms = 1000u32;
+        prewarm_all(
+            &mut app,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &metrics,
+            &mut sfx,
+            &mut now_ms,
+        );
+
+        let idle = idle_frame();
+        let mut tap_a = idle_frame();
+        tap_a.pressed[Action::Confirm as usize] = true;
+        tap_a.just_pressed[Action::Confirm as usize] = true;
+
+        let mut hold_a = idle_frame();
+        hold_a.pressed[Action::Confirm as usize] = true;
+
+        let mut tap_right = idle_frame();
+        tap_right.pressed[Action::Right as usize] = true;
+        tap_right.just_pressed[Action::Right as usize] = true;
+
+        let mut tap_y = idle_frame();
+        tap_y.pressed[Action::Favorite as usize] = true;
+        tap_y.just_pressed[Action::Favorite as usize] = true;
+
+        let mut hold_y = idle_frame();
+        hold_y.pressed[Action::Favorite as usize] = true;
+
+        let mut tap_b = idle_frame();
+        tap_b.pressed[Action::Back as usize] = true;
+        tap_b.just_pressed[Action::Back as usize] = true;
+
+        let mut hold_b = idle_frame();
+        hold_b.pressed[Action::Back as usize] = true;
+
+        // 1. Insert & Clamshell Animations (GBA then PSX)
+        let mut fc = 0usize;
+        let mut ti = 0usize;
+        snap_focus(&mut app, 0);
+        prewarm_all(
+            &mut app,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &metrics,
+            &mut sfx,
+            &mut now_ms,
+        );
+        run_ticks(
+            &mut app,
+            &idle,
+            24,
+            Some(&dir_insert),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &tap_a,
+            1,
+            Some(&dir_insert),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &idle,
+            68,
+            Some(&dir_insert),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+
+        snap_focus(&mut app, 1);
+        prewarm_all(
+            &mut app,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &metrics,
+            &mut sfx,
+            &mut now_ms,
+        );
+        run_ticks(
+            &mut app,
+            &idle,
+            24,
+            Some(&dir_insert),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &tap_a,
+            1,
+            Some(&dir_insert),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &idle,
+            108,
+            Some(&dir_insert),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+
+        // 2. Direct Shelf Controls (Hold A Reorder -> Settle -> Hold Y Remove -> Neighbor Glide -> Hold B Shutter)
+        fc = 0;
+        ti = 0;
+        app.collection = collection.clone();
+        snap_focus(&mut app, 1);
+        prewarm_all(
+            &mut app,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &metrics,
+            &mut sfx,
+            &mut now_ms,
+        );
+        run_ticks(
+            &mut app,
+            &idle,
+            24,
+            Some(&dir_shelf),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &tap_a,
+            1,
+            Some(&dir_shelf),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &hold_a,
+            42,
+            Some(&dir_shelf),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &tap_right,
+            1,
+            Some(&dir_shelf),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &idle,
+            28,
+            Some(&dir_shelf),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &tap_a,
+            1,
+            Some(&dir_shelf),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &idle,
+            42,
+            Some(&dir_shelf),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+
+        // Hold Y Remove from that exact settled state
+        run_ticks(
+            &mut app,
+            &tap_y,
+            1,
+            Some(&dir_shelf),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &hold_y,
+            50,
+            Some(&dir_shelf),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &idle,
+            64,
+            Some(&dir_shelf),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+
+        // Hold B Closing Shutter from that exact settled state (up to ~97% closure just before exit)
+        run_ticks(
+            &mut app,
+            &tap_b,
+            1,
+            Some(&dir_shelf),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+        run_ticks(
+            &mut app,
+            &hold_b,
+            43,
+            Some(&dir_shelf),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            None,
+        );
+
+        // 3. Hardware Controls (Volume -> Brightness -> Color Temp)
+        fc = 0;
+        ti = 0;
+        app.collection = collection.clone();
+        snap_focus(&mut app, 0);
+        prewarm_all(
+            &mut app,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &metrics,
+            &mut sfx,
+            &mut now_ms,
+        );
+        let mut snap = HardwareSettingsSnapshot {
+            brightness: 2,
+            colortemp: 6,
+            volume: 5,
+            muted: false,
+            headphones: false,
+        };
+        app.osd.resync_snapshot(snap);
+        run_ticks(
+            &mut app,
+            &idle,
+            12,
+            Some(&dir_hw),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            Some(snap),
+        );
+        for v in 6..=17 {
+            snap.volume = v;
+            run_ticks(
+                &mut app,
+                &idle,
+                4,
+                Some(&dir_hw),
+                &mut fc,
+                &mut ti,
+                &renderer,
+                &mut text,
+                &mut art_cache,
+                &mut sfx,
+                &metrics,
+                &mut now_ms,
+                Some(snap),
+            );
+        }
+        run_ticks(
+            &mut app,
+            &idle,
+            18,
+            Some(&dir_hw),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            Some(snap),
+        );
+        for b in 3..=10 {
+            snap.brightness = b;
+            run_ticks(
+                &mut app,
+                &idle,
+                6,
+                Some(&dir_hw),
+                &mut fc,
+                &mut ti,
+                &renderer,
+                &mut text,
+                &mut art_cache,
+                &mut sfx,
+                &metrics,
+                &mut now_ms,
+                Some(snap),
+            );
+        }
+        run_ticks(
+            &mut app,
+            &idle,
+            18,
+            Some(&dir_hw),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            Some(snap),
+        );
+        for ct in (8..=38).step_by(3) {
+            snap.colortemp = ct;
+            run_ticks(
+                &mut app,
+                &idle,
+                5,
+                Some(&dir_hw),
+                &mut fc,
+                &mut ti,
+                &renderer,
+                &mut text,
+                &mut art_cache,
+                &mut sfx,
+                &metrics,
+                &mut now_ms,
+                Some(snap),
+            );
+        }
+        run_ticks(
+            &mut app,
+            &idle,
+            24,
+            Some(&dir_hw),
+            &mut fc,
+            &mut ti,
+            &renderer,
+            &mut text,
+            &mut art_cache,
+            &mut sfx,
+            &metrics,
+            &mut now_ms,
+            Some(snap),
+        );
+
+        // 4. Label Printer Workbench Screenshot (Real 720x480 framebuffer)
+        app.osd.resync_snapshot(snap);
+        let gba_game = app.collection.games[0].clone();
+        let spec = resolve_system(&gba_game).expect("GBA spec");
+        let boxart_img = image::open(gba_game.boxart_path.as_ref().expect("gba preview art"))
+            .expect("open gba art")
+            .to_rgba8();
+        let opt = ArtOption {
+            kind: ArtOptionKind::BoxArt,
+            label: "Box Art".to_string(),
+            region: "US".to_string(),
+            url: String::new(),
+        };
+        let pkey = preview_key_for("preview_gba", 0, false, Some(&opt), 0);
+        let mut images = HashMap::new();
+        images.insert(pkey, boxart_img);
+        app.overlay = OverlayMode::LabelPrinter(Box::new(LabelPrinterState {
+            game: gba_game,
+            spec,
+            worker: PrinterWorker::new(),
+            phase: PrinterPhase::Preview(Box::new(LabelPrinterPreviewData {
+                game_match: GameMatch {
+                    id: "preview_gba".to_string(),
+                    title: "Metroid Fusion".to_string(),
+                    region: "US".to_string(),
+                    year: "2002".to_string(),
+                    cover_options: vec![opt],
+                    disc_options: Vec::new(),
+                },
+                active_tab: PrinterTab::Cover,
+                cover_idx: 0,
+                disc_idx: 0,
+                cover_preset: 0,
+                disc_preset: 0,
+                images,
+                pending: HashSet::new(),
+            })),
+            bench_phase: PrinterBenchPhase::Active,
+            feed_bounce_elapsed: PRINTER_FEED_PRINT_SECS,
+            cover_printed: false,
+            disc_printed: false,
+            slot_empty: false,
+            flying_art: None,
+            pending_commit: None,
+        }));
+        now_ms += 16;
+        art_cache.begin_frame();
+        art_cache.pump_uploads(&renderer, now_ms);
+        render_frame(&app, &renderer, &mut text, &mut art_cache, &metrics, now_ms);
+        let (pw, ph, prgba) = renderer.read_pixels_rgba().expect("read printer pixels");
+        renderer.present();
+        save_rgba_png(Path::new("docs/images/label_printer.png"), pw, ph, prgba);
+    }
+}

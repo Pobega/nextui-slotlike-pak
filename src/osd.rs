@@ -391,6 +391,16 @@ impl HardwareOsd {
     pub fn active_view(&self) -> Option<OsdView> {
         self.state.active_view()
     }
+
+    #[cfg(test)]
+    pub fn resync_snapshot(&mut self, snap: HardwareSettingsSnapshot) {
+        self.state.resync_silent(Some(snap));
+    }
+
+    #[cfg(test)]
+    pub fn drive_snapshot(&mut self, snap: HardwareSettingsSnapshot, hw: HardwareInput, dt: f32) {
+        self.state.update(Some(snap), hw, dt);
+    }
 }
 
 #[cfg(test)]
