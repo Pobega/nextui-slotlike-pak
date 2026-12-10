@@ -18,6 +18,7 @@ const KEY_POWER: u16 = 116;
 
 const POWER_TAP_MAX_MS: u32 = 1200;
 const POWER_HOLD_MIN_MS: u32 = 1500;
+const POWER_HOLD_VISUAL_DELAY_MS: u32 = 220;
 
 const HALLKEY_PATH: &str = "/sys/class/power_supply/axp2202-battery/hallkey";
 const WORK_LED_PATH: &str = "/sys/class/power_supply/axp2202-battery/work_led";
@@ -88,6 +89,21 @@ impl PowerStateMachine {
         None
     }
 
+    pub fn hold_progress(&self, now_ms: u32) -> f32 {
+        let Some(pressed_at) = self.pressed_at_ms else {
+            return 0.0;
+        };
+        if self.power_off_fired {
+            return 1.0;
+        }
+        let elapsed = now_ms.saturating_sub(pressed_at);
+        if elapsed <= POWER_HOLD_VISUAL_DELAY_MS {
+            return 0.0;
+        }
+        let ramp_span = (POWER_HOLD_MIN_MS - POWER_HOLD_VISUAL_DELAY_MS).max(1) as f32;
+        ((elapsed - POWER_HOLD_VISUAL_DELAY_MS) as f32 / ramp_span).clamp(0.0, 1.0)
+    }
+
     pub fn on_lid_state(&mut self, lid_open: Option<bool>) -> Option<PowerEvent> {
         let closed_transition = matches!((self.last_lid_open, lid_open), (Some(true), Some(false)));
         if lid_open.is_some() {
@@ -143,6 +159,13 @@ impl PowerMonitor {
 
     pub fn drain_evdev(&mut self) {
         drain_evdev_events(&mut self.evdev_devs, |_| None::<()>);
+    }
+
+    pub fn hold_progress(&self, now_ms: u32) -> f32 {
+        if !self.enabled {
+            return 0.0;
+        }
+        self.state.hold_progress(now_ms)
     }
 
     fn scan_evdev(&mut self, now_ms: u32) {

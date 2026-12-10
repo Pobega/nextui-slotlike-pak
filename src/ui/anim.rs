@@ -185,7 +185,19 @@ impl BackdropBlend {
 pub const BOOT_FADE_IN_SECS: f32 = 0.35;
 pub const WAKE_FADE_IN_SECS: f32 = 0.22;
 pub const POWEROFF_FADE_OUT_SECS: f32 = 0.55;
+pub const POWEROFF_HOLD_CONTINUE_SECS: f32 = 0.42;
 pub const POWEROFF_BLACK_HOLD_SECS: f32 = 0.12;
+pub const POWER_HOLD_COMMIT_PROGRESS: f32 = 0.68;
+const POWER_HOLD_DRAIN_RATE: f32 = 3.5;
+
+pub fn step_power_hold_visual(current: f32, raw_hold_progress: f32, dt: f32) -> f32 {
+    let target = raw_hold_progress.clamp(0.0, 1.0) * POWER_HOLD_COMMIT_PROGRESS;
+    if target > current {
+        target
+    } else {
+        (current - dt * POWER_HOLD_DRAIN_RATE).max(target)
+    }
+}
 
 pub const EXIT_HOLD_SECS: f32 = 0.75;
 pub const EXIT_TAP_PULSE_SECS: f32 = 0.24;
@@ -388,7 +400,22 @@ pub enum ScreenFade {
         elapsed: f32,
         fade_duration: f32,
         hold_duration: f32,
+        start_progress: f32,
     },
+}
+
+fn power_off_frac(elapsed: f32, fade_duration: f32, start_progress: f32) -> f32 {
+    if fade_duration <= 0.0 {
+        return 1.0;
+    }
+    let start = start_progress.clamp(0.0, 0.95);
+    let t = (elapsed / fade_duration).clamp(0.0, 1.0);
+    let eased = if start > 0.01 {
+        ease_out_cubic(t)
+    } else {
+        ease_in_out_cubic(t)
+    };
+    (start + (1.0 - start) * eased).clamp(0.0, 1.0)
 }
 
 impl ScreenFade {
@@ -407,10 +434,20 @@ impl ScreenFade {
     }
 
     pub fn power_off() -> Self {
+        Self::power_off_from(0.0)
+    }
+
+    pub fn power_off_from(start_progress: f32) -> Self {
+        let start = start_progress.clamp(0.0, 0.95);
         Self::PowerOff {
             elapsed: 0.0,
-            fade_duration: POWEROFF_FADE_OUT_SECS,
+            fade_duration: if start > 0.01 {
+                POWEROFF_HOLD_CONTINUE_SECS
+            } else {
+                POWEROFF_FADE_OUT_SECS
+            },
             hold_duration: POWEROFF_BLACK_HOLD_SECS,
+            start_progress: start,
         }
     }
 
@@ -423,12 +460,9 @@ impl ScreenFade {
             Self::PowerOff {
                 elapsed,
                 fade_duration,
+                start_progress,
                 ..
-            } => Some(if fade_duration <= 0.0 {
-                1.0
-            } else {
-                ease_in_out_cubic((elapsed / fade_duration).clamp(0.0, 1.0))
-            }),
+            } => Some(power_off_frac(elapsed, fade_duration, start_progress)),
             Self::None | Self::FadeIn { .. } => None,
         }
     }
@@ -447,6 +481,7 @@ impl ScreenFade {
                 elapsed,
                 fade_duration,
                 hold_duration,
+                ..
             } => {
                 *elapsed += dt;
                 *elapsed >= *fade_duration + *hold_duration
@@ -467,12 +502,10 @@ impl ScreenFade {
             Self::PowerOff {
                 elapsed,
                 fade_duration,
+                start_progress,
                 ..
             } => {
-                if fade_duration <= 0.0 {
-                    return 255;
-                }
-                let progress = ease_in_out_cubic(elapsed / fade_duration);
+                let progress = power_off_frac(elapsed, fade_duration, start_progress);
                 (progress * 255.0).round().clamp(0.0, 255.0) as u8
             }
         }
@@ -763,6 +796,31 @@ mod tests {
         assert!(!fade.step(POWEROFF_BLACK_HOLD_SECS * 0.5));
         assert_eq!(fade.overlay_alpha(), 255);
         assert!(fade.step(POWEROFF_BLACK_HOLD_SECS));
+    }
+
+    #[test]
+    fn power_off_from_continues_smoothly_without_jumping_back() {
+        let mut fade = ScreenFade::power_off_from(POWER_HOLD_COMMIT_PROGRESS);
+        assert!((fade.power_off_progress().unwrap() - POWER_HOLD_COMMIT_PROGRESS).abs() < 0.001);
+        assert!(!fade.step(POWEROFF_HOLD_CONTINUE_SECS * 0.5));
+        let mid = fade.power_off_progress().unwrap();
+        assert!(mid > POWER_HOLD_COMMIT_PROGRESS && mid < 1.0);
+        assert!(!fade.step(POWEROFF_HOLD_CONTINUE_SECS * 0.5));
+        assert_eq!(fade.power_off_progress(), Some(1.0));
+        assert!(fade.step(POWEROFF_BLACK_HOLD_SECS));
+    }
+
+    #[test]
+    fn step_power_hold_visual_tracks_hold_and_drains_on_release() {
+        let mut vis = step_power_hold_visual(0.0, 0.5, 0.016);
+        assert!((vis - 0.5 * POWER_HOLD_COMMIT_PROGRESS).abs() < 0.001);
+        vis = step_power_hold_visual(vis, 1.0, 0.016);
+        assert!((vis - POWER_HOLD_COMMIT_PROGRESS).abs() < 0.001);
+
+        vis = step_power_hold_visual(vis, 0.0, 0.05);
+        assert!(vis > 0.0 && vis < POWER_HOLD_COMMIT_PROGRESS);
+        vis = step_power_hold_visual(vis, 0.0, 0.5);
+        assert_eq!(vis, 0.0);
     }
 
     #[test]

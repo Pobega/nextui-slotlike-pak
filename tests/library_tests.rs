@@ -1248,6 +1248,29 @@ fn power_key_tap_sleeps_and_long_hold_powers_off() {
 }
 
 #[test]
+fn power_hold_progress_waits_past_tap_delay_and_ramps_to_poweroff() {
+    use nextui_slotlike::power::{PowerEvent, PowerStateMachine};
+
+    let mut sm = PowerStateMachine::new(None);
+    assert_eq!(sm.hold_progress(1_000), 0.0);
+
+    assert_eq!(sm.on_power_key(1, 1_000), None);
+    assert_eq!(sm.hold_progress(1_200), 0.0);
+
+    let mid = sm.hold_progress(1_860);
+    assert!(mid > 0.45 && mid < 0.55, "mid={mid}");
+    let later = sm.hold_progress(2_300);
+    assert!(later > mid && later < 1.0, "later={later}");
+
+    assert_eq!(sm.on_power_key(0, 2_350), None);
+    assert_eq!(sm.hold_progress(2_350), 0.0);
+
+    assert_eq!(sm.on_power_key(1, 3_000), None);
+    assert_eq!(sm.poll_hold(4_500), Some(PowerEvent::PowerOff));
+    assert_eq!(sm.hold_progress(4_600), 1.0);
+}
+
+#[test]
 fn lid_hall_sensor_triggers_sleep_only_on_open_to_close_transition() {
     use nextui_slotlike::power::{
         parse_hallkey_value, parse_suspend_timeout_cfg, read_suspend_timeout, PowerEvent,

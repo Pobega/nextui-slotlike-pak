@@ -37,9 +37,10 @@ use crate::sdl::{
 use crate::text::TextEngine;
 use crate::theme::{Theme, ThemeRegistry};
 use crate::ui::anim::{
-    BackdropBlend, ConfirmHoldOutcome, ExitHoldState, InsertPhase, LaunchAnimKind, PostPrintAction,
-    PrinterBenchPhase, ScreenFade, ShelfConfirmState, ShelfReorderAnim, Spring, ToastState,
-    CASE_OPEN_HINGE_FRAC, PRINTER_FEED_PRINT_SECS, PRINT_ADMIRE_END_S, PRINT_APPLY_END_S,
+    step_power_hold_visual, BackdropBlend, ConfirmHoldOutcome, ExitHoldState, InsertPhase,
+    LaunchAnimKind, PostPrintAction, PrinterBenchPhase, ScreenFade, ShelfConfirmState,
+    ShelfReorderAnim, Spring, ToastState, CASE_OPEN_HINGE_FRAC, POWER_HOLD_COMMIT_PROGRESS,
+    PRINTER_FEED_PRINT_SECS, PRINT_ADMIRE_END_S, PRINT_APPLY_END_S,
 };
 use crate::ui::draw::{
     clamshell_disc_on_spindle, clamshell_lid_angle_deg, compute_power_down_shutter,
@@ -220,6 +221,7 @@ struct AppState {
     reorder_anim: ShelfReorderAnim,
     neighbor_reveal: f32,
     screen_fade: ScreenFade,
+    power_hold_visual: f32,
     overlay: OverlayMode,
     boot_enabled: bool,
     toast: ToastState,
@@ -327,6 +329,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         reorder_anim: ShelfReorderAnim::new(),
         neighbor_reveal: 0.0,
         screen_fade: ScreenFade::boot_fade_in(),
+        power_hold_visual: 0.0,
         overlay: OverlayMode::None,
         boot_enabled,
         toast: ToastState::new(),
@@ -359,6 +362,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
                         input.drain();
                         app.exit_hold.reset();
                         app.confirm_hold.reset();
+                        app.power_hold_visual = 0.0;
                         app.osd.resync_silent();
                         app.status = SystemStatus::read_live();
                         app.screen_fade = ScreenFade::wake_fade_in();
@@ -367,9 +371,17 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
                         continue;
                     }
                     PowerEvent::PowerOff => {
-                        begin_power_off(&mut app, &sfx);
+                        let start = app.power_hold_visual.max(POWER_HOLD_COMMIT_PROGRESS);
+                        begin_power_off_from(&mut app, &sfx, start);
                     }
                 }
+            }
+            if !app.screen_fade.is_powering_off() {
+                app.power_hold_visual = step_power_hold_visual(
+                    app.power_hold_visual,
+                    power_monitor.hold_progress(now),
+                    dt,
+                );
             }
         }
 
@@ -1532,6 +1544,8 @@ fn render_frame(
 
     let shutter = if let Some(p) = app.screen_fade.power_off_progress() {
         compute_power_down_shutter(p, m.width, m.height, theme, true)
+    } else if app.power_hold_visual > 0.005 {
+        compute_power_down_shutter(app.power_hold_visual, m.width, m.height, theme, true)
     } else if matches!(app.overlay, OverlayMode::None)
         && !app.insert_phase.is_busy()
         && app.reorder_anim.lift_progress() <= 0.005
@@ -2566,11 +2580,16 @@ fn handle_label_printer_input(
 }
 
 fn begin_power_off(app: &mut AppState, sfx: &SoundBank) {
+    begin_power_off_from(app, sfx, 0.0);
+}
+
+fn begin_power_off_from(app: &mut AppState, sfx: &SoundBank, start_progress: f32) {
     if app.screen_fade.is_powering_off() {
         return;
     }
     sfx.play(SoundEffect::Back);
-    app.screen_fade = ScreenFade::power_off();
+    app.power_hold_visual = 0.0;
+    app.screen_fade = ScreenFade::power_off_from(start_progress);
 }
 
 impl AppState {
