@@ -743,7 +743,7 @@ mod tests {
     use crate::theme::ThemeRegistry;
 
     fn has_visible_pixels(canvas: &PixelCanvas) -> bool {
-        canvas.data.chunks_exact(4).any(|px| px[3] > 20)
+        canvas.data.as_chunks::<4>().0.iter().any(|px| px[3] > 20)
     }
 
     #[test]
@@ -799,7 +799,9 @@ mod tests {
             let has_blue_tint = set
                 .colortemp_backing
                 .data
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .any(|px| px[3] > 20 && i16::from(px[2]) > i16::from(px[0]) + 40);
             assert!(!has_blue_tint);
         }
