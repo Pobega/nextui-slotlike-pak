@@ -10,13 +10,14 @@
     "tg5050"
   ],
   "launch": "launch.sh",
-  "version": "v1.3.0",
+  "version": "v2.0.0",
   "release_filename": "Slotlike.pak.zip",
   "screenshots": [
     "docs/images/hero_card_fan_dark.png",
     "docs/images/themes_showcase.png"
   ],
   "changelog": {
+    "v2.0.0": "Major UX update: Hold A to reorder games, Hold Y to remove, and Hold B to exit. Replaced top HUD popups with physical side sliders. Also adds flip-top clamshell disc loading for PSX, Dreamcast, Saturn, and Sega CD, and fixes lag on large ROM libraries.",
     "v1.3.0": "Rebuilt all 16 home console decks at 1:1 real-world scale relative to their cartridges and discs (Virtual Boy, NES, SNES, N64, Famicom Disk System, Genesis, 32X, Master System, Sega CD, Saturn, Dreamcast, PlayStation, TurboGrafx-16, Atari 2600, MSX, and Neo Geo AES); added an Atari 2600 cartridge backside shell with a smooth 3D flip animation on insert and eject; added Sega Saturn to the console showcase; and added explicit arqGBA core tag support.",
     "v1.2.2": "Fixed Disable Emulator Menus and Simple Mode settings being ignored on handhelds with minimal BusyBox (such as TrimUI Brick) due to non-portable tr character classes in launch.sh.",
     "v1.2.1": "Fixed multi-disc .m3u games inside subfolders with parentheses in their folder names (such as region tags like (USA)) failing to appear on the shelf or auto-resume.",
