@@ -8,6 +8,8 @@ pub const BRIGHTNESS_MAX: i32 = 10;
 pub const COLORTEMP_MAX: i32 = 40;
 pub const OSD_HOLD_SECS: f32 = 1.35;
 pub const OSD_FADE_SECS: f32 = 0.25;
+pub const OSD_SLIDE_IN_SECS: f32 = 0.16;
+const OSD_VALUE_DAMP_RATE: f32 = 18.0;
 pub const MOD_PREVIEW_DELAY_SECS: f32 = 0.25;
 pub const MOD_RELEASE_HOLD_SECS: f32 = 0.55;
 pub const SHM_RETRY_SECS: f32 = 1.0;
@@ -52,6 +54,8 @@ pub struct OsdView {
     pub muted: bool,
     pub headphones: bool,
     pub alpha: f32,
+    pub slide: f32,
+    pub display_frac: f32,
 }
 
 pub fn parse_shared_settings_words(
@@ -204,8 +208,29 @@ pub struct HardwareOsdState {
     last_snapshot: Option<HardwareSettingsSnapshot>,
     active_kind: Option<OsdKind>,
     remaining_s: f32,
+    slide_in: f32,
+    display_frac: f32,
     brightness_mod_held_s: f32,
     colortemp_mod_held_s: f32,
+}
+
+fn target_frac_for(kind: OsdKind, snap: HardwareSettingsSnapshot) -> f32 {
+    match kind {
+        OsdKind::Volume => {
+            if snap.muted {
+                0.0
+            } else {
+                (snap.volume as f32 / VOLUME_MAX as f32).clamp(0.0, 1.0)
+            }
+        }
+        OsdKind::Brightness => (snap.brightness as f32 / BRIGHTNESS_MAX as f32).clamp(0.0, 1.0),
+        OsdKind::ColorTemp => (snap.colortemp as f32 / COLORTEMP_MAX as f32).clamp(0.0, 1.0),
+    }
+}
+
+fn ease_out_cubic_unit(t: f32) -> f32 {
+    let u = 1.0 - t.clamp(0.0, 1.0);
+    1.0 - u * u * u
 }
 
 impl HardwareOsdState {
@@ -219,6 +244,11 @@ impl HardwareOsdState {
         hw: HardwareInput,
         dt: f32,
     ) {
+        let was_active_kind = if self.remaining_s > 0.0 {
+            self.active_kind
+        } else {
+            None
+        };
         let mut triggered_kind: Option<OsdKind> = None;
         if let Some(snap) = snapshot {
             if let Some(prev) = self.last_snapshot {
@@ -278,6 +308,23 @@ impl HardwareOsdState {
                 self.active_kind = None;
             }
         }
+
+        if let Some(kind) = self.active_kind.filter(|_| self.remaining_s > 0.0) {
+            let target = target_frac_for(kind, self.last_snapshot.unwrap_or_default());
+            if was_active_kind != Some(kind) {
+                self.display_frac = target;
+                self.slide_in = (dt.max(0.001) / OSD_SLIDE_IN_SECS).clamp(0.0, 1.0);
+            } else {
+                self.slide_in = (self.slide_in + dt.max(0.0) / OSD_SLIDE_IN_SECS).min(1.0);
+                let damp = 1.0 - (-OSD_VALUE_DAMP_RATE * dt.max(0.0)).exp();
+                self.display_frac += (target - self.display_frac) * damp;
+                if (target - self.display_frac).abs() < 0.001 {
+                    self.display_frac = target;
+                }
+            }
+        } else {
+            self.slide_in = 0.0;
+        }
     }
 
     pub fn resync_silent(&mut self, snapshot: Option<HardwareSettingsSnapshot>) {
@@ -286,6 +333,8 @@ impl HardwareOsdState {
         }
         self.active_kind = None;
         self.remaining_s = 0.0;
+        self.slide_in = 0.0;
+        self.display_frac = 0.0;
         self.brightness_mod_held_s = 0.0;
         self.colortemp_mod_held_s = 0.0;
     }
@@ -296,6 +345,7 @@ impl HardwareOsdState {
         }
         let kind = self.active_kind?;
         let alpha = (self.remaining_s / OSD_FADE_SECS).clamp(0.0, 1.0);
+        let slide = ease_out_cubic_unit(self.slide_in).min(ease_out_cubic_unit(alpha));
         let snap = self.last_snapshot.unwrap_or_default();
         let (value, max, muted) = match kind {
             OsdKind::Volume => (snap.volume, VOLUME_MAX, snap.muted),
@@ -309,6 +359,8 @@ impl HardwareOsdState {
             muted,
             headphones: snap.headphones,
             alpha,
+            slide,
+            display_frac: self.display_frac,
         })
     }
 }
@@ -338,5 +390,68 @@ impl HardwareOsd {
 
     pub fn active_view(&self) -> Option<OsdView> {
         self.state.active_view()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn osd_slides_smoothly_and_damps_value_changes() {
+        let mut osd = HardwareOsdState::new();
+        let snap = HardwareSettingsSnapshot {
+            brightness: 5,
+            colortemp: 20,
+            volume: 10,
+            muted: false,
+            headphones: false,
+        };
+        osd.update(Some(snap), HardwareInput::default(), 0.016);
+        assert_eq!(osd.active_view(), None);
+
+        let mut louder = snap;
+        louder.volume = 16;
+        osd.update(Some(louder), HardwareInput::default(), 0.04);
+        let v1 = osd.active_view().expect("volume active");
+        assert!(v1.slide > 0.0 && v1.slide < 1.0);
+        assert!((v1.display_frac - 0.8).abs() < 1e-4);
+
+        osd.update(Some(louder), HardwareInput::default(), OSD_SLIDE_IN_SECS);
+        let v2 = osd.active_view().expect("volume settled in");
+        assert!((v2.slide - 1.0).abs() < 1e-4);
+
+        let mut quieter = louder;
+        quieter.volume = 4;
+        osd.update(Some(quieter), HardwareInput::default(), 0.03);
+        let v_mid = osd.active_view().expect("damping volume");
+        assert!(v_mid.display_frac > 0.25 && v_mid.display_frac < 0.75);
+
+        let mut muted = quieter;
+        muted.muted = true;
+        for _ in 0..20 {
+            osd.update(Some(muted), HardwareInput::default(), 0.02);
+        }
+        let v_mute = osd.active_view().expect("muted settled");
+        assert!(v_mute.muted);
+        assert!(v_mute.display_frac < 0.02);
+
+        // Switching to brightness snaps display_frac immediately and restarts slide-in
+        let mut bright = muted;
+        bright.brightness = 8;
+        osd.update(Some(bright), HardwareInput::default(), 0.02);
+        let v_brt = osd.active_view().expect("brightness switched");
+        assert_eq!(v_brt.kind, OsdKind::Brightness);
+        assert!((v_brt.display_frac - 0.8).abs() < 1e-4);
+        assert!(v_brt.slide < 0.5);
+
+        // Near end of hold, slide eases back down toward 0
+        osd.update(
+            Some(bright),
+            HardwareInput::default(),
+            OSD_HOLD_SECS - OSD_FADE_SECS * 0.5,
+        );
+        let v_exit = osd.active_view().expect("sliding out");
+        assert!(v_exit.slide > 0.0 && v_exit.slide < 1.0);
     }
 }

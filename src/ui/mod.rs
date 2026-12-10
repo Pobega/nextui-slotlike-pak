@@ -1618,16 +1618,8 @@ fn render_frame(
             );
         }
 
-        let osd_visible = app.osd.active_view().is_some();
         if reorder_view.lift_progress > 0.005 {
-            draw_reorder_pill(
-                renderer,
-                text,
-                m,
-                reorder_view.lift_progress,
-                osd_visible,
-                theme,
-            );
+            draw_reorder_pill(renderer, text, m, reorder_view.lift_progress, theme);
         } else if app.exit_hold.is_visible() && !app.insert_phase.is_busy() {
             draw_hold_exit_pill(
                 renderer,
@@ -1636,7 +1628,6 @@ fn render_frame(
                 app.exit_hold.progress(),
                 app.exit_hold.alpha(),
                 style.accent_color,
-                osd_visible,
                 theme,
             );
         }
@@ -1796,15 +1787,7 @@ fn render_frame(
     draw_toast(renderer, text, m, &app.toast.text, app.toast.alpha(), theme);
 
     if let Some(view) = app.osd.active_view() {
-        draw_hardware_osd(
-            renderer,
-            text,
-            art_cache,
-            m,
-            &view,
-            style.accent_color,
-            theme,
-        );
+        draw_hardware_osd(renderer, art_cache, m, &view, theme);
     }
 
     let fade_alpha = app.screen_fade.overlay_alpha();

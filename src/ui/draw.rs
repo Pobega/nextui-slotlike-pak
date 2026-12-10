@@ -11,6 +11,7 @@ use crate::console_shapes::{
     project_clamshell_lid, psp_umd_door_rect, seated_cart_bottom_y, ClamshellLayout,
     CLAMSHELL_OPEN_ANGLE_DEG,
 };
+use crate::hardware_controls::HardwareControlGeometry;
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
 use crate::osd::{OsdKind, OsdView};
@@ -2477,22 +2478,10 @@ pub fn draw_toast(
     );
 }
 
-const OSD_ICON_SIZE: i32 = 22;
 const WIFI_ICON_SVG: &str = include_str!("../../assets/svg/icons/wifi.svg");
-const OSD_VOLUME_SVG: &str = include_str!("../../assets/svg/icons/osd_volume.svg");
-const OSD_BRIGHTNESS_SVG: &str = include_str!("../../assets/svg/icons/osd_brightness.svg");
-const OSD_COLORTEMP_SVG: &str = include_str!("../../assets/svg/icons/osd_colortemp.svg");
 
-fn top_hud_osd_height(g: &LayoutGeometry) -> i32 {
-    ((g.height as f32) * 0.088).round().clamp(42.0, 50.0) as i32
-}
-
-fn top_hud_pill_y(g: &LayoutGeometry, osd_visible: bool) -> i32 {
-    if osd_visible {
-        g.header_h + 10 + top_hud_osd_height(g) + 8
-    } else {
-        g.header_h + 10
-    }
+fn top_hud_pill_y(g: &LayoutGeometry) -> i32 {
+    g.header_h + 10
 }
 
 fn draw_top_hud_pill_frame(
@@ -2546,7 +2535,6 @@ pub fn draw_hold_exit_pill(
     progress: f32,
     alpha: f32,
     accent: Color,
-    osd_visible: bool,
     theme: &Theme,
 ) {
     let alpha_u8 = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -2562,7 +2550,7 @@ pub fn draw_hold_exit_pill(
     let pill_w = (text_w + 48).max(216).min((g.width - g.pad_x * 2).max(160));
     let pill_h = (line_h + 26).clamp(44, 54);
     let pill_x = (g.width - pill_w) / 2;
-    let pill_y = top_hud_pill_y(&g, osd_visible);
+    let pill_y = top_hud_pill_y(&g);
 
     draw_top_hud_pill_frame(renderer, pill_x, pill_y, pill_w, pill_h, alpha_u8, theme);
 
@@ -2601,7 +2589,6 @@ pub fn draw_reorder_pill(
     text: &mut TextEngine,
     m: &UiMetrics,
     alpha: f32,
-    osd_visible: bool,
     theme: &Theme,
 ) {
     let alpha_u8 = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -2622,7 +2609,7 @@ pub fn draw_reorder_pill(
     let pill_w = (text_w + 36).min((g.width - g.pad_x * 2).max(140));
     let pill_h = (line_h + 16).clamp(34, 44);
     let pill_x = (g.width - pill_w) / 2;
-    let pill_y = top_hud_pill_y(&g, osd_visible);
+    let pill_y = top_hud_pill_y(&g);
 
     draw_top_hud_pill_frame(renderer, pill_x, pill_y, pill_w, pill_h, alpha_u8, theme);
 
@@ -2633,178 +2620,125 @@ pub fn draw_reorder_pill(
 
 pub fn draw_hardware_osd(
     renderer: &SdlRenderer,
-    text: &mut TextEngine,
     art_cache: &mut ArtCache,
     m: &UiMetrics,
     osd: &OsdView,
-    accent: Color,
     theme: &Theme,
 ) {
-    let alpha_f = osd.alpha.clamp(0.0, 1.0);
-    let alpha_u8 = (alpha_f * 255.0).round() as u8;
-    if alpha_u8 == 0 {
+    let slide = osd.slide.clamp(0.0, 1.0);
+    if slide <= 0.005 {
         return;
     }
 
-    let g = m.layout(theme);
-    let pill_w = ((g.width as f32) * 0.44).round().clamp(240.0, 360.0) as i32;
-    let pill_h = top_hud_osd_height(&g);
-    let pill_x = (g.width - pill_w) / 2;
-    let pill_y = top_hud_pill_y(&g, false);
-
-    draw_top_hud_pill_frame(renderer, pill_x, pill_y, pill_w, pill_h, alpha_u8, theme);
-
-    let fg = theme.text_primary.with_alpha(alpha_u8);
-    let fill_col = theme.resolved_accent(accent).with_alpha(alpha_u8);
-    let icon_cx = pill_x + 24;
-    let icon_cy = pill_y + pill_h / 2;
-    draw_osd_icon(
-        renderer,
-        art_cache,
-        osd,
-        icon_cx,
-        icon_cy,
-        theme.text_primary,
-        theme.resolved_accent(accent),
-        alpha_u8,
-    );
-
-    let label = if osd.muted {
-        "Muted".to_string()
-    } else {
-        match osd.kind {
-            OsdKind::Volume | OsdKind::Brightness => {
-                let pct = if osd.max > 0 {
-                    ((osd.value.clamp(0, osd.max) * 100) + osd.max / 2) / osd.max
-                } else {
-                    0
-                };
-                format!("{pct}%")
-            }
-            OsdKind::ColorTemp => format!("{}/{}", osd.value.clamp(0, osd.max), osd.max),
-        }
+    let Some(ctrl) = art_cache.get_or_render_hardware_controls(renderer, m.height, theme) else {
+        return;
     };
+    let geom = ctrl.geom;
 
-    let label_size = g.hint_size;
-    let label_w = text.measure_width(&label, label_size);
-    let label_slot_w = text
-        .measure_width("100%", label_size)
-        .max(text.measure_width("Muted", label_size))
-        .max(label_w);
-    let label_x = pill_x + pill_w - 16 - label_w;
-    let label_y = pill_y + (pill_h - text.line_height(label_size)) / 2;
-    text.draw_ui(renderer, &label, label_x, label_y, label_size, fg);
+    renderer.set_clip_rect(Some(SdlRect {
+        x: 0,
+        y: 0,
+        w: m.width,
+        h: m.height,
+    }));
 
-    let track_x = icon_cx + 18;
-    let track_right = pill_x + pill_w - 16 - label_slot_w - 10;
-    let track_w = (track_right - track_x).max(40);
-    let track_h = 8;
-    let track_y = pill_y + (pill_h - track_h) / 2;
-    let track_r = track_h / 2;
+    match osd.kind {
+        OsdKind::Volume | OsdKind::ColorTemp => {
+            let slide_x = -((geom.wheel_peek as f32 + 6.0 * geom.ui_scale) * (1.0 - slide));
+            let cx = (geom.wheel_peek - geom.wheel_radius) as f32 + slide_x;
+            let size = geom.wheel_tex_size as f32;
+            let half = size * 0.5;
+            let dst = SdlFRect {
+                x: cx - half,
+                y: geom.center_y - half,
+                w: size,
+                h: size,
+            };
+            let pivot = SdlFPoint { x: half, y: half };
+            let rot_deg = HardwareControlGeometry::wheel_rotation_deg(osd.display_frac);
 
-    let track_col = theme
-        .overlay_bg
-        .lerp(theme.text_primary, 0.16)
-        .with_alpha(alpha_u8);
-    fill_rounded_pill_sdl(
-        renderer, track_x, track_y, track_w, track_h, track_r, track_col,
-    );
+            ctrl.vol_shadow.set_alpha(255);
+            renderer.copy_ex_f(&ctrl.vol_shadow, dst, 0.0, Some(pivot));
 
-    if !osd.muted && osd.value > 0 && osd.max > 0 {
-        let frac = (osd.value as f32 / osd.max as f32).clamp(0.0, 1.0);
-        let raw_fill_w = ((track_w as f32) * frac).round() as i32;
-        if raw_fill_w > 0 {
-            let fill_w = raw_fill_w.max(track_h).min(track_w);
-            fill_rounded_pill_sdl(
-                renderer, track_x, track_y, fill_w, track_h, track_r, fill_col,
+            if osd.kind == OsdKind::ColorTemp {
+                ctrl.colortemp_backing.set_alpha(255);
+                renderer.copy_ex_f(&ctrl.colortemp_backing, dst, 0.0, Some(pivot));
+                ctrl.colortemp_ring.set_alpha(255);
+                renderer.copy_ex_f(&ctrl.colortemp_ring, dst, rot_deg, Some(pivot));
+            } else {
+                let disc_tex = if osd.muted {
+                    &ctrl.vol_disc_muted
+                } else {
+                    &ctrl.vol_disc
+                };
+                disc_tex.set_alpha(255);
+                renderer.copy_ex_f(disc_tex, dst, rot_deg, Some(pivot));
+            }
+        }
+        OsdKind::Brightness => {
+            let slide_x = -((geom.nub_w as f32 + 8.0 * geom.ui_scale) * (1.0 - slide));
+            let rail_w_tex = (geom.rail_w + geom.switch_pad) as f32;
+            let rail_h_tex = (geom.rail_h + geom.switch_pad * 2) as f32;
+            let rail_top = geom.rail_top_y();
+
+            ctrl.brightness_rail.set_alpha(255);
+            renderer.copy_ex_f(
+                &ctrl.brightness_rail,
+                SdlFRect {
+                    x: slide_x,
+                    y: rail_top - geom.switch_pad as f32,
+                    w: rail_w_tex,
+                    h: rail_h_tex,
+                },
+                0.0,
+                None,
+            );
+
+            let frac = osd.display_frac.clamp(0.0, 1.0);
+            let nub_cy = geom.brightness_nub_center_y(frac);
+            if frac > 0.03 {
+                let gx = (slide_x + 1.0 * geom.ui_scale).round() as i32;
+                let gw = (geom.rail_w as f32 - 3.0 * geom.ui_scale).round().max(1.0) as i32;
+                let gy0 = nub_cy.round() as i32;
+                let gy1 = (rail_top + geom.rail_h as f32 - 3.0 * geom.ui_scale).round() as i32;
+                if gy1 > gy0 {
+                    let glint_alpha = if theme.layout == LayoutMode::EditorialInk {
+                        255
+                    } else {
+                        (75.0 + 150.0 * frac).round() as u8
+                    };
+                    let glint_col = HardwareControlGeometry::backlight_glint_color(theme)
+                        .with_alpha(glint_alpha);
+                    renderer.fill_rect(
+                        SdlRect {
+                            x: gx,
+                            y: gy0,
+                            w: gw,
+                            h: gy1 - gy0,
+                        },
+                        glint_col,
+                    );
+                }
+            }
+
+            let nub_w_tex = (geom.nub_w + geom.switch_pad) as f32;
+            let nub_h_tex = (geom.nub_h + geom.switch_pad * 2) as f32;
+            ctrl.brightness_nub.set_alpha(255);
+            renderer.copy_ex_f(
+                &ctrl.brightness_nub,
+                SdlFRect {
+                    x: slide_x,
+                    y: nub_cy - geom.nub_h as f32 * 0.5 - geom.switch_pad as f32,
+                    w: nub_w_tex,
+                    h: nub_h_tex,
+                },
+                0.0,
+                None,
             );
         }
     }
-}
 
-#[allow(clippy::too_many_arguments)]
-fn draw_osd_icon(
-    renderer: &SdlRenderer,
-    art_cache: &mut ArtCache,
-    osd: &OsdView,
-    cx: i32,
-    cy: i32,
-    fg: Color,
-    accent: Color,
-    alpha_u8: u8,
-) {
-    let variant = match osd.kind {
-        OsdKind::Volume => {
-            if osd.muted || osd.value == 0 {
-                0
-            } else if osd.value <= osd.max / 2 {
-                1
-            } else {
-                2
-            }
-        }
-        OsdKind::Brightness | OsdKind::ColorTemp => 0,
-    };
-    if let Some(tex) = art_cache.get_or_render_osd_icon(
-        renderer,
-        OSD_ICON_SIZE,
-        osd.kind,
-        variant,
-        fg.with_alpha(255),
-        accent.with_alpha(255),
-    ) {
-        tex.set_alpha(alpha_u8);
-        let dst = SdlRect {
-            x: cx - OSD_ICON_SIZE / 2,
-            y: cy - OSD_ICON_SIZE / 2,
-            w: OSD_ICON_SIZE,
-            h: OSD_ICON_SIZE,
-        };
-        renderer.copy(tex, None, Some(dst));
-    }
-}
-
-pub fn render_osd_icon_canvas(
-    size: i32,
-    kind: OsdKind,
-    variant: u8,
-    fg: Color,
-    accent: Color,
-) -> PixelCanvas {
-    let dim = size.max(12);
-    let fg_hex = color_hex(fg);
-    let accent_hex = color_hex(accent);
-    let svg = match kind {
-        OsdKind::Volume => {
-            let (wave1, wave2, mute) = match variant {
-                0 => ("0.000", "0.000", "1.000"),
-                1 => ("1.000", "0.000", "0.000"),
-                _ => ("1.000", "1.000", "0.000"),
-            };
-            apply_tokens(
-                OSD_VOLUME_SVG,
-                &[
-                    ("FG", &fg_hex),
-                    ("ACCENT", &accent_hex),
-                    ("WAVE1_ALPHA", wave1),
-                    ("WAVE2_ALPHA", wave2),
-                    ("MUTE_ALPHA", mute),
-                ],
-            )
-        }
-        OsdKind::Brightness => apply_tokens(OSD_BRIGHTNESS_SVG, &[("FG", &fg_hex)]),
-        OsdKind::ColorTemp => apply_tokens(
-            OSD_COLORTEMP_SVG,
-            &[("FG", &fg_hex), ("ACCENT", &accent_hex)],
-        ),
-    };
-    let data = render_svg_to_rgba(&svg, dim as u32, dim as u32, true)
-        .unwrap_or_else(|| vec![0u8; (dim * dim * 4) as usize]);
-    PixelCanvas {
-        width: dim,
-        height: dim,
-        data,
-    }
+    renderer.set_clip_rect(None);
 }
 
 #[allow(clippy::too_many_arguments)]

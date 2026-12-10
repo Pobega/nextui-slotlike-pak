@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <circle cx="12" cy="12" r="7.5" fill="none" stroke="{{FG}}" stroke-width="2.0"/>
-  <path d="M12 4.5 A7.5 7.5 0 0 0 12 19.5 Z" fill="{{ACCENT}}"/>
-  <circle cx="12" cy="12" r="2.6" fill="{{FG}}"/>
-</svg>

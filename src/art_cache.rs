@@ -18,16 +18,16 @@ use crate::console_shapes::{
     render_clamshell_spindle_cap, render_console_back_for_shape, render_console_front_for_shape,
     render_psp_umd_door,
 };
+use crate::hardware_controls::{render_hardware_control_canvases, HardwareControlGeometry};
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
-use crate::osd::OsdKind;
 use crate::printer_shapes::{render_printer_body, render_sticker_sheet, PrinterDeckLayout};
 use crate::scraper::PreviewKey;
 use crate::sdl::{Color, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
 use crate::theme::{render_backdrop, BackdropPattern, LayoutMode, Theme};
 use crate::ui::anim::BackdropBlend;
-use crate::ui::draw::{render_osd_icon_canvas, render_wifi_icon_canvas, WifiStatus};
+use crate::ui::draw::{render_wifi_icon_canvas, WifiStatus};
 
 const MAX_CACHE_SLOTS: NonZeroUsize = NonZeroUsize::new(64).unwrap();
 const MAX_DISC_SLOTS: NonZeroUsize = NonZeroUsize::new(8).unwrap();
@@ -398,13 +398,23 @@ struct WifiIconKey {
     rgba: (u8, u8, u8, u8),
 }
 
+pub struct HardwareControlTextures {
+    pub geom: HardwareControlGeometry,
+    pub vol_shadow: SdlTexture,
+    pub vol_disc: SdlTexture,
+    pub vol_disc_muted: SdlTexture,
+    pub colortemp_backing: SdlTexture,
+    pub colortemp_ring: SdlTexture,
+    pub brightness_rail: SdlTexture,
+    pub brightness_nub: SdlTexture,
+}
+
 #[derive(Clone, PartialEq, Eq)]
-struct OsdIconKey {
-    size: i32,
-    kind: OsdKind,
-    variant: u8,
-    fg_rgba: (u8, u8, u8, u8),
-    accent_rgba: (u8, u8, u8, u8),
+struct HardwareControlKey {
+    screen_height: i32,
+    theme_id: String,
+    is_light: bool,
+    layout: LayoutMode,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -445,7 +455,7 @@ pub struct ArtCache {
     psp_umd_doors: LruCache<ConsoleBackKey, SdlTexture>,
     clamshell_assets: LruCache<ConsoleBackKey, ClamshellTextures>,
     wifi_icon: Option<(WifiIconKey, SdlTexture)>,
-    osd_icon: Option<(OsdIconKey, SdlTexture)>,
+    hardware_controls: Option<(HardwareControlKey, HardwareControlTextures)>,
     printer_preview: Option<(PrinterPreviewKey, SdlTexture)>,
     printer_deck: Option<(PrinterDeckKey, SdlTexture)>,
     printer_stickers: LruCache<PrinterStickerKey, SdlTexture>,
@@ -491,7 +501,7 @@ impl ArtCache {
             psp_umd_doors: LruCache::new(MAX_CONSOLE_BACK_SLOTS),
             clamshell_assets: LruCache::new(MAX_CONSOLE_BACK_SLOTS),
             wifi_icon: None,
-            osd_icon: None,
+            hardware_controls: None,
             printer_preview: None,
             printer_deck: None,
             printer_stickers: LruCache::new(MAX_STICKER_SLOTS),
@@ -535,31 +545,37 @@ impl ArtCache {
         self.wifi_icon.as_ref().map(|(_, tex)| tex)
     }
 
-    pub fn get_or_render_osd_icon(
+    pub fn get_or_render_hardware_controls(
         &mut self,
         renderer: &SdlRenderer,
-        size: i32,
-        kind: OsdKind,
-        variant: u8,
-        fg: Color,
-        accent: Color,
-    ) -> Option<&SdlTexture> {
-        let key = OsdIconKey {
-            size,
-            kind,
-            variant,
-            fg_rgba: (fg.r, fg.g, fg.b, fg.a),
-            accent_rgba: (accent.r, accent.g, accent.b, accent.a),
+        screen_height: i32,
+        theme: &Theme,
+    ) -> Option<&HardwareControlTextures> {
+        let key = HardwareControlKey {
+            screen_height,
+            theme_id: theme.id.clone(),
+            is_light: theme.is_light,
+            layout: theme.layout,
         };
-        let needs_render = !matches!(&self.osd_icon, Some((k, _)) if *k == key);
+        let needs_render = !matches!(&self.hardware_controls, Some((k, _)) if *k == key);
         if needs_render {
-            let canvas = render_osd_icon_canvas(size, kind, variant, fg, accent);
-            let tex = renderer
-                .create_texture_from_rgba(canvas.width, canvas.height, &canvas.data)
-                .ok()?;
-            self.osd_icon = Some((key, tex));
+            let canvases = render_hardware_control_canvases(screen_height, theme);
+            let upload = |c: crate::cart_renderer::PixelCanvas| {
+                renderer.create_texture_from_rgba(c.width, c.height, &c.data)
+            };
+            let tex = HardwareControlTextures {
+                geom: canvases.geom,
+                vol_shadow: upload(canvases.vol_shadow).ok()?,
+                vol_disc: upload(canvases.vol_disc).ok()?,
+                vol_disc_muted: upload(canvases.vol_disc_muted).ok()?,
+                colortemp_backing: upload(canvases.colortemp_backing).ok()?,
+                colortemp_ring: upload(canvases.colortemp_ring).ok()?,
+                brightness_rail: upload(canvases.brightness_rail).ok()?,
+                brightness_nub: upload(canvases.brightness_nub).ok()?,
+            };
+            self.hardware_controls = Some((key, tex));
         }
-        self.osd_icon.as_ref().map(|(_, tex)| tex)
+        self.hardware_controls.as_ref().map(|(_, tex)| tex)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -684,7 +700,7 @@ impl ArtCache {
         self.psp_umd_doors.clear();
         self.clamshell_assets.clear();
         self.wifi_icon = None;
-        self.osd_icon = None;
+        self.hardware_controls = None;
         self.printer_preview = None;
         self.printer_deck = None;
         self.printer_stickers.clear();
