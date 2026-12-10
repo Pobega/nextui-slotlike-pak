@@ -64,7 +64,7 @@ pub const SDLK_DOWN: i32 = 81 | SDLK_SCANCODE_MASK;
 pub const SDLK_UP: i32 = 82 | SDLK_SCANCODE_MASK;
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SdlRect {
     pub x: c_int,
     pub y: c_int,
@@ -247,6 +247,8 @@ extern "C" {
         y2: c_int,
     ) -> c_int;
     fn SDL_RenderSetClipRect(renderer: *mut SdlRendererPtr, rect: *const SdlRect) -> c_int;
+    fn SDL_RenderSetScale(renderer: *mut SdlRendererPtr, scale_x: f32, scale_y: f32) -> c_int;
+    fn SDL_RenderSetViewport(renderer: *mut SdlRendererPtr, rect: *const SdlRect) -> c_int;
     fn SDL_RenderCopy(
         renderer: *mut SdlRendererPtr,
         texture: *mut SdlTexturePtr,
@@ -512,6 +514,19 @@ impl SdlRenderer {
         let ptr = rect.as_ref().map_or(ptr::null(), |r| r as *const SdlRect);
         unsafe {
             SDL_RenderSetClipRect(self.ptr, ptr);
+        }
+    }
+
+    pub fn set_scale(&self, scale_x: f32, scale_y: f32) {
+        unsafe {
+            SDL_RenderSetScale(self.ptr, scale_x, scale_y);
+        }
+    }
+
+    pub fn set_viewport(&self, rect: Option<SdlRect>) {
+        let ptr = rect.as_ref().map_or(ptr::null(), |r| r as *const SdlRect);
+        unsafe {
+            SDL_RenderSetViewport(self.ptr, ptr);
         }
     }
 

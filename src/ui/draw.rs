@@ -2692,107 +2692,125 @@ pub fn draw_toast(
 
 const WIFI_ICON_SVG: &str = include_str!("../../assets/svg/icons/wifi.svg");
 
-fn top_hud_pill_y(g: &LayoutGeometry) -> i32 {
-    g.header_h + 10
+const EXIT_SHUTTER_MAX_SCALE_DROP: f32 = 0.065;
+const POWEROFF_SHUTTER_MAX_SCALE_DROP: f32 = 0.075;
+const EXIT_SHUTTER_MAX_BAR_FRAC: f32 = 0.11;
+const EXIT_SHUTTER_BASE_DIM: f32 = 0.78;
+const EXIT_SHUTTER_END_DIM_BOOST: f32 = 0.14;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PowerDownShutter {
+    pub scale: f32,
+    pub viewport: SdlRect,
+    pub dim_alpha: u8,
+    pub shutter_px: i32,
+    pub scrim_color: Color,
+    pub bar_color: Color,
 }
 
-fn draw_top_hud_pill_frame(
-    renderer: &SdlRenderer,
-    pill_x: i32,
-    pill_y: i32,
-    pill_w: i32,
-    pill_h: i32,
-    alpha_u8: u8,
-    theme: &Theme,
-) {
-    let radius = pill_h / 2;
-    let shadow_a = ((alpha_u8 as u32 * 44) / 255) as u8;
-    fill_rounded_pill_sdl(
-        renderer,
-        pill_x,
-        pill_y + 2,
-        pill_w,
-        pill_h,
-        radius,
-        Color::rgba(0, 0, 0, shadow_a),
-    );
-
-    let border_a = ((alpha_u8 as u32 * theme.overlay_border.a as u32) / 255) as u8;
-    let bg_a = ((alpha_u8 as u32 * 246) / 255) as u8;
-    fill_rounded_pill_sdl(
-        renderer,
-        pill_x,
-        pill_y,
-        pill_w,
-        pill_h,
-        radius,
-        theme.overlay_border.with_alpha(border_a),
-    );
-    fill_rounded_pill_sdl(
-        renderer,
-        pill_x + 1,
-        pill_y + 1,
-        pill_w - 2,
-        pill_h - 2,
-        (radius - 1).max(0),
-        theme.overlay_bg.with_alpha(bg_a),
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn draw_hold_exit_pill(
-    renderer: &SdlRenderer,
-    text: &mut TextEngine,
-    m: &UiMetrics,
+pub fn compute_power_down_shutter(
     progress: f32,
-    alpha: f32,
-    accent: Color,
+    width: i32,
+    height: i32,
     theme: &Theme,
-) {
-    let alpha_u8 = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
-    if alpha_u8 == 0 {
-        return;
+    full_close: bool,
+) -> Option<PowerDownShutter> {
+    let p = progress.clamp(0.0, 1.0);
+    if p <= 0.005 {
+        return None;
     }
 
-    let g = m.layout(theme);
-    let label = "Hold B to exit";
-    let label_size = g.hint_size;
-    let text_w = text.measure_width(label, label_size);
-    let line_h = text.line_height(label_size);
-    let pill_w = (text_w + 48).max(216).min((g.width - g.pad_x * 2).max(160));
-    let pill_h = (line_h + 26).clamp(44, 54);
-    let pill_x = (g.width - pill_w) / 2;
-    let pill_y = top_hud_pill_y(&g);
+    let max_scale_drop = if full_close {
+        POWEROFF_SHUTTER_MAX_SCALE_DROP
+    } else {
+        EXIT_SHUTTER_MAX_SCALE_DROP
+    };
+    let scale = (1.0 - max_scale_drop * p).max(0.5);
+    let vx = ((width as f32 * (1.0 - scale)) / (2.0 * scale)).round() as i32;
+    let vy = ((height as f32 * (1.0 - scale)) / (2.0 * scale)).round() as i32;
+    let viewport = SdlRect {
+        x: vx,
+        y: vy,
+        w: width,
+        h: height,
+    };
 
-    draw_top_hud_pill_frame(renderer, pill_x, pill_y, pill_w, pill_h, alpha_u8, theme);
+    let dim_alpha = if full_close {
+        (p * 255.0).round().clamp(0.0, 255.0) as u8
+    } else {
+        ((EXIT_SHUTTER_BASE_DIM * p + EXIT_SHUTTER_END_DIM_BOOST * p * p) * 255.0)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
 
-    let fg = theme.text_primary.with_alpha(alpha_u8);
-    let label_y = pill_y + 8;
-    text.draw_ui_centered(renderer, label, g.width / 2, label_y, label_size, fg);
+    let shutter_px = if full_close {
+        let half_h = (height + 1) / 2;
+        let close_frac = (0.16 * p + 0.84 * p * p * p).clamp(0.0, 1.0);
+        (half_h as f32 * close_frac).round() as i32
+    } else {
+        ((height as f32) * EXIT_SHUTTER_MAX_BAR_FRAC * p).round() as i32
+    };
 
-    let track_h = 6;
-    let track_r = track_h / 2;
-    let track_w = (pill_w - 36).max(48);
-    let track_x = pill_x + (pill_w - track_w) / 2;
-    let track_y = pill_y + pill_h - track_h - 9;
-    let track_col = theme
-        .overlay_bg
-        .lerp(theme.text_primary, 0.16)
-        .with_alpha(alpha_u8);
-    fill_rounded_pill_sdl(
-        renderer, track_x, track_y, track_w, track_h, track_r, track_col,
-    );
+    let base_col = if theme.layout == LayoutMode::EditorialInk && theme.is_light {
+        theme.console_outline
+    } else {
+        Color::rgb(6, 7, 8)
+    };
+    let final_col = if full_close && p > 0.80 {
+        base_col.lerp(Color::rgb(0, 0, 0), ((p - 0.80) / 0.20).clamp(0.0, 1.0))
+    } else {
+        base_col
+    };
 
-    let frac = progress.clamp(0.0, 1.0);
-    if frac > 0.005 {
-        let raw_fill_w = ((track_w as f32) * frac).round() as i32;
-        if raw_fill_w > 0 {
-            let fill_w = raw_fill_w.max(track_h).min(track_w);
-            let fill_col = theme.resolved_accent(accent).with_alpha(alpha_u8);
-            fill_rounded_pill_sdl(
-                renderer, track_x, track_y, fill_w, track_h, track_r, fill_col,
-            );
-        }
+    Some(PowerDownShutter {
+        scale,
+        viewport,
+        dim_alpha,
+        shutter_px,
+        scrim_color: final_col,
+        bar_color: final_col,
+    })
+}
+
+pub fn draw_power_down_shutter(
+    renderer: &SdlRenderer,
+    width: i32,
+    height: i32,
+    shutter: PowerDownShutter,
+) {
+    if shutter.dim_alpha > 0 {
+        renderer.fill_rect(
+            SdlRect {
+                x: 0,
+                y: 0,
+                w: width,
+                h: height,
+            },
+            shutter.scrim_color.with_alpha(shutter.dim_alpha),
+        );
+    }
+
+    if shutter.shutter_px > 0 {
+        let top_h = shutter.shutter_px.min(height);
+        renderer.fill_rect(
+            SdlRect {
+                x: 0,
+                y: 0,
+                w: width,
+                h: top_h,
+            },
+            shutter.bar_color,
+        );
+        let bot_y = (height - top_h).max(0);
+        renderer.fill_rect(
+            SdlRect {
+                x: 0,
+                y: bot_y,
+                w: width,
+                h: height - bot_y,
+            },
+            shutter.bar_color,
+        );
     }
 }
 
@@ -4451,5 +4469,34 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
             .rule_bottom_y
             .expect("editorial ink defines bottom rule");
         assert!(well_ink.y + well_ink.h < rule_y);
+    }
+
+    #[test]
+    fn power_down_shutter_scales_and_closes_cleanly_for_exit_and_poweroff() {
+        use crate::config::AppearanceMode;
+        use crate::theme::ThemeRegistry;
+
+        let registry = ThemeRegistry::builtin_only();
+        let std_dark = registry
+            .get(registry.find_index("card-fan"))
+            .resolved_for_appearance(AppearanceMode::Dark);
+        let ink_light = registry
+            .get(registry.find_index("editorial-ink"))
+            .resolved_for_appearance(AppearanceMode::Light);
+
+        assert!(compute_power_down_shutter(0.0, 720, 480, &std_dark, false).is_none());
+
+        let exit_mid = compute_power_down_shutter(0.5, 720, 480, &std_dark, false).unwrap();
+        assert!(exit_mid.scale < 1.0);
+        assert!(exit_mid.shutter_px > 0 && exit_mid.shutter_px < 120);
+        assert!(exit_mid.dim_alpha > 0 && exit_mid.dim_alpha < 255);
+
+        let ink_mid = compute_power_down_shutter(0.5, 720, 480, &ink_light, false).unwrap();
+        assert_eq!(ink_mid.bar_color, ink_light.console_outline);
+
+        let po_end = compute_power_down_shutter(1.0, 720, 480, &ink_light, true).unwrap();
+        assert_eq!(po_end.dim_alpha, 255);
+        assert!(po_end.shutter_px * 2 >= 480);
+        assert_eq!(po_end.bar_color, Color::rgb(0, 0, 0));
     }
 }

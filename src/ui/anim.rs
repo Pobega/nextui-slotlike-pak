@@ -169,8 +169,8 @@ pub const POWEROFF_FADE_OUT_SECS: f32 = 0.55;
 pub const POWEROFF_BLACK_HOLD_SECS: f32 = 0.12;
 
 pub const EXIT_HOLD_SECS: f32 = 0.75;
-pub const EXIT_HINT_TAP_HOLD_SECS: f32 = 1.20;
-pub const EXIT_HINT_FADE_SECS: f32 = 0.25;
+pub const EXIT_TAP_PULSE_SECS: f32 = 0.24;
+const EXIT_TAP_PEAK_PROGRESS: f32 = 0.16;
 const EXIT_HOLD_DRAIN_RATE: f32 = 3.5;
 
 pub const REORDER_HOLD_SECS: f32 = 0.38;
@@ -183,7 +183,8 @@ pub const REORDER_SWAP_SLIDE_SECS: f32 = 0.18;
 pub struct ExitHoldState {
     armed: bool,
     hold_elapsed: f32,
-    hint_timer: f32,
+    tap_pulse_elapsed: f32,
+    tap_pulse_active: bool,
 }
 
 impl ExitHoldState {
@@ -194,7 +195,8 @@ impl ExitHoldState {
     pub fn reset(&mut self) {
         self.armed = false;
         self.hold_elapsed = 0.0;
-        self.hint_timer = 0.0;
+        self.tap_pulse_elapsed = 0.0;
+        self.tap_pulse_active = false;
     }
 
     pub fn cancel_hold(&mut self) {
@@ -205,18 +207,24 @@ impl ExitHoldState {
     pub fn on_press(&mut self) {
         self.armed = true;
         self.hold_elapsed = 0.0;
-        self.hint_timer = EXIT_HINT_TAP_HOLD_SECS + EXIT_HINT_FADE_SECS;
+        self.tap_pulse_elapsed = 0.0;
+        self.tap_pulse_active = true;
     }
 
     pub fn step(&mut self, back_held: bool, dt: f32) -> bool {
+        if self.tap_pulse_active {
+            self.tap_pulse_elapsed += dt;
+            if self.tap_pulse_elapsed >= EXIT_TAP_PULSE_SECS {
+                self.tap_pulse_active = false;
+            }
+        }
+
         if self.armed && back_held {
             self.hold_elapsed = (self.hold_elapsed + dt).min(EXIT_HOLD_SECS);
-            self.hint_timer = EXIT_HINT_TAP_HOLD_SECS + EXIT_HINT_FADE_SECS;
             self.hold_elapsed >= EXIT_HOLD_SECS
         } else {
             self.armed = false;
             self.hold_elapsed = (self.hold_elapsed - dt * EXIT_HOLD_DRAIN_RATE).max(0.0);
-            self.hint_timer = (self.hint_timer - dt).max(0.0);
             false
         }
     }
@@ -225,20 +233,20 @@ impl ExitHoldState {
         (self.hold_elapsed / EXIT_HOLD_SECS).clamp(0.0, 1.0)
     }
 
-    pub fn alpha(&self) -> f32 {
-        if self.armed {
-            1.0
-        } else if self.hint_timer <= 0.0 {
-            0.0
-        } else if self.hint_timer < EXIT_HINT_FADE_SECS {
-            (self.hint_timer / EXIT_HINT_FADE_SECS).clamp(0.0, 1.0)
-        } else {
-            1.0
+    fn tap_recoil(&self) -> f32 {
+        if !self.tap_pulse_active || EXIT_TAP_PULSE_SECS <= 0.0 {
+            return 0.0;
         }
+        let frac = (self.tap_pulse_elapsed / EXIT_TAP_PULSE_SECS).clamp(0.0, 1.0);
+        (frac * std::f32::consts::PI).sin() * EXIT_TAP_PEAK_PROGRESS
+    }
+
+    pub fn visual_progress(&self) -> f32 {
+        self.progress().max(self.tap_recoil())
     }
 
     pub fn is_visible(&self) -> bool {
-        self.alpha() > 0.005
+        self.visual_progress() > 0.005
     }
 }
 
@@ -389,6 +397,21 @@ impl ScreenFade {
 
     pub fn is_powering_off(self) -> bool {
         matches!(self, Self::PowerOff { .. })
+    }
+
+    pub fn power_off_progress(self) -> Option<f32> {
+        match self {
+            Self::PowerOff {
+                elapsed,
+                fade_duration,
+                ..
+            } => Some(if fade_duration <= 0.0 {
+                1.0
+            } else {
+                ease_in_out_cubic((elapsed / fade_duration).clamp(0.0, 1.0))
+            }),
+            Self::None | Self::FadeIn { .. } => None,
+        }
     }
 
     pub fn step(&mut self, dt: f32) -> bool {
@@ -687,8 +710,13 @@ mod tests {
         let mut fade = ScreenFade::power_off();
         assert!(fade.is_powering_off());
         assert_eq!(fade.overlay_alpha(), 0);
-        assert!(!fade.step(POWEROFF_FADE_OUT_SECS));
+        assert_eq!(fade.power_off_progress(), Some(0.0));
+        assert!(!fade.step(POWEROFF_FADE_OUT_SECS * 0.5));
+        let mid = fade.power_off_progress().unwrap();
+        assert!(mid > 0.0 && mid < 1.0);
+        assert!(!fade.step(POWEROFF_FADE_OUT_SECS * 0.5));
         assert_eq!(fade.overlay_alpha(), 255);
+        assert_eq!(fade.power_off_progress(), Some(1.0));
         assert!(!fade.step(POWEROFF_BLACK_HOLD_SECS * 0.5));
         assert_eq!(fade.overlay_alpha(), 255);
         assert!(fade.step(POWEROFF_BLACK_HOLD_SECS));
@@ -822,29 +850,32 @@ mod tests {
     }
 
     #[test]
-    fn exit_hold_requires_arming_and_shows_tap_hint_before_fading() {
+    fn exit_hold_requires_arming_and_pulses_recoil_on_quick_tap() {
         let mut hold = ExitHoldState::new();
         assert!(!hold.step(true, 1.0));
         assert!(!hold.is_visible());
         assert_eq!(hold.progress(), 0.0);
 
         hold.on_press();
+        assert!(!hold.step(false, EXIT_TAP_PULSE_SECS * 0.5));
         assert!(hold.is_visible());
+        assert!(hold.visual_progress() > 0.08);
+        assert_eq!(hold.progress(), 0.0);
+
+        assert!(!hold.step(false, EXIT_TAP_PULSE_SECS));
+        assert!(!hold.is_visible());
+        assert_eq!(hold.visual_progress(), 0.0);
+
+        hold.on_press();
         assert!(!hold.step(true, EXIT_HOLD_SECS * 0.4));
         assert!(hold.progress() > 0.35 && hold.progress() < 0.45);
-        assert_eq!(hold.alpha(), 1.0);
+        assert!(hold.is_visible());
 
         assert!(!hold.step(false, 0.05));
-        assert!(hold.is_visible());
-        assert_eq!(hold.alpha(), 1.0);
         assert!(hold.progress() < 0.4);
-
-        assert!(!hold.step(false, EXIT_HINT_TAP_HOLD_SECS));
-        assert!(hold.alpha() > 0.0 && hold.alpha() < 1.0);
-
-        assert!(!hold.step(false, EXIT_HINT_FADE_SECS));
-        assert!(!hold.is_visible());
+        assert!(!hold.step(false, 0.5));
         assert_eq!(hold.progress(), 0.0);
+        assert!(!hold.is_visible());
 
         hold.on_press();
         assert!(hold.step(true, EXIT_HOLD_SECS));

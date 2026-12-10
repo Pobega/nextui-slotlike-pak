@@ -42,14 +42,14 @@ use crate::ui::anim::{
     CASE_OPEN_HINGE_FRAC, PRINTER_FEED_PRINT_SECS, PRINT_ADMIRE_END_S, PRINT_APPLY_END_S,
 };
 use crate::ui::draw::{
-    clamshell_disc_on_spindle, clamshell_lid_angle_deg, console_led_active, console_rise_progress,
-    draw_backdrop, draw_carousel, draw_clamshell_lid_back, draw_clamshell_lid_front,
-    draw_clamshell_spindle_cap, draw_console_back, draw_console_front, draw_empty_state,
-    draw_focus_caption, draw_hardware_osd, draw_header, draw_hold_exit_pill,
-    draw_label_printer_workbench, draw_menu_overlay, draw_overlay_footer_hints,
-    draw_picker_overlay, draw_psp_umd_door, draw_shelf_bottom_rule, draw_toast,
-    umd_door_close_progress, ErrorSheet, FlyingStickerView, ShelfReorderView, SystemStatus,
-    TitlePickerSheet, UiMetrics, WifiStatus, WorkbenchView,
+    clamshell_disc_on_spindle, clamshell_lid_angle_deg, compute_power_down_shutter,
+    console_led_active, console_rise_progress, draw_backdrop, draw_carousel,
+    draw_clamshell_lid_back, draw_clamshell_lid_front, draw_clamshell_spindle_cap,
+    draw_console_back, draw_console_front, draw_empty_state, draw_focus_caption, draw_hardware_osd,
+    draw_header, draw_label_printer_workbench, draw_menu_overlay, draw_overlay_footer_hints,
+    draw_picker_overlay, draw_power_down_shutter, draw_psp_umd_door, draw_shelf_bottom_rule,
+    draw_toast, umd_door_close_progress, ErrorSheet, FlyingStickerView, ShelfReorderView,
+    SystemStatus, TitlePickerSheet, UiMetrics, WifiStatus, WorkbenchView,
 };
 
 const FRAME_BUDGET_MS: u32 = 16;
@@ -1520,6 +1520,32 @@ fn render_frame(
     let style = active_style(&app.collection, app.game_idx);
     let theme = app.current_theme();
 
+    let shutter = if let Some(p) = app.screen_fade.power_off_progress() {
+        compute_power_down_shutter(p, m.width, m.height, theme, true)
+    } else if matches!(app.overlay, OverlayMode::None)
+        && !app.insert_phase.is_busy()
+        && app.reorder_anim.lift_progress() <= 0.005
+        && app.exit_hold.is_visible()
+    {
+        compute_power_down_shutter(
+            app.exit_hold.visual_progress(),
+            m.width,
+            m.height,
+            theme,
+            false,
+        )
+    } else {
+        None
+    };
+
+    if let Some(sh) = shutter {
+        if sh.scale < 0.999 {
+            renderer.clear(sh.bar_color);
+            renderer.set_scale(sh.scale, sh.scale);
+            renderer.set_viewport(Some(sh.viewport));
+        }
+    }
+
     draw_backdrop(renderer, art_cache, m, theme, &app.backdrop);
 
     draw_header(renderer, text, art_cache, m, &app.status, theme);
@@ -1614,21 +1640,6 @@ fn render_frame(
                 app.game_idx,
                 app.collection.games.len(),
                 app.insert_phase,
-                theme,
-            );
-        }
-
-        if reorder_view.lift_progress <= 0.005
-            && app.exit_hold.is_visible()
-            && !app.insert_phase.is_busy()
-        {
-            draw_hold_exit_pill(
-                renderer,
-                text,
-                m,
-                app.exit_hold.progress(),
-                app.exit_hold.alpha(),
-                style.accent_color,
                 theme,
             );
         }
@@ -1791,17 +1802,23 @@ fn render_frame(
         draw_hardware_osd(renderer, art_cache, m, &view, theme);
     }
 
-    let fade_alpha = app.screen_fade.overlay_alpha();
-    if fade_alpha > 0 {
-        renderer.fill_rect(
-            SdlRect {
-                x: 0,
-                y: 0,
-                w: m.width,
-                h: m.height,
-            },
-            Color::rgba(0, 0, 0, fade_alpha),
-        );
+    if let Some(sh) = shutter {
+        renderer.set_viewport(None);
+        renderer.set_scale(1.0, 1.0);
+        draw_power_down_shutter(renderer, m.width, m.height, sh);
+    } else if !app.screen_fade.is_powering_off() {
+        let fade_alpha = app.screen_fade.overlay_alpha();
+        if fade_alpha > 0 {
+            renderer.fill_rect(
+                SdlRect {
+                    x: 0,
+                    y: 0,
+                    w: m.width,
+                    h: m.height,
+                },
+                Color::rgba(0, 0, 0, fade_alpha),
+            );
+        }
     }
 }
 
