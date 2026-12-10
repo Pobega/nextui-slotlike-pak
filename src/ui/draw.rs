@@ -3058,7 +3058,8 @@ pub fn draw_menu_overlay(
         text,
         m,
         title,
-        items,
+        items.len(),
+        |idx| std::borrow::Cow::Borrowed(items[idx].as_str()),
         None,
         selected,
         false,
@@ -3086,7 +3087,8 @@ pub fn draw_picker_overlay(
         text,
         m,
         title,
-        items,
+        items.len(),
+        |idx| std::borrow::Cow::Borrowed(items[idx].as_str()),
         tags,
         selected,
         true,
@@ -3097,12 +3099,67 @@ pub fn draw_picker_overlay(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_fullscreen_list(
+pub fn draw_game_picker_overlay(
     renderer: &SdlRenderer,
     text: &mut TextEngine,
     m: &UiMetrics,
     title: &str,
-    items: &[String],
+    games: &[GameEntry],
+    tags: &[Option<String>],
+    on_shelf: &std::collections::HashSet<String>,
+    selected: usize,
+    empty_msg: &str,
+    theme: &Theme,
+    system_accent: Color,
+) {
+    draw_fullscreen_list(
+        renderer,
+        text,
+        m,
+        title,
+        games.len(),
+        |idx| {
+            let game = &games[idx];
+            if on_shelf.contains(&game.rel_path) {
+                std::borrow::Cow::Owned(format!("[+] {}", game.title))
+            } else {
+                std::borrow::Cow::Owned(format!("    {}", game.title))
+            }
+        },
+        Some(tags),
+        selected,
+        true,
+        empty_msg,
+        theme,
+        system_accent,
+    );
+}
+
+pub fn compute_list_window(
+    total: usize,
+    selected: usize,
+    visible: usize,
+) -> std::ops::Range<usize> {
+    if total == 0 || visible == 0 {
+        return 0..0;
+    }
+    let max_top = total.saturating_sub(visible);
+    let scroll_top = selected
+        .min(total - 1)
+        .saturating_sub(visible / 2)
+        .min(max_top);
+    let end = (scroll_top + visible).min(total);
+    scroll_top..end
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_fullscreen_list<'a>(
+    renderer: &SdlRenderer,
+    text: &mut TextEngine,
+    m: &UiMetrics,
+    title: &str,
+    item_count: usize,
+    mut row_label: impl FnMut(usize) -> std::borrow::Cow<'a, str>,
     tags: Option<&[Option<String>]>,
     selected: usize,
     show_counter: bool,
@@ -3125,8 +3182,8 @@ fn draw_fullscreen_list(
     let section_y = g.header_h + 6;
     let title_h = text.line_height(g.title_size);
 
-    let counter_w = if show_counter && !items.is_empty() {
-        let pos_label = format!("{}/{}", selected + 1, items.len());
+    let counter_w = if show_counter && item_count > 0 {
+        let pos_label = format!("{}/{}", selected + 1, item_count);
         let pw = text.measure_width(&pos_label, g.hint_size);
         let counter_y = section_y + (title_h - text.line_height(g.hint_size)) / 2;
         text.draw_ui(
@@ -3172,7 +3229,7 @@ fn draw_fullscreen_list(
     let list_h = (footer_top - list_y).max(row_h);
     let visible = (list_h / row_h).max(1) as usize;
 
-    if items.is_empty() {
+    if item_count == 0 {
         if !empty_msg.is_empty() {
             let clipped = text.truncate_to_width(empty_msg, menu_size, g.width - g.pad_x * 2);
             text.draw_ui_centered(
@@ -3187,10 +3244,10 @@ fn draw_fullscreen_list(
         return;
     }
 
-    let max_top = items.len().saturating_sub(visible);
-    let scroll_top = selected.saturating_sub(visible / 2).min(max_top);
-    let end = (scroll_top + visible).min(items.len());
-    let has_scrollbar = items.len() > visible;
+    let max_top = item_count.saturating_sub(visible);
+    let window = compute_list_window(item_count, selected, visible);
+    let scroll_top = window.start;
+    let has_scrollbar = item_count > visible;
 
     let pill_x = (g.pad_x - PILL_INSET_X).max(4);
     let pill_right = (g.width - g.pad_x + PILL_INSET_X).min(g.width - 4);
@@ -3205,7 +3262,7 @@ fn draw_fullscreen_list(
     let sel_fill = theme.resolved_accent(system_accent);
     let sel_text = contrast_text_for(sel_fill);
 
-    for (vis_i, idx) in (scroll_top..end).enumerate() {
+    for (vis_i, idx) in window.enumerate() {
         let ry = list_y + (vis_i as i32) * row_h;
         let is_sel = idx == selected;
         if is_sel {
@@ -3248,7 +3305,8 @@ fn draw_fullscreen_list(
         } else {
             max_item_w
         };
-        let clipped = text.truncate_to_width(&items[idx], menu_size, label_max_w);
+        let label = row_label(idx);
+        let clipped = text.truncate_to_width(&label, menu_size, label_max_w);
         text.draw_ui(
             renderer,
             &clipped,
@@ -3271,7 +3329,7 @@ fn draw_fullscreen_list(
             },
             theme.rule_color.with_alpha(120),
         );
-        let thumb_h = ((track_h * visible as i32) / items.len() as i32).max(16);
+        let thumb_h = ((track_h * visible as i32) / item_count as i32).max(16);
         let travel = (track_h - thumb_h).max(0);
         let thumb_y = list_y
             + 2
@@ -4630,5 +4688,15 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
         assert_eq!(settled.y + settled.h, 480 - TOAST_BOTTOM_MARGIN_PX);
         assert!(settled.x >= metrics.pad_x);
         assert!(settled.x + settled.w <= metrics.width - metrics.pad_x);
+    }
+
+    #[test]
+    fn compute_list_window_only_covers_visible_slice_for_large_lists() {
+        assert_eq!(compute_list_window(0, 0, 10), 0..0);
+        let mid = compute_list_window(3500, 1750, 9);
+        assert_eq!(mid.len(), 9);
+        assert!(mid.contains(&1750));
+        let end = compute_list_window(3500, 3499, 9);
+        assert_eq!(end, 3491..3500);
     }
 }

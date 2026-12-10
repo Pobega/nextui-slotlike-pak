@@ -44,6 +44,95 @@ pub struct SystemFolder {
     pub emu_path: PathBuf,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EntryKind {
+    Dir,
+    File,
+    Other,
+}
+
+fn entry_kind(entry: &fs::DirEntry) -> EntryKind {
+    match entry.file_type() {
+        Ok(ft) if ft.is_dir() => EntryKind::Dir,
+        Ok(ft) if ft.is_file() => EntryKind::File,
+        Ok(ft) if ft.is_symlink() => {
+            let path = entry.path();
+            if path.is_dir() {
+                EntryKind::Dir
+            } else if path.is_file() {
+                EntryKind::File
+            } else {
+                EntryKind::Other
+            }
+        }
+        Ok(_) => EntryKind::Other,
+        Err(_) => {
+            let path = entry.path();
+            if path.is_dir() {
+                EntryKind::Dir
+            } else if path.is_file() {
+                EntryKind::File
+            } else {
+                EntryKind::Other
+            }
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct MediaDirIndex {
+    media_files: HashSet<String>,
+    imgs_files: HashSet<String>,
+}
+
+impl MediaDirIndex {
+    fn scan(base_dir: &Path) -> Self {
+        Self {
+            media_files: read_regular_filenames(&base_dir.join(".media")),
+            imgs_files: read_regular_filenames(&base_dir.join("Imgs")),
+        }
+    }
+
+    fn resolve(&self, base_dir: &Path, stem: &str, filename: &str) -> Option<PathBuf> {
+        let dot_media = base_dir.join(".media");
+        for cand in [
+            format!("{stem}.png"),
+            format!("{stem}.jpg"),
+            format!("{stem}.jpeg"),
+            format!("{filename}.png"),
+        ] {
+            if self.media_files.contains(&cand) {
+                return Some(dot_media.join(cand));
+            }
+        }
+        let img_name = format!("{stem}.png");
+        if self.imgs_files.contains(&img_name) {
+            return Some(base_dir.join("Imgs").join(img_name));
+        }
+        None
+    }
+}
+
+fn read_regular_filenames(dir: &Path) -> HashSet<String> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return HashSet::new();
+    };
+    let mut names = HashSet::new();
+    for entry in entries.flatten() {
+        if entry_kind(&entry) == EntryKind::File {
+            if let Ok(name) = entry.file_name().into_string() {
+                names.insert(name);
+            }
+        }
+    }
+    names
+}
+
+enum BoxartMode<'a> {
+    Skip,
+    Indexed(&'a mut HashMap<PathBuf, MediaDirIndex>),
+}
+
 pub fn load_collection(
     paths: &NextUiPaths,
     collection_name: &str,
@@ -63,6 +152,7 @@ pub fn load_collection(
 
     let mut seen: HashSet<String> = HashSet::new();
     let mut sys_map_cache: HashMap<PathBuf, HashMap<String, String>> = HashMap::new();
+    let mut media_cache: HashMap<PathBuf, MediaDirIndex> = HashMap::new();
 
     for line in raw.lines() {
         let trimmed = line.trim();
@@ -120,6 +210,7 @@ pub fn load_collection(
             dir_map,
             subfolder_name.as_deref(),
             line_alias,
+            BoxartMode::Indexed(&mut media_cache),
         ) else {
             continue;
         };
@@ -240,8 +331,7 @@ pub fn list_rom_systems(paths: &NextUiPaths, mock_emus: bool) -> Vec<SystemFolde
 
     let mut systems = Vec::new();
     for entry in entries.flatten() {
-        let dir = entry.path();
-        if !dir.is_dir() {
+        if entry_kind(&entry) != EntryKind::Dir {
             continue;
         }
         let folder_name = entry.file_name().to_string_lossy().into_owned();
@@ -254,6 +344,7 @@ pub fn list_rom_systems(paths: &NextUiPaths, mock_emus: bool) -> Vec<SystemFolde
         let Some(emu_path) = resolve_emulator_path(paths, &tag, mock_emus) else {
             continue;
         };
+        let dir = entry.path();
         if !folder_has_playable_files(&dir) {
             continue;
         }
@@ -273,18 +364,19 @@ fn folder_has_playable_files(dir: &Path) -> bool {
         return false;
     };
     for entry in entries.flatten() {
-        let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         if is_hidden_name(&name) {
             continue;
         }
-        if path.is_file() && !is_ignored_asset(&name) {
-            return true;
-        }
-        if path.is_dir()
-            && (find_subfolder_m3u(&path).is_some() || dir_has_direct_playable_file(&path))
-        {
-            return true;
+        match entry_kind(&entry) {
+            EntryKind::File if !is_ignored_asset(&name) => return true,
+            EntryKind::Dir => {
+                let path = entry.path();
+                if find_subfolder_m3u(&path).is_some() || dir_has_direct_playable_file(&path) {
+                    return true;
+                }
+            }
+            _ => {}
         }
     }
     false
@@ -295,9 +387,11 @@ fn dir_has_direct_playable_file(dir: &Path) -> bool {
         return false;
     };
     for entry in entries.flatten() {
-        let path = entry.path();
+        if entry_kind(&entry) != EntryKind::File {
+            continue;
+        }
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !is_hidden_name(&name) && path.is_file() && !is_ignored_asset(&name) {
+        if !is_hidden_name(&name) && !is_ignored_asset(&name) {
             return true;
         }
     }
@@ -315,28 +409,32 @@ pub fn scan_system_games(paths: &NextUiPaths, system: &SystemFolder) -> Vec<Game
     };
 
     for entry in entries.flatten() {
-        let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         if is_hidden_name(&name) {
             continue;
         }
-        if path.is_dir() {
-            if let Some(m3u_path) = find_subfolder_m3u(&path) {
-                collect_m3u_discs(&m3u_path, &mut hidden_disc_paths);
-                candidate_paths.push((m3u_path, Some(name)));
+        match entry_kind(&entry) {
+            EntryKind::Dir => {
+                let path = entry.path();
+                if let Some(m3u_path) = find_subfolder_m3u(&path) {
+                    collect_m3u_discs(&m3u_path, &mut hidden_disc_paths);
+                    candidate_paths.push((m3u_path, Some(name)));
+                }
             }
-            continue;
+            EntryKind::File => {
+                if is_ignored_asset(&name) {
+                    continue;
+                }
+                let path = entry.path();
+                if has_extension_ci(&path, "m3u") {
+                    collect_m3u_discs(&path, &mut hidden_disc_paths);
+                } else if has_extension_ci(&path, "cue") {
+                    cue_files.push(path.clone());
+                }
+                candidate_paths.push((path, None));
+            }
+            EntryKind::Other => {}
         }
-        if !path.is_file() || is_ignored_asset(&name) {
-            continue;
-        }
-        let ext = extension_lower(&path);
-        if ext == "m3u" {
-            collect_m3u_discs(&path, &mut hidden_disc_paths);
-        } else if ext == "cue" {
-            cue_files.push(path.clone());
-        }
-        candidate_paths.push((path, None));
     }
 
     for cue in &cue_files {
@@ -358,6 +456,7 @@ pub fn scan_system_games(paths: &NextUiPaths, system: &SystemFolder) -> Vec<Game
             &dir_map,
             subfolder_name.as_deref(),
             None,
+            BoxartMode::Skip,
         ) {
             games.push(entry);
         }
@@ -469,6 +568,7 @@ fn build_game_entry(
     dir_map: &HashMap<String, String>,
     subfolder_name: Option<&str>,
     fallback_alias: Option<&str>,
+    boxart_mode: BoxartMode<'_>,
 ) -> Option<GameEntry> {
     let file_name = rom_path
         .file_name()
@@ -500,7 +600,12 @@ fn build_game_entry(
         .clone()
         .unwrap_or_else(|| clean_display_title(&file_name));
     let rel_path = make_rel_path(&paths.sdcard, rom_path);
-    let boxart_path = resolve_boxart(rom_path, Some(sys_dir));
+    let boxart_path = match boxart_mode {
+        BoxartMode::Skip => None,
+        BoxartMode::Indexed(media_cache) => {
+            resolve_boxart_indexed(rom_path, Some(sys_dir), media_cache)
+        }
+    };
 
     Some(GameEntry {
         id: rel_path.clone(),
@@ -581,17 +686,21 @@ pub fn clean_display_title(filename: &str) -> String {
 }
 
 pub fn picker_disambiguation_tags(games: &[GameEntry]) -> Vec<Option<String>> {
-    let mut title_counts: HashMap<String, usize> = HashMap::new();
-    for game in games {
-        *title_counts
-            .entry(game.title.to_ascii_lowercase())
-            .or_default() += 1;
-    }
+    let mut title_counts: HashMap<String, usize> = HashMap::with_capacity(games.len());
+    let lower_titles: Vec<String> = games
+        .iter()
+        .map(|game| {
+            let lower = game.title.to_ascii_lowercase();
+            *title_counts.entry(lower.clone()).or_default() += 1;
+            lower
+        })
+        .collect();
 
     games
         .iter()
-        .map(|game| {
-            if title_counts[&game.title.to_ascii_lowercase()] < 2 {
+        .zip(lower_titles)
+        .map(|(game, lower)| {
+            if title_counts.get(&lower).copied().unwrap_or(0) < 2 {
                 return None;
             }
             let tags = split_display_title_and_tags(&game.raw_name).1;
@@ -641,6 +750,33 @@ pub fn resolve_boxart(rom_path: &Path, system_dir: Option<&Path>) -> Option<Path
     if let Some(sys_dir) = system_dir {
         if sys_dir != rom_dir {
             return probe_media_dir(sys_dir, &stem, &filename);
+        }
+    }
+    None
+}
+
+fn resolve_boxart_indexed(
+    rom_path: &Path,
+    system_dir: Option<&Path>,
+    media_cache: &mut HashMap<PathBuf, MediaDirIndex>,
+) -> Option<PathBuf> {
+    let rom_dir = rom_path.parent()?;
+    let filename = rom_path.file_name()?.to_string_lossy();
+    let stem = rom_path.file_stem()?.to_string_lossy();
+
+    let rom_index = media_cache
+        .entry(rom_dir.to_path_buf())
+        .or_insert_with(|| MediaDirIndex::scan(rom_dir));
+    if let Some(found) = rom_index.resolve(rom_dir, &stem, &filename) {
+        return Some(found);
+    }
+
+    if let Some(sys_dir) = system_dir {
+        if sys_dir != rom_dir {
+            let sys_index = media_cache
+                .entry(sys_dir.to_path_buf())
+                .or_insert_with(|| MediaDirIndex::scan(sys_dir));
+            return sys_index.resolve(sys_dir, &stem, &filename);
         }
     }
     None
@@ -741,7 +877,7 @@ pub fn bump_recent(recent_path: &Path, rel_path: &str, alias: Option<&str>) -> i
 }
 
 pub fn resolve_launch_rom_path(rom_path: &Path) -> PathBuf {
-    if extension_lower(rom_path) != "m3u" {
+    if !has_extension_ci(rom_path, "m3u") {
         return rom_path.to_path_buf();
     }
     let Ok(raw) = fs::read_to_string(rom_path) else {
@@ -857,8 +993,13 @@ fn find_subfolder_m3u(dir: &Path) -> Option<PathBuf> {
     let entries = fs::read_dir(dir).ok()?;
     let mut m3us: Vec<PathBuf> = entries
         .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_file() && extension_lower(p) == "m3u")
+        .filter_map(|e| {
+            if entry_kind(&e) != EntryKind::File {
+                return None;
+            }
+            let p = e.path();
+            has_extension_ci(&p, "m3u").then_some(p)
+        })
         .collect();
     m3us.sort();
     m3us.into_iter().next()
@@ -912,19 +1053,18 @@ fn is_hidden_name(name: &str) -> bool {
 }
 
 fn is_ignored_asset(name: &str) -> bool {
-    let ext = Path::new(name)
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_default();
-    IGNORED_ASSET_EXTENSIONS.contains(&ext.as_str())
+    let Some(ext) = Path::new(name).extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+    IGNORED_ASSET_EXTENSIONS
+        .iter()
+        .any(|&ignored| ext.eq_ignore_ascii_case(ignored))
 }
 
-fn extension_lower(path: &Path) -> String {
+fn has_extension_ci(path: &Path, target: &str) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_default()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(target))
 }
 
 pub fn natural_cmp(a: &str, b: &str) -> Ordering {
@@ -972,5 +1112,51 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn media_dir_index_matches_resolve_boxart_priority() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!("slotlike-media-idx-{nanos}"));
+        let sys_dir = root.join("Roms/Game Boy (GB)");
+        fs::create_dir_all(sys_dir.join(".media")).unwrap();
+        fs::create_dir_all(sys_dir.join("Imgs")).unwrap();
+        let rom = sys_dir.join("Mario.gb");
+        fs::write(&rom, b"rom").unwrap();
+        let imgs = sys_dir.join("Imgs/Mario.png");
+        fs::write(&imgs, b"img").unwrap();
+
+        let mut cache = HashMap::new();
+        assert_eq!(
+            resolve_boxart_indexed(&rom, Some(&sys_dir), &mut cache),
+            Some(imgs)
+        );
+
+        let full_png = sys_dir.join(".media/Mario.gb.png");
+        fs::write(&full_png, b"full").unwrap();
+        cache.clear();
+        assert_eq!(
+            resolve_boxart_indexed(&rom, Some(&sys_dir), &mut cache),
+            Some(full_png)
+        );
+
+        let stem_png = sys_dir.join(".media/Mario.png");
+        fs::write(&stem_png, b"stem").unwrap();
+        cache.clear();
+        assert_eq!(
+            resolve_boxart_indexed(&rom, Some(&sys_dir), &mut cache),
+            Some(stem_png)
+        );
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

@@ -291,6 +291,64 @@ fn lists_rom_systems_and_scans_single_system_on_demand() {
 }
 
 #[test]
+fn large_library_scan_skips_boxart_probes_and_sorts_cleanly() {
+    let sd = TempSd::new("large_lib");
+    let paths = sd.paths();
+    sd.touch("Emus/h700/GBA.pak/launch.sh", b"#!/bin/sh\n");
+
+    let mut collection_body = String::new();
+    for idx in 1..=3500usize {
+        let name = if idx == 42 {
+            "Advance Wars (EU).gba".to_string()
+        } else if idx == 43 {
+            "Advance Wars (USA).gba".to_string()
+        } else {
+            format!("Game {idx:04} (USA).gba")
+        };
+        sd.touch(&format!("Roms/Game Boy Advance (GBA)/{name}"), b"rom");
+        if idx == 1 || idx == 3500 {
+            collection_body.push_str(&format!("/Roms/Game Boy Advance (GBA)/{name}\n"));
+        }
+    }
+    let expected_first_art = sd.touch(
+        "Roms/Game Boy Advance (GBA)/.media/Game 0001 (USA).png",
+        b"art1",
+    );
+    let expected_last_art = sd.touch(
+        "Roms/Game Boy Advance (GBA)/.media/Game 3500 (USA).png",
+        b"art2",
+    );
+    sd.touch("Collections/Slotlike.txt", collection_body.as_bytes());
+
+    let started = std::time::Instant::now();
+    let systems = list_rom_systems(&paths, false);
+    assert_eq!(systems.len(), 1);
+    let games = scan_system_games(&paths, &systems[0]);
+    let tags = nextui_slotlike::library::picker_disambiguation_tags(&games);
+    let elapsed = started.elapsed();
+    eprintln!("large_library_scan (3500 ROMs): {elapsed:?}");
+
+    assert_eq!(games.len(), 3500);
+    assert_eq!(tags.len(), 3500);
+    assert!(games.iter().all(|g| g.boxart_path.is_none()));
+    assert_eq!(games[0].title, "Advance Wars");
+    assert_eq!(games[1].title, "Advance Wars");
+    assert_eq!(tags[0].as_deref(), Some("(EU)"));
+    assert_eq!(tags[1].as_deref(), Some("(USA)"));
+    assert_eq!(games[3499].title, "Game 3500");
+    assert!(
+        elapsed.as_secs_f32() < 3.0,
+        "3500-game scan took {:?}",
+        elapsed
+    );
+
+    let shelf = load_collection(&paths, "Slotlike", false);
+    assert_eq!(shelf.games.len(), 2);
+    assert_eq!(shelf.games[0].boxart_path, Some(expected_first_art));
+    assert_eq!(shelf.games[1].boxart_path, Some(expected_last_art));
+}
+
+#[test]
 fn resolves_boxart_in_priority_order() {
     let sd = TempSd::new("boxart");
     let rom = sd.touch("Roms/Game Boy (GB)/Mario.gb", b"rom");

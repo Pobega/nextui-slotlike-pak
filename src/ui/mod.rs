@@ -46,11 +46,12 @@ use crate::ui::draw::{
     clamshell_disc_on_spindle, clamshell_lid_angle_deg, compute_power_down_shutter,
     console_led_active, console_rise_progress, draw_backdrop, draw_carousel,
     draw_clamshell_lid_back, draw_clamshell_lid_front, draw_clamshell_spindle_cap,
-    draw_console_back, draw_console_front, draw_empty_state, draw_focus_caption, draw_hardware_osd,
-    draw_header, draw_label_printer_workbench, draw_menu_overlay, draw_overlay_footer_hints,
-    draw_picker_overlay, draw_power_down_shutter, draw_psp_umd_door, draw_shelf_bottom_rule,
-    draw_toast, umd_door_close_progress, ErrorSheet, FlyingStickerView, ShelfReorderView,
-    SystemStatus, TitlePickerSheet, UiMetrics, WifiStatus, WorkbenchView,
+    draw_console_back, draw_console_front, draw_empty_state, draw_focus_caption,
+    draw_game_picker_overlay, draw_hardware_osd, draw_header, draw_label_printer_workbench,
+    draw_menu_overlay, draw_overlay_footer_hints, draw_picker_overlay, draw_power_down_shutter,
+    draw_psp_umd_door, draw_shelf_bottom_rule, draw_toast, umd_door_close_progress, ErrorSheet,
+    FlyingStickerView, ShelfReorderView, SystemStatus, TitlePickerSheet, UiMetrics, WifiStatus,
+    WorkbenchView,
 };
 
 const FRAME_BUDGET_MS: u32 = 16;
@@ -172,6 +173,7 @@ enum OverlayMode {
         sys_idx: usize,
         games: Vec<GameEntry>,
         tags: Vec<Option<String>>,
+        on_shelf: HashSet<String>,
         idx: usize,
     },
     LabelPrinter(Box<LabelPrinterState>),
@@ -742,6 +744,12 @@ fn handle_pick_system_input(app: &mut AppState, frame: &InputFrame, sfx: &mut So
         let sys_idx = *idx;
         let games = scan_system_games(&app.paths, &systems[sys_idx]);
         let tags = picker_disambiguation_tags(&games);
+        let on_shelf: HashSet<String> = app
+            .collection
+            .games
+            .iter()
+            .map(|g| g.rel_path.clone())
+            .collect();
         let OverlayMode::PickSystem { systems, .. } =
             std::mem::replace(&mut app.overlay, OverlayMode::None)
         else {
@@ -753,6 +761,7 @@ fn handle_pick_system_input(app: &mut AppState, frame: &InputFrame, sfx: &mut So
             sys_idx,
             games,
             tags,
+            on_shelf,
             idx: 0,
         };
     }
@@ -1085,6 +1094,13 @@ fn toggle_game_in_collection(app: &mut AppState, rel_path: &str, sfx: &SoundBank
                     Some(rel_path)
                 },
             );
+            if let OverlayMode::PickGame { on_shelf, .. } = &mut app.overlay {
+                if already_on_shelf {
+                    on_shelf.remove(rel_path);
+                } else {
+                    on_shelf.insert(rel_path.to_string());
+                }
+            }
             sfx.play(SoundEffect::Toggle);
         }
         Err(e) => {
@@ -1768,35 +1784,21 @@ fn render_frame(
                 sys_idx,
                 games,
                 tags,
+                on_shelf,
                 idx,
             } => {
-                let on_shelf: HashSet<&str> = app
-                    .collection
-                    .games
-                    .iter()
-                    .map(|g| g.rel_path.as_str())
-                    .collect();
-                let items: Vec<String> = games
-                    .iter()
-                    .map(|g| {
-                        if on_shelf.contains(g.rel_path.as_str()) {
-                            format!("[+] {}", g.title)
-                        } else {
-                            format!("    {}", g.title)
-                        }
-                    })
-                    .collect();
                 let sys_name = systems
                     .get(*sys_idx)
                     .map(|s| s.name.as_str())
                     .unwrap_or("Games");
-                draw_picker_overlay(
+                draw_game_picker_overlay(
                     renderer,
                     text,
                     m,
                     sys_name,
-                    &items,
-                    Some(tags),
+                    games,
+                    tags,
+                    on_shelf,
                     *idx,
                     "No games found in this folder",
                     theme,
