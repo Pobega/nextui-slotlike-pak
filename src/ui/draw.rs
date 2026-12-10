@@ -452,10 +452,10 @@ pub fn console_rise_progress(phase: InsertPhase) -> f32 {
             ..
         } => {
             let p = normalized_progress(elapsed, total);
-            if p < 0.74 {
+            if p < 0.68 {
                 1.0
             } else {
-                1.0 - ease_in_cubic((p - 0.74) / 0.26)
+                1.0 - ease_in_cubic(((p - 0.68) / 0.26).clamp(0.0, 1.0))
             }
         }
     }
@@ -528,14 +528,14 @@ pub fn clamshell_lid_angle_deg(phase: InsertPhase) -> f32 {
             ..
         } => {
             let p = normalized_progress(elapsed, total);
-            if p < 0.18 {
-                CLAMSHELL_OPEN_ANGLE_DEG * ease_out_cubic((p / 0.18).clamp(0.0, 1.0))
-            } else if p < 0.56 {
+            if p < 0.16 {
+                CLAMSHELL_OPEN_ANGLE_DEG * ease_out_cubic((p / 0.16).clamp(0.0, 1.0))
+            } else if p < 0.50 {
                 CLAMSHELL_OPEN_ANGLE_DEG
-            } else if p >= 0.74 {
+            } else if p >= 0.68 {
                 0.0
             } else {
-                let k = ease_in_cubic(((p - 0.56) / 0.18).clamp(0.0, 1.0));
+                let k = ease_in_cubic(((p - 0.50) / 0.18).clamp(0.0, 1.0));
                 CLAMSHELL_OPEN_ANGLE_DEG * (1.0 - k)
             }
         }
@@ -550,7 +550,7 @@ pub fn clamshell_disc_on_spindle(phase: InsertPhase) -> bool {
             elapsed,
             total,
             ..
-        } => normalized_progress(elapsed, total) >= 0.68,
+        } => normalized_progress(elapsed, total) >= 0.70,
         InsertPhase::PreviewHold {
             kind: LaunchAnimKind::Disc,
             ..
@@ -560,7 +560,7 @@ pub fn clamshell_disc_on_spindle(phase: InsertPhase) -> bool {
             elapsed,
             total,
             ..
-        } => normalized_progress(elapsed, total) < 0.20,
+        } => normalized_progress(elapsed, total) < 0.16,
         _ => false,
     }
 }
@@ -1722,28 +1722,23 @@ fn compute_clamshell_disc_anim_pose(
             };
             let neighbor_alpha = (1.0 - p * 3.4).clamp(0.0, 1.0);
             let open_k = ease_out_cubic((p / 0.28).clamp(0.0, 1.0));
-            let case_alpha = if p < 0.28 {
+            let case_alpha = if p < 0.30 {
                 1.0
             } else if p < 0.44 {
-                1.0 - ease_out_cubic((p - 0.28) / 0.16)
+                1.0 - ease_out_cubic((p - 0.30) / 0.14)
             } else {
                 0.0
             };
 
-            let pop_k = if p < 0.26 {
+            let pop_k = if p < 0.28 {
                 0.0
             } else {
-                ease_out_cubic(((p - 0.26) / 0.16).clamp(0.0, 1.0))
+                ease_out_cubic(((p - 0.28) / 0.14).clamp(0.0, 1.0))
             };
-            let drop_k = if p < 0.44 {
+            let drop_k = if p < 0.42 {
                 0.0
             } else {
-                ease_in_out_cubic(((p - 0.44) / 0.26).clamp(0.0, 1.0))
-            };
-            let disc_rot_deg = if (0.26..0.44).contains(&p) {
-                360.0 * ease_out_cubic(((p - 0.26) / 0.18).clamp(0.0, 1.0))
-            } else {
-                0.0
+                ease_in_out_cubic(((p - 0.42) / 0.28).clamp(0.0, 1.0))
             };
 
             Some(DiscAnimPose {
@@ -1754,12 +1749,12 @@ fn compute_clamshell_disc_anim_pose(
                 disc_scale: 1.0 + 0.08 * pop_k,
                 disc_lift_y: -10.0 * pop_k,
                 disc_drop_y: drop_k * drop_dist,
-                disc_rot_deg,
+                disc_rot_deg: 0.0,
                 disc_flip_deg: 0.0,
                 disc_squash: 1.0 + (layout.flat_sy - 1.0) * drop_k,
                 disc_x_lerp: drop_k,
                 disc_target_size: Some(layout.seated_disc_size),
-                disc_on_spindle: p >= 0.68,
+                disc_on_spindle: p >= 0.70,
                 clip_to_slot: false,
             })
         }
@@ -1770,44 +1765,39 @@ fn compute_clamshell_disc_anim_pose(
             ..
         } => {
             let p = normalized_progress(elapsed, total);
-            let neighbor_alpha = if p < 0.72 {
+            let neighbor_alpha = if p < 0.78 {
                 0.0
             } else {
-                ((p - 0.72) / 0.28).clamp(0.0, 1.0)
+                ((p - 0.78) / 0.22).clamp(0.0, 1.0)
             };
-            let lift_k = if p < 0.18 {
+            let lift_k = if p < 0.16 {
                 0.0
-            } else if p >= 0.46 {
+            } else if p >= 0.44 {
                 1.0
             } else {
-                ease_in_out_cubic(((p - 0.18) / 0.28).clamp(0.0, 1.0))
+                ease_in_out_cubic(((p - 0.16) / 0.28).clamp(0.0, 1.0))
             };
-            let settle_k = if p < 0.46 {
+            let settle_k = if p < 0.44 {
                 0.0
-            } else if p >= 0.60 {
+            } else if p >= 0.58 {
                 1.0
             } else {
-                ease_out_cubic(((p - 0.46) / 0.14).clamp(0.0, 1.0))
+                ease_out_cubic(((p - 0.44) / 0.14).clamp(0.0, 1.0))
             };
-            let case_alpha = if p < 0.36 {
+            let case_alpha = if p < 0.34 {
                 0.0
-            } else if p < 0.52 {
-                ease_out_cubic((p - 0.36) / 0.16)
+            } else if p < 0.48 {
+                ease_out_cubic((p - 0.34) / 0.14)
             } else {
                 1.0
             };
-            let (case_lift_extra, cover_angle_deg) = if p < 0.56 {
+            let (case_lift_extra, cover_angle_deg) = if p < 0.62 {
                 (-18.0, 118.0)
-            } else if p < 0.78 {
-                let ck = ease_out_cubic(((p - 0.56) / 0.22).clamp(0.0, 1.0));
+            } else if p < 0.84 {
+                let ck = ease_in_out_cubic(((p - 0.62) / 0.22).clamp(0.0, 1.0));
                 (-18.0 * (1.0 - ck), 118.0 * (1.0 - ck))
             } else {
                 (0.0, 0.0)
-            };
-            let disc_rot_deg = if (0.46..0.60).contains(&p) {
-                360.0 * (1.0 - settle_k)
-            } else {
-                0.0
             };
 
             Some(DiscAnimPose {
@@ -1818,12 +1808,12 @@ fn compute_clamshell_disc_anim_pose(
                 disc_scale: 1.08 - 0.08 * settle_k,
                 disc_lift_y: -10.0 * (1.0 - settle_k),
                 disc_drop_y: (1.0 - lift_k) * drop_dist,
-                disc_rot_deg,
+                disc_rot_deg: 0.0,
                 disc_flip_deg: 0.0,
                 disc_squash: layout.flat_sy + (1.0 - layout.flat_sy) * lift_k,
                 disc_x_lerp: 1.0 - lift_k,
                 disc_target_size: Some(layout.seated_disc_size),
-                disc_on_spindle: p < 0.20,
+                disc_on_spindle: p < 0.16,
                 clip_to_slot: false,
             })
         }
@@ -2100,7 +2090,7 @@ fn draw_focused_disc_case(
             } else {
                 0.0
             },
-            pose.disc_scale > 1.01 && pose.disc_drop_y < 24.0 && pose.disc_squash > 0.98,
+            pose.disc_drop_y < 6.0 && pose.disc_lift_y < -2.0 && pose.disc_squash > 0.98,
         );
 
         if pose.clip_to_slot {
@@ -4516,6 +4506,10 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
                 audio_stage: 0,
             };
             let pose = compute_clamshell_disc_anim_pose(insert, &layout, 240.0, 140.0).unwrap();
+            assert_eq!(pose.disc_on_spindle, clamshell_disc_on_spindle(insert));
+            if pose.disc_on_spindle {
+                assert!((pose.disc_x_lerp - 1.0).abs() < 0.001);
+            }
             if pose.disc_squash < 0.999 {
                 assert_eq!(
                     pose.disc_rot_deg, 0.0,
@@ -4540,13 +4534,24 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
                 audio_stage: 0,
             };
             let ep = compute_clamshell_disc_anim_pose(eject, &layout, 240.0, 140.0).unwrap();
+            assert_eq!(ep.disc_on_spindle, clamshell_disc_on_spindle(eject));
+            if ep.disc_on_spindle {
+                assert!((ep.disc_x_lerp - 1.0).abs() < 0.001);
+            }
+            if ep.cover_angle_deg < 118.0 {
+                assert_eq!(ep.disc_lift_y, 0.0);
+                assert_eq!(ep.disc_drop_y, 0.0);
+                assert!((ep.disc_scale - 1.0).abs() < 0.001);
+                assert_eq!(ep.disc_x_lerp, 0.0);
+                assert!((ep.disc_squash - 1.0).abs() < 0.001);
+            }
             if ep.disc_squash < 0.999 {
                 assert_eq!(ep.disc_rot_deg, 0.0, "eject t={t} rotated while squashed");
             }
-            if (0.18..=0.56).contains(&t) {
+            if (0.16..=0.50).contains(&t) {
                 assert_eq!(clamshell_lid_angle_deg(eject), CLAMSHELL_OPEN_ANGLE_DEG);
             }
-            if t >= 0.74 {
+            if t >= 0.68 {
                 assert_eq!(clamshell_lid_angle_deg(eject), 0.0);
             }
         }

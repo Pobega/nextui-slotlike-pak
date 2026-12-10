@@ -58,10 +58,16 @@ const CART_EJECT_ANIM_DURATION_S: f32 = 0.54;
 const CART_CHUNK_TRIGGER: f32 = 0.78;
 const DISC_INSERT_ANIM_DURATION_S: f32 = 1.10;
 const DISC_EJECT_ANIM_DURATION_S: f32 = 1.06;
+const CLAMSHELL_INSERT_ANIM_DURATION_S: f32 = 1.42;
+const CLAMSHELL_EJECT_ANIM_DURATION_S: f32 = 1.38;
 const DISC_POP_TRIGGER: f32 = 0.34;
 const DISC_INSERT_TRIGGER: f32 = 0.54;
 const DISC_SNAP_IN_TRIGGER: f32 = 0.36;
 const DISC_CASE_CLOSE_TRIGGER: f32 = 0.56;
+const CLAMSHELL_DISC_POP_TRIGGER: f32 = 0.28;
+const CLAMSHELL_DISC_INSERT_TRIGGER: f32 = 0.68;
+const CLAMSHELL_DISC_SNAP_IN_TRIGGER: f32 = 0.56;
+const CLAMSHELL_DISC_CASE_CLOSE_TRIGGER: f32 = 0.66;
 const PREVIEW_HOLD_DURATION_S: f32 = 0.45;
 const PREVIEW_DEFAULT_SIZE: (i32, i32) = (720, 480);
 const SYSTEM_PAGE_STEP: usize = 6;
@@ -286,11 +292,12 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
     let insert_phase = if opts.returned && !opts.preview {
         if let Some(game) = collection.games.get(game_idx) {
             let kind = launch_kind_for_game(game);
+            let is_clamshell = game_has_clamshell(Some(game));
             play_eject_open_sfx(kind, &sfx);
             InsertPhase::Ejecting {
                 kind,
                 elapsed: 0.0,
-                total: eject_duration(kind),
+                total: eject_duration(kind, is_clamshell),
                 audio_stage: 0,
             }
         } else {
@@ -1146,9 +1153,14 @@ fn launch_kind_for_game(game: &GameEntry) -> LaunchAnimKind {
     }
 }
 
-fn eject_duration(kind: LaunchAnimKind) -> f32 {
+fn game_has_clamshell(game: Option<&GameEntry>) -> bool {
+    game.is_some_and(|g| MediaStyle::for_game(g).shape.has_clamshell_lid())
+}
+
+fn eject_duration(kind: LaunchAnimKind, is_clamshell: bool) -> f32 {
     match kind {
         LaunchAnimKind::Cartridge => CART_EJECT_ANIM_DURATION_S,
+        LaunchAnimKind::Disc if is_clamshell => CLAMSHELL_EJECT_ANIM_DURATION_S,
         LaunchAnimKind::Disc => DISC_EJECT_ANIM_DURATION_S,
     }
 }
@@ -1165,6 +1177,7 @@ fn begin_insert_animation(app: &mut AppState, sfx: &SoundBank) {
         return;
     };
     let kind = launch_kind_for_game(game);
+    let is_clamshell = game_has_clamshell(Some(game));
     let total = match kind {
         LaunchAnimKind::Cartridge => {
             sfx.play(SoundEffect::InsertLift);
@@ -1172,7 +1185,11 @@ fn begin_insert_animation(app: &mut AppState, sfx: &SoundBank) {
         }
         LaunchAnimKind::Disc => {
             sfx.play(SoundEffect::DiscCaseOpen);
-            DISC_INSERT_ANIM_DURATION_S
+            if is_clamshell {
+                CLAMSHELL_INSERT_ANIM_DURATION_S
+            } else {
+                DISC_INSERT_ANIM_DURATION_S
+            }
         }
     };
     app.insert_phase = InsertPhase::Inserting {
@@ -1252,11 +1269,16 @@ fn step_animations(
                     }
                 }
                 LaunchAnimKind::Disc => {
-                    if audio_stage == 0 && p >= DISC_POP_TRIGGER {
+                    let (pop_trigger, insert_trigger) = if game_has_clamshell(app.current_game()) {
+                        (CLAMSHELL_DISC_POP_TRIGGER, CLAMSHELL_DISC_INSERT_TRIGGER)
+                    } else {
+                        (DISC_POP_TRIGGER, DISC_INSERT_TRIGGER)
+                    };
+                    if audio_stage == 0 && p >= pop_trigger {
                         sfx.play(SoundEffect::DiscPop);
                         audio_stage = 1;
                     }
-                    if audio_stage == 1 && p >= DISC_INSERT_TRIGGER {
+                    if audio_stage == 1 && p >= insert_trigger {
                         sfx.play(SoundEffect::DiscInsert);
                         audio_stage = 2;
                     }
@@ -1294,11 +1316,12 @@ fn step_animations(
         } => {
             let next_elapsed = elapsed + dt;
             if next_elapsed >= total {
+                let is_clamshell = game_has_clamshell(app.current_game());
                 play_eject_open_sfx(kind, sfx);
                 app.insert_phase = InsertPhase::Ejecting {
                     kind,
                     elapsed: 0.0,
-                    total: eject_duration(kind),
+                    total: eject_duration(kind, is_clamshell),
                     audio_stage: 0,
                 };
             } else {
@@ -1318,11 +1341,19 @@ fn step_animations(
             let next_elapsed = elapsed + dt;
             let p = (next_elapsed / total).clamp(0.0, 1.0);
             if kind == LaunchAnimKind::Disc {
-                if audio_stage == 0 && p >= DISC_SNAP_IN_TRIGGER {
+                let (snap_trigger, close_trigger) = if game_has_clamshell(app.current_game()) {
+                    (
+                        CLAMSHELL_DISC_SNAP_IN_TRIGGER,
+                        CLAMSHELL_DISC_CASE_CLOSE_TRIGGER,
+                    )
+                } else {
+                    (DISC_SNAP_IN_TRIGGER, DISC_CASE_CLOSE_TRIGGER)
+                };
+                if audio_stage == 0 && p >= snap_trigger {
                     sfx.play(SoundEffect::DiscSnapIn);
                     audio_stage = 1;
                 }
-                if audio_stage == 1 && p >= DISC_CASE_CLOSE_TRIGGER {
+                if audio_stage == 1 && p >= close_trigger {
                     sfx.play(SoundEffect::DiscCaseClose);
                     audio_stage = 2;
                 }
