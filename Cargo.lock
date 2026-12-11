@@ -559,7 +559,7 @@ dependencies = [
 
 [[package]]
 name = "nextui-slotlike"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "crc32fast",
  "evdev",
