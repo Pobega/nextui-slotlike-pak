@@ -11,6 +11,8 @@ pub const DEFAULT_NEXT_PATH: &str = "/tmp/next";
 pub const DEFAULT_RESUME_SLOT_PATH: &str = "/tmp/resume_slot.txt";
 pub const AUTO_RESUME_SLOT: i32 = 9;
 
+const MAX_SUBFOLDER_SCAN_DEPTH: usize = 4;
+
 const IGNORED_ASSET_EXTENSIONS: &[&str] = &[
     "txt", "png", "jpg", "jpeg", "bmp", "webp", "xml", "db", "bak", "md", "log", "cfg", "ini",
     "json",
@@ -372,7 +374,7 @@ fn folder_has_playable_files(dir: &Path) -> bool {
             EntryKind::File if !is_ignored_asset(&name) => return true,
             EntryKind::Dir => {
                 let path = entry.path();
-                if find_subfolder_m3u(&path).is_some() || dir_has_direct_playable_file(&path) {
+                if find_subfolder_m3u(&path).is_some() || dir_has_playable_files(&path, 1) {
                     return true;
                 }
             }
@@ -382,17 +384,24 @@ fn folder_has_playable_files(dir: &Path) -> bool {
     false
 }
 
-fn dir_has_direct_playable_file(dir: &Path) -> bool {
+fn dir_has_playable_files(dir: &Path, depth: usize) -> bool {
     let Ok(entries) = fs::read_dir(dir) else {
         return false;
     };
     for entry in entries.flatten() {
-        if entry_kind(&entry) != EntryKind::File {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_hidden_name(&name) {
             continue;
         }
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if !is_hidden_name(&name) && !is_ignored_asset(&name) {
-            return true;
+        match entry_kind(&entry) {
+            EntryKind::File if !is_ignored_asset(&name) => return true,
+            EntryKind::Dir if depth < MAX_SUBFOLDER_SCAN_DEPTH => {
+                let path = entry.path();
+                if find_subfolder_m3u(&path).is_some() || dir_has_playable_files(&path, depth + 1) {
+                    return true;
+                }
+            }
+            _ => {}
         }
     }
     false
@@ -419,6 +428,15 @@ pub fn scan_system_games(paths: &NextUiPaths, system: &SystemFolder) -> Vec<Game
                 if let Some(m3u_path) = find_subfolder_m3u(&path) {
                     collect_m3u_discs(&m3u_path, &mut hidden_disc_paths);
                     candidate_paths.push((m3u_path, Some(name)));
+                } else {
+                    scan_subfolder(
+                        &path,
+                        &name,
+                        1,
+                        &mut candidate_paths,
+                        &mut hidden_disc_paths,
+                        &mut cue_files,
+                    );
                 }
             }
             EntryKind::File => {
@@ -464,6 +482,56 @@ pub fn scan_system_games(paths: &NextUiPaths, system: &SystemFolder) -> Vec<Game
 
     games.sort_by(compare_games_for_picker);
     games
+}
+
+fn scan_subfolder(
+    dir: &Path,
+    folder_name: &str,
+    depth: usize,
+    candidate_paths: &mut Vec<(PathBuf, Option<String>)>,
+    hidden_disc_paths: &mut HashSet<PathBuf>,
+    cue_files: &mut Vec<PathBuf>,
+) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_hidden_name(&name) {
+            continue;
+        }
+        match entry_kind(&entry) {
+            EntryKind::Dir => {
+                let path = entry.path();
+                if let Some(m3u_path) = find_subfolder_m3u(&path) {
+                    collect_m3u_discs(&m3u_path, hidden_disc_paths);
+                    candidate_paths.push((m3u_path, Some(name)));
+                } else if depth < MAX_SUBFOLDER_SCAN_DEPTH {
+                    scan_subfolder(
+                        &path,
+                        &name,
+                        depth + 1,
+                        candidate_paths,
+                        hidden_disc_paths,
+                        cue_files,
+                    );
+                }
+            }
+            EntryKind::File => {
+                if is_ignored_asset(&name) {
+                    continue;
+                }
+                let path = entry.path();
+                if has_extension_ci(&path, "m3u") {
+                    collect_m3u_discs(&path, hidden_disc_paths);
+                } else if has_extension_ci(&path, "cue") {
+                    cue_files.push(path.clone());
+                }
+                candidate_paths.push((path, Some(folder_name.to_string())));
+            }
+            EntryKind::Other => {}
+        }
+    }
 }
 
 fn compare_games_for_picker(a: &GameEntry, b: &GameEntry) -> Ordering {

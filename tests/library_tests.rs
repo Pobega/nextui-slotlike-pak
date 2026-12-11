@@ -2061,3 +2061,46 @@ fn umd_case_and_inserted_umd_scale_fit_psp_bay() {
         fill
     );
 }
+
+#[test]
+fn scans_and_loads_roms_inside_nested_subfolders() {
+    let sd = TempSd::new("subfolder_roms");
+    let paths = sd.paths();
+
+    sd.touch("Emus/h700/GB.pak/launch.sh", b"#!/bin/sh\n");
+    sd.touch("Emus/h700/PS.pak/launch.sh", b"#!/bin/sh\n");
+
+    sd.touch(
+        "Roms/Game Boy (GB)/Link's Awakening/Link's Awakening.gb",
+        b"gb",
+    );
+    sd.touch("Roms/Game Boy (GB)/Link's Awakening/readme.txt", b"notes");
+    sd.touch("Roms/Game Boy (GB)/RPG/Pokemon Red/Pokemon Red.gb", b"gb");
+
+    sd.touch(
+        "Roms/PlayStation (PS)/Castlevania/Castlevania.cue",
+        b"FILE \"Castlevania.bin\" BINARY\n  TRACK 01 MODE2/2352\n",
+    );
+    sd.touch("Roms/PlayStation (PS)/Castlevania/Castlevania.bin", b"bin");
+
+    let systems = list_rom_systems(&paths, false);
+    assert_eq!(systems.len(), 2);
+
+    let gb = systems.iter().find(|s| s.tag == "GB").unwrap();
+    let gb_games = scan_system_games(&paths, gb);
+    let gb_titles: Vec<&str> = gb_games.iter().map(|g| g.title.as_str()).collect();
+    assert_eq!(gb_titles, vec!["Link's Awakening", "Pokemon Red"]);
+
+    let ps = systems.iter().find(|s| s.tag == "PS").unwrap();
+    let ps_games = scan_system_games(&paths, ps);
+    assert_eq!(ps_games.len(), 1);
+    assert_eq!(ps_games[0].raw_name, "Castlevania.cue");
+
+    let col_path = paths.collection_path("Slotlike");
+    assert!(add_to_collection(&col_path, &gb_games[0].rel_path).unwrap());
+    assert!(add_to_collection(&col_path, &gb_games[1].rel_path).unwrap());
+    let loaded = load_collection(&paths, "Slotlike", false);
+    assert_eq!(loaded.games.len(), 2);
+    assert_eq!(loaded.games[0].title, "Link's Awakening");
+    assert_eq!(loaded.games[1].title, "Pokemon Red");
+}
