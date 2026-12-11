@@ -1,6 +1,6 @@
 [package]
 name = "nextui-slotlike"
-version = "2.0.2"
+version = "2.0.3"
 edition = "2021"
 license = "MIT"
 description = "Tactile physical-media shelf launcher UI for NextUI handhelds"
