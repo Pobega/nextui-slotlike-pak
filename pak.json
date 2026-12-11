@@ -10,7 +10,7 @@
     "tg5050"
   ],
   "launch": "launch.sh",
-  "version": "v2.0.3",
+  "version": "v2.0.4",
   "release_filename": "Slotlike.pak.zip",
   "screenshots": [
     "docs/images/hero_card_fan_dark.png",
@@ -19,6 +19,7 @@
     "docs/images/consoles_showcase.png"
   ],
   "changelog": {
+    "v2.0.4": "Fixed held directions getting stuck when booting or opening Slotlike while holding the D-pad or stick.",
     "v2.0.3": "Fixed Sega Mega Drive .md ROMs and PICO-8 .p8.png cartridges being filtered out during ROM scanning.",
     "v2.0.2": "Fixed Add Game showing no games when ROMs are organized inside per-game or nested subfolders (such as Game Boy/GameName/GameName.gb or category folders).",
     "v2.0.1": "Redesigned the SL-80 Label Printer as a compact retro platen deck extending from the bottom edge for extra room on larger disc cases. Polished shelf UX: Hold-A reorder now wraps continuously around the ends of your list, Hold-Y removal glides the next game smoothly into focus, and holding the power button now waits past the 0.5s sleep-tap window before closing the shutter so releasing early cancels safely instead of sleeping.",
