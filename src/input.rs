@@ -203,6 +203,7 @@ impl InputManager {
         };
         mgr.scan_evdev(0);
         mgr.open_joysticks();
+        mgr.drain();
         mgr
     }
 
@@ -289,14 +290,10 @@ impl InputManager {
     }
 
     fn open_joysticks(&mut self) {
-        let all = sdl::SdlJoystick::open_all();
-        self.joysticks = match self.profile {
-            InputProfile::H700 => all
-                .into_iter()
-                .filter(|j| j.name != H700_BUILT_IN_JOY_NAME)
-                .collect(),
-            InputProfile::Trimui => all,
-        };
+        let profile = self.profile;
+        self.joysticks = sdl::SdlJoystick::open_all_matching(|name| {
+            profile != InputProfile::H700 || name != H700_BUILT_IN_JOY_NAME
+        });
     }
 
     fn poll_sdl_events(&mut self) {

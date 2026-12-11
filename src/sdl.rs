@@ -694,30 +694,37 @@ pub struct SdlJoystick {
 }
 
 impl SdlJoystick {
-    pub fn open_all() -> Vec<Self> {
+    pub fn open_all_matching(mut keep: impl FnMut(&str) -> bool) -> Vec<Self> {
         let count = unsafe { SDL_NumJoysticks() }.max(0);
         let mut out = Vec::new();
         for idx in 0..count {
-            if let Some(joy) = Self::open_index(idx) {
+            let name = Self::name_for_index(idx);
+            if !keep(&name) {
+                continue;
+            }
+            if let Some(joy) = Self::open_index(idx, name) {
                 out.push(joy);
             }
         }
         out
     }
 
-    pub fn open_index(idx: i32) -> Option<Self> {
-        let ptr = unsafe { SDL_JoystickOpen(idx) };
-        if ptr.is_null() {
-            return None;
-        }
-        let name = unsafe {
+    fn name_for_index(idx: i32) -> String {
+        unsafe {
             let n = SDL_JoystickNameForIndex(idx);
             if n.is_null() {
                 String::new()
             } else {
                 CStr::from_ptr(n).to_string_lossy().into_owned()
             }
-        };
+        }
+    }
+
+    fn open_index(idx: i32, name: String) -> Option<Self> {
+        let ptr = unsafe { SDL_JoystickOpen(idx) };
+        if ptr.is_null() {
+            return None;
+        }
         Some(Self { ptr, name })
     }
 }
