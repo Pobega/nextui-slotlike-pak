@@ -14,8 +14,7 @@ pub const AUTO_RESUME_SLOT: i32 = 9;
 const MAX_SUBFOLDER_SCAN_DEPTH: usize = 4;
 
 const IGNORED_ASSET_EXTENSIONS: &[&str] = &[
-    "txt", "png", "jpg", "jpeg", "bmp", "webp", "xml", "db", "bak", "md", "log", "cfg", "ini",
-    "json",
+    "txt", "png", "jpg", "jpeg", "bmp", "webp", "xml", "db", "bak", "log", "cfg", "ini", "json",
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1121,6 +1120,12 @@ fn is_hidden_name(name: &str) -> bool {
 }
 
 fn is_ignored_asset(name: &str) -> bool {
+    if name.eq_ignore_ascii_case("readme.md") {
+        return true;
+    }
+    if name.to_ascii_lowercase().ends_with(".p8.png") {
+        return false;
+    }
     let Some(ext) = Path::new(name).extension().and_then(|e| e.to_str()) else {
         return false;
     };

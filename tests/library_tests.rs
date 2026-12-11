@@ -2104,3 +2104,30 @@ fn scans_and_loads_roms_inside_nested_subfolders() {
     assert_eq!(loaded.games[0].title, "Link's Awakening");
     assert_eq!(loaded.games[1].title, "Pokemon Red");
 }
+
+#[test]
+fn scans_megadrive_md_and_pico8_p8_png_while_ignoring_readme_md() {
+    let sd = TempSd::new("md_and_p8_png");
+    let paths = sd.paths();
+
+    sd.touch("Emus/h700/MD.pak/launch.sh", b"#!/bin/sh\n");
+    sd.touch("Emus/h700/PICO.pak/launch.sh", b"#!/bin/sh\n");
+
+    sd.touch("Roms/Sega Mega Drive (MD)/Sonic the Hedgehog.md", b"md");
+    sd.touch("Roms/Sega Mega Drive (MD)/README.md", b"# readme");
+    sd.touch("Roms/PICO-8 (PICO)/Celeste.p8.png", b"png");
+    sd.touch("Roms/PICO-8 (PICO)/preview.png", b"png");
+
+    let systems = list_rom_systems(&paths, false);
+    assert_eq!(systems.len(), 2);
+
+    let md = systems.iter().find(|s| s.tag == "MD").unwrap();
+    let md_games = scan_system_games(&paths, md);
+    assert_eq!(md_games.len(), 1);
+    assert_eq!(md_games[0].raw_name, "Sonic the Hedgehog.md");
+
+    let pico = systems.iter().find(|s| s.tag == "PICO").unwrap();
+    let pico_games = scan_system_games(&paths, pico);
+    assert_eq!(pico_games.len(), 1);
+    assert_eq!(pico_games[0].raw_name, "Celeste.p8.png");
+}
