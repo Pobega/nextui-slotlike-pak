@@ -943,6 +943,12 @@ pub fn bump_recent(recent_path: &Path, rel_path: &str, alias: Option<&str>) -> i
     save_recents(recent_path, &records)
 }
 
+pub fn is_minarch_emu(emu_path: &Path) -> bool {
+    fs::read_to_string(emu_path)
+        .map(|body| body.contains("minarch.elf"))
+        .unwrap_or(false)
+}
+
 pub fn resolve_launch_rom_path(rom_path: &Path) -> PathBuf {
     if !has_extension_ci(rom_path, "m3u") {
         return rom_path.to_path_buf();

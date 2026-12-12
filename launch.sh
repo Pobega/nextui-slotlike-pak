@@ -99,6 +99,10 @@ read_shim_flags() {
 	esac
 }
 
+is_minarch_emu() {
+	[ -f "$1" ] && grep -q 'minarch\.elf' "$1"
+}
+
 check_power_requests() {
 	if [ -f "/tmp/poweroff" ]; then
 		rm -f /tmp/poweroff
@@ -138,7 +142,7 @@ while true; do
 	fi
 
 	read_shim_flags
-	if [ "$HOOK_TYPE" = "rom" ] && [ -f "$SIMPLE_SHIM" ] && { [ "$DISABLE_EMU_MENUS" = "1" ] || [ "$SIMPLE_MODE" = "1" ]; }; then
+	if [ "$HOOK_TYPE" = "rom" ] && is_minarch_emu "$HOOK_EMU_PATH" && [ -f "$SIMPLE_SHIM" ] && { [ "$DISABLE_EMU_MENUS" = "1" ] || [ "$SIMPLE_MODE" = "1" ]; }; then
 		(
 			export PLATFORM="$PLATFORM_NAME"
 			if [ "$DISABLE_EMU_MENUS" = "1" ]; then

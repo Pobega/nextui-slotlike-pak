@@ -2131,3 +2131,30 @@ fn scans_megadrive_md_and_pico8_p8_png_while_ignoring_readme_md() {
     assert_eq!(pico_games.len(), 1);
     assert_eq!(pico_games[0].raw_name, "Celeste.p8.png");
 }
+
+#[test]
+fn detects_minarch_vs_standalone_emulator_launch_scripts() {
+    use nextui_slotlike::library::is_minarch_emu;
+
+    let sd = TempSd::new("minarch_detect");
+    let paths = sd.paths();
+
+    sd.touch(
+        "Emus/h700/GB.pak/launch.sh",
+        b"#!/bin/sh\nminarch.elf \"$CORES_PATH/gambatte_libretro.so\" \"$1\"\n",
+    );
+    sd.touch(
+        "Emus/h700/NDS.pak/launch.sh",
+        b"#!/bin/sh\n./dsperate \"$1\"\n",
+    );
+
+    assert!(is_minarch_emu(
+        &paths.sdcard.join("Emus/h700/GB.pak/launch.sh")
+    ));
+    assert!(!is_minarch_emu(
+        &paths.sdcard.join("Emus/h700/NDS.pak/launch.sh")
+    ));
+    assert!(!is_minarch_emu(
+        &paths.sdcard.join("Emus/h700/MISSING.pak/launch.sh")
+    ));
+}

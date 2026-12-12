@@ -14,10 +14,10 @@ use crate::cart_renderer::normalized_label_target;
 use crate::config::{detect_resolution, resolve_resume_slot, CliOptions, NextUiPaths, UserConfig};
 use crate::input::{Action, InputFrame, InputManager};
 use crate::library::{
-    add_to_collection, list_rom_systems, load_collection, picker_disambiguation_tags,
-    remove_from_collection, reorder_collection, resolve_launch_rom_path, scan_system_games,
-    try_consume_auto_resume, write_next_launch_cmd, GameEntry, ShelfCollection, SystemFolder,
-    DEFAULT_NEXT_PATH, DEFAULT_RESUME_SLOT_PATH,
+    add_to_collection, is_minarch_emu, list_rom_systems, load_collection,
+    picker_disambiguation_tags, remove_from_collection, reorder_collection,
+    resolve_launch_rom_path, scan_system_games, try_consume_auto_resume, write_next_launch_cmd,
+    GameEntry, ShelfCollection, SystemFolder, DEFAULT_NEXT_PATH, DEFAULT_RESUME_SLOT_PATH,
 };
 use crate::media_style::{MediaShape, MediaStyle};
 use crate::osd::HardwareOsd;
@@ -469,7 +469,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
     if !app.opts.preview {
         if let Some(game) = app.pending_launch.take() {
             let resume_slot_path = Path::new(DEFAULT_RESUME_SLOT_PATH);
-            if app.cfg.auto_resume {
+            if app.cfg.auto_resume && is_minarch_emu(&game.emu_path) {
                 let launch_rom = resolve_launch_rom_path(&game.rom_path);
                 let slot = resolve_resume_slot(&app.paths, &game.system_tag, &launch_rom);
                 let _ = fs::write(resume_slot_path, format!("{slot}\n"));
