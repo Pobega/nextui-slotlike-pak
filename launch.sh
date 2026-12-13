@@ -103,6 +103,19 @@ is_minarch_emu() {
 	[ -f "$1" ] && grep -q 'minarch\.elf' "$1"
 }
 
+gametime_start_cmd() {
+	command -v gametimectl.elf >/dev/null 2>&1 || return 0
+	eval "set -- $1"
+	if [ -n "$2" ]; then
+		gametimectl.elf start "$2" >/dev/null 2>&1 || true
+	fi
+}
+
+gametime_stop_all() {
+	command -v gametimectl.elf >/dev/null 2>&1 || return 0
+	gametimectl.elf stop_all >/dev/null 2>&1 || true
+}
+
 check_power_requests() {
 	if [ -f "/tmp/poweroff" ]; then
 		rm -f /tmp/poweroff
@@ -118,6 +131,7 @@ check_power_requests() {
 
 NEXT_PATH="/tmp/next"
 RETURNED_FLAG=""
+gametime_stop_all
 
 while true; do
 	rm -f "$NEXT_PATH"
@@ -139,6 +153,10 @@ while true; do
 
 	if [ -n "$SYSTEM_PATH" ] && [ -x "$SYSTEM_PATH/bin/run_hooks.sh" ]; then
 		"$SYSTEM_PATH/bin/run_hooks.sh" pre-launch.d
+	fi
+
+	if [ "$HOOK_TYPE" = "rom" ]; then
+		gametime_start_cmd "$CMD"
 	fi
 
 	read_shim_flags
@@ -163,6 +181,10 @@ while true; do
 		)
 	else
 		eval "$CMD"
+	fi
+
+	if [ "$HOOK_TYPE" = "rom" ]; then
+		gametime_stop_all
 	fi
 
 	if [ -n "$SYSTEM_PATH" ] && [ -x "$SYSTEM_PATH/bin/run_hooks.sh" ]; then
