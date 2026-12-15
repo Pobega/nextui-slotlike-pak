@@ -2253,7 +2253,9 @@ pub fn render_disc_media(game: &GameEntry, text_engine: &TextEngine) -> Rendered
 pub fn resolve_disc_art_path(game: &GameEntry) -> Option<std::path::PathBuf> {
     if let Some(boxart) = game.boxart_path.as_deref() {
         if let (Some(parent), Some(stem)) = (boxart.parent(), boxart.file_stem()) {
-            let candidate = parent.join(format!("{}.disc.png", stem.to_string_lossy()));
+            let stem = stem.to_string_lossy();
+            let base_stem = stem.strip_suffix(".cover").unwrap_or(&stem);
+            let candidate = parent.join(format!("{base_stem}.disc.png"));
             if candidate.is_file() {
                 return Some(candidate);
             }

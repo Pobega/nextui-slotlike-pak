@@ -96,12 +96,7 @@ impl MediaDirIndex {
 
     fn resolve(&self, base_dir: &Path, stem: &str, filename: &str) -> Option<PathBuf> {
         let dot_media = base_dir.join(".media");
-        for cand in [
-            format!("{stem}.png"),
-            format!("{stem}.jpg"),
-            format!("{stem}.jpeg"),
-            format!("{filename}.png"),
-        ] {
+        for cand in media_art_candidates(stem, filename) {
             if self.media_files.contains(&cand) {
                 return Some(dot_media.join(cand));
             }
@@ -849,16 +844,32 @@ fn resolve_boxart_indexed(
     None
 }
 
+fn media_art_candidates(stem: &str, filename: &str) -> [String; 8] {
+    [
+        format!("{stem}.cover.png"),
+        format!("{stem}.cover.jpg"),
+        format!("{stem}.cover.jpeg"),
+        format!("{filename}.cover.png"),
+        format!("{stem}.png"),
+        format!("{stem}.jpg"),
+        format!("{stem}.jpeg"),
+        format!("{filename}.png"),
+    ]
+}
+
 fn probe_media_dir(base_dir: &Path, stem: &str, filename: &str) -> Option<PathBuf> {
     let media_dir = base_dir.join(".media");
-    let candidates = [
-        media_dir.join(format!("{stem}.png")),
-        media_dir.join(format!("{stem}.jpg")),
-        media_dir.join(format!("{stem}.jpeg")),
-        media_dir.join(format!("{filename}.png")),
-        base_dir.join("Imgs").join(format!("{stem}.png")),
-    ];
-    candidates.into_iter().find(|p| p.is_file())
+    for cand in media_art_candidates(stem, filename) {
+        let path = media_dir.join(cand);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    let imgs = base_dir.join("Imgs").join(format!("{stem}.png"));
+    if imgs.is_file() {
+        return Some(imgs);
+    }
+    None
 }
 
 pub fn make_rel_path(sdcard: &Path, full_path: &Path) -> String {
@@ -1234,6 +1245,22 @@ mod tests {
         assert_eq!(
             resolve_boxart_indexed(&rom, Some(&sys_dir), &mut cache),
             Some(stem_png)
+        );
+
+        let cover_jpg = sys_dir.join(".media/Mario.cover.jpg");
+        fs::write(&cover_jpg, b"cover-jpg").unwrap();
+        cache.clear();
+        assert_eq!(
+            resolve_boxart_indexed(&rom, Some(&sys_dir), &mut cache),
+            Some(cover_jpg)
+        );
+
+        let cover_png = sys_dir.join(".media/Mario.cover.png");
+        fs::write(&cover_png, b"cover-png").unwrap();
+        cache.clear();
+        assert_eq!(
+            resolve_boxart_indexed(&rom, Some(&sys_dir), &mut cache),
+            Some(cover_png)
         );
 
         let _ = fs::remove_dir_all(&root);

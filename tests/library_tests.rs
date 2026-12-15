@@ -363,6 +363,15 @@ fn resolves_boxart_in_priority_order() {
 
     let png = sd.touch("Roms/Game Boy (GB)/.media/Mario.png", b"png");
     assert_eq!(resolve_boxart(&rom, None), Some(png));
+
+    let full_cover_png = sd.touch("Roms/Game Boy (GB)/.media/Mario.gb.cover.png", b"png");
+    assert_eq!(resolve_boxart(&rom, None), Some(full_cover_png));
+
+    let cover_jpg = sd.touch("Roms/Game Boy (GB)/.media/Mario.cover.jpg", b"jpg");
+    assert_eq!(resolve_boxart(&rom, None), Some(cover_jpg));
+
+    let cover_png = sd.touch("Roms/Game Boy (GB)/.media/Mario.cover.png", b"png");
+    assert_eq!(resolve_boxart(&rom, None), Some(cover_png));
 }
 
 #[test]

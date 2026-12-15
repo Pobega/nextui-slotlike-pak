@@ -2452,7 +2452,7 @@ fn print_active_label(app: &mut AppState, sfx: &mut SoundBank) {
     let dest = if is_disc {
         media_dir.join(format!("{stem}.disc.png"))
     } else {
-        media_dir.join(format!("{stem}.png"))
+        media_dir.join(format!("{stem}.cover.png"))
     };
 
     let (opts, opt_idx, _, _) = tab_fields(p, active_tab);

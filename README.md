@@ -100,7 +100,7 @@ Because having 2500 games on an SD card sometimes gives my ADHD too much to focu
 Press **`X`** on any focused game (or choose **Menu → Shelf Management → Label Printer**) while connected to WiFi to fetch and print physical-media artwork directly onto NextUI's `.media/` folder:
 
 - **Hash-first matching**: Hashes the ROM (including single-file `.zip` cartridges) against ScreenScraper API v2 (`jeuInfos.php`) and falls back to fuzzy title search (`jeuRecherche.php`) or manual **`Y` Title** search for ROM hacks and multi-disc games.
-- **Live physical preview**: Cycle regional **Sticker**, **Box Art**, and contrast-aware **Logo Label** (`Up`/`Down` swaps 8 retro gradient palettes) right on the cartridge, jewel case, or optical disc (`L1`/`R1` switches **Case Cover** and **Disc Face**). Press **`A`** to print `.media/<rom>.png` (and `.media/<rom>.disc.png`) and refresh the shelf immediately.
+- **Live physical preview**: Cycle regional **Sticker**, **Box Art**, and contrast-aware **Logo Label** (`Up`/`Down` swaps 8 retro gradient palettes) right on the cartridge, jewel case, or optical disc (`L1`/`R1` switches **Case Cover** and **Disc Face**). Press **`A`** to print `.media/<rom>.cover.png` (and `.media/<rom>.disc.png`) without overwriting NextUI's boxart, and refresh the shelf immediately.
 - **Credentials**: Official release binaries include a baked ScreenScraper developer key. To use a personal ScreenScraper account (higher daily quota / priority queue) or change region order, edit `$USERDATA_PATH/screenscraper.cfg` (auto-created on first run with `ssid=`, `sspassword=`, and `regions=us,wor,eu,jp`).
 
 ## Themes & Custom Asset Packs
