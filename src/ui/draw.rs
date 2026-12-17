@@ -3898,7 +3898,7 @@ pub fn render_audio_icon_rgba(
     let mut rgba = render_svg_to_rgba(&svg, w, h, true)?;
     if color.a < 255 {
         let a_scale = color.a as u32;
-        for px in rgba.chunks_exact_mut(4) {
+        for px in rgba.as_chunks_mut::<4>().0 {
             px[3] = ((px[3] as u32 * a_scale + 127) / 255) as u8;
         }
     }
