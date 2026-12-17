@@ -17,10 +17,11 @@ use crate::library::{
     add_to_collection, is_minarch_emu, list_rom_systems, load_collection,
     picker_disambiguation_tags, remove_from_collection, reorder_collection,
     resolve_launch_rom_path, scan_system_games, try_consume_auto_resume, write_next_launch_cmd,
-    GameEntry, ShelfCollection, SystemFolder, DEFAULT_NEXT_PATH, DEFAULT_RESUME_SLOT_PATH,
+    write_pak_launch_cmd, GameEntry, ShelfCollection, SystemFolder, DEFAULT_NEXT_PATH,
+    DEFAULT_RESUME_SLOT_PATH,
 };
 use crate::media_style::{MediaShape, MediaStyle};
-use crate::osd::HardwareOsd;
+use crate::osd::{AudioOutput, HardwareOsd};
 use crate::power::{enter_sleep_and_wait_for_wake, PowerEvent, PowerMonitor};
 use crate::preview;
 use crate::scraper::cache::ScraperCache;
@@ -92,7 +93,7 @@ impl MenuPage {
         match self {
             Self::Root => "Slotlike Menu",
             Self::ShelfManagement => "Shelf Management",
-            Self::Settings => "Settings",
+            Self::Settings => "Slotlike Settings",
             Self::MinarchSettings => "Minarch Settings",
         }
     }
@@ -184,6 +185,7 @@ enum MenuAction {
     OpenShelfManagement,
     OpenSettings,
     OpenMinarchSettings,
+    OpenNextUiSettings,
     AddGame,
     OpenLabelPrinter,
     RemoveGame,
@@ -197,6 +199,11 @@ enum MenuAction {
     ToggleSfx,
     ExitToNextUi,
     PowerOff,
+}
+
+enum PendingLaunch {
+    Game(Box<GameEntry>),
+    Pak(PathBuf),
 }
 
 struct ShelfReorderState {
@@ -230,10 +237,11 @@ struct AppState {
     boot_enabled: bool,
     toast: ToastState,
     status: SystemStatus,
+    evdev_audio_fallback: AudioOutput,
     osd: HardwareOsd,
     last_status_poll_ms: u32,
     clock_secs: f32,
-    pending_launch: Option<GameEntry>,
+    pending_launch: Option<PendingLaunch>,
     should_exit: bool,
 }
 
@@ -313,7 +321,13 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         InsertPhase::Idle
     };
 
-    let osd = HardwareOsd::new(paths.platform == "tg5040" || paths.platform == "tg5050");
+    let osd = HardwareOsd::new(&paths.platform);
+    let mut status = SystemStatus::read_live();
+    let evdev_audio_fallback = status.audio_output;
+    let osd_audio = osd.audio_output();
+    if osd_audio != AudioOutput::None {
+        status.audio_output = osd_audio;
+    }
     let mut app = AppState {
         paths,
         opts,
@@ -339,7 +353,8 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         overlay: OverlayMode::None,
         boot_enabled,
         toast: ToastState::new(),
-        status: SystemStatus::read_live(),
+        status,
+        evdev_audio_fallback,
         osd,
         last_status_poll_ms: sdl::ticks(),
         clock_secs: 0.0,
@@ -373,6 +388,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
                         app.power_hold_visual = 0.0;
                         app.osd.resync_silent();
                         app.status = SystemStatus::read_live();
+                        app.evdev_audio_fallback = app.status.audio_output;
                         app.screen_fade = ScreenFade::wake_fade_in();
                         app.last_status_poll_ms = sdl::ticks();
                         prev_ticks = app.last_status_poll_ms;
@@ -400,11 +416,18 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
 
         if now.saturating_sub(app.last_status_poll_ms) >= 5000 {
             app.status = SystemStatus::read_live();
+            app.evdev_audio_fallback = app.status.audio_output;
             app.last_status_poll_ms = now;
         }
 
         let frame = input.poll(now);
         app.osd.poll(frame.hardware, dt);
+        let osd_audio = app.osd.audio_output();
+        app.status.audio_output = if osd_audio != AudioOutput::None {
+            osd_audio
+        } else {
+            app.evdev_audio_fallback
+        };
         let was_label_printer = matches!(app.overlay, OverlayMode::LabelPrinter(_));
         handle_input(&mut app, &frame, &mut sfx, &mut art_cache);
         poll_label_printer(&mut app, &mut sfx);
@@ -467,17 +490,26 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
     sfx.shutdown();
 
     if !app.opts.preview {
-        if let Some(game) = app.pending_launch.take() {
+        if let Some(launch) = app.pending_launch.take() {
             let resume_slot_path = Path::new(DEFAULT_RESUME_SLOT_PATH);
-            if app.cfg.auto_resume && is_minarch_emu(&game.emu_path) {
-                let launch_rom = resolve_launch_rom_path(&game.rom_path);
-                let slot = resolve_resume_slot(&app.paths, &game.system_tag, &launch_rom);
-                let _ = fs::write(resume_slot_path, format!("{slot}\n"));
-            } else {
-                let _ = fs::remove_file(resume_slot_path);
+            match launch {
+                PendingLaunch::Game(game) => {
+                    if app.cfg.auto_resume && is_minarch_emu(&game.emu_path) {
+                        let launch_rom = resolve_launch_rom_path(&game.rom_path);
+                        let slot = resolve_resume_slot(&app.paths, &game.system_tag, &launch_rom);
+                        let _ = fs::write(resume_slot_path, format!("{slot}\n"));
+                    } else {
+                        let _ = fs::remove_file(resume_slot_path);
+                    }
+                    write_next_launch_cmd(&app.paths, &game)
+                        .map_err(|e| format!("failed to write /tmp/next: {e}"))?;
+                }
+                PendingLaunch::Pak(pak_path) => {
+                    let _ = fs::remove_file(resume_slot_path);
+                    write_pak_launch_cmd(Path::new(DEFAULT_NEXT_PATH), &pak_path)
+                        .map_err(|e| format!("failed to write /tmp/next: {e}"))?;
+                }
             }
-            write_next_launch_cmd(&app.paths, &game)
-                .map_err(|e| format!("failed to write /tmp/next: {e}"))?;
         }
     }
 
@@ -890,6 +922,11 @@ fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBa
                 idx: 0,
             };
         }
+        MenuAction::OpenNextUiSettings => {
+            sfx.play(SoundEffect::Toggle);
+            app.pending_launch = Some(PendingLaunch::Pak(app.paths.nextui_settings_launch_path()));
+            app.should_exit = true;
+        }
         MenuAction::AddGame => {
             if app.opts.preview {
                 sfx.play(SoundEffect::Toggle);
@@ -1021,11 +1058,17 @@ fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction
                 "Shelf Management >".to_string(),
                 MenuAction::OpenShelfManagement,
             ));
-            items.push(("Settings >".to_string(), MenuAction::OpenSettings));
+            items.push(("Slotlike Settings >".to_string(), MenuAction::OpenSettings));
             items.push((
                 "Minarch Settings >".to_string(),
                 MenuAction::OpenMinarchSettings,
             ));
+            if app.paths.nextui_settings_launch_path().is_file() {
+                items.push((
+                    "NextUI Settings".to_string(),
+                    MenuAction::OpenNextUiSettings,
+                ));
+            }
             items.push(("Exit to NextUI".to_string(), MenuAction::ExitToNextUi));
             items.push(("Power Off".to_string(), MenuAction::PowerOff));
         }
@@ -1409,7 +1452,10 @@ fn step_animations(
                         total,
                         audio_stage,
                     };
-                    app.pending_launch = app.current_game().cloned();
+                    app.pending_launch = app
+                        .current_game()
+                        .cloned()
+                        .map(|g| PendingLaunch::Game(Box::new(g)));
                 }
             } else {
                 app.insert_phase = InsertPhase::Inserting {
@@ -3026,8 +3072,10 @@ mod gallery_capture {
                 battery_pct: Some(84),
                 charging: false,
                 wifi: WifiStatus::Connected(3),
+                audio_output: AudioOutput::None,
             },
-            osd: HardwareOsd::new(false),
+            evdev_audio_fallback: AudioOutput::None,
+            osd: HardwareOsd::new("h700"),
             last_status_poll_ms: 0,
             clock_secs: 0.0,
             pending_launch: None,
@@ -3405,6 +3453,7 @@ mod gallery_capture {
             volume: 5,
             muted: false,
             headphones: false,
+            audio_output: AudioOutput::None,
         };
         app.osd.resync_snapshot(snap);
         run_ticks(

@@ -14,7 +14,7 @@ use crate::console_shapes::{
 use crate::hardware_controls::HardwareControlGeometry;
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
-use crate::osd::{OsdKind, OsdView};
+use crate::osd::{AudioOutput, OsdKind, OsdView};
 use crate::printer_shapes::PrinterDeckLayout;
 use crate::scraper::logo_label::{preset_swatch_rgb, LOGO_PRESET_COUNT};
 use crate::scraper::PreviewKey;
@@ -67,6 +67,7 @@ pub struct SystemStatus {
     pub battery_pct: Option<u8>,
     pub charging: bool,
     pub wifi: WifiStatus,
+    pub audio_output: AudioOutput,
 }
 
 impl SystemStatus {
@@ -74,11 +75,17 @@ impl SystemStatus {
         let time_str = current_local_hhmm();
         let (battery_pct, charging) = read_battery_sysfs();
         let wifi = read_wifi_status();
+        let audio_output = if read_evdev_headphone_jack() {
+            AudioOutput::WiredHeadphones
+        } else {
+            AudioOutput::None
+        };
         Self {
             time_str,
             battery_pct,
             charging,
             wifi,
+            audio_output,
         }
     }
 
@@ -993,6 +1000,34 @@ pub fn draw_header(
                 h: icon_h,
             }),
         );
+    }
+
+    if status.audio_output != AudioOutput::None {
+        let aspect = match status.audio_output {
+            AudioOutput::None => 0.0,
+            AudioOutput::WiredHeadphones => 1.20,
+            AudioOutput::BluetoothHeadphones => 1.40,
+        };
+        let audio_w = ((icon_h as f32) * aspect).round() as i32;
+        let gap = (icon_h as f32 * 0.55).round() as i32;
+        if let Some(tex) = cache.get_or_render_audio_icon(
+            renderer,
+            audio_w,
+            icon_h,
+            status.audio_output,
+            theme.text_muted,
+        ) {
+            renderer.copy(
+                tex,
+                None,
+                Some(SdlRect {
+                    x: g.pad_x + icon_w + gap,
+                    y: icon_y,
+                    w: audio_w,
+                    h: icon_h,
+                }),
+            );
+        }
     }
 
     let status_text = status.format_label();
@@ -3085,6 +3120,8 @@ pub fn draw_toast(
 }
 
 const WIFI_ICON_SVG: &str = include_str!("../../assets/svg/icons/wifi.svg");
+const HEADPHONES_ICON_SVG: &str = include_str!("../../assets/svg/icons/headphones.svg");
+const HEADPHONES_BT_ICON_SVG: &str = include_str!("../../assets/svg/icons/headphones_bt.svg");
 
 const EXIT_SHUTTER_MAX_SCALE_DROP: f32 = 0.065;
 const POWEROFF_SHUTTER_MAX_SCALE_DROP: f32 = 0.075;
@@ -3826,6 +3863,46 @@ pub fn render_wifi_icon_canvas(
         height: h,
         data,
     }
+}
+
+fn read_evdev_headphone_jack() -> bool {
+    for idx in 0..=12 {
+        let path = format!("/dev/input/event{idx}");
+        let Ok(dev) = evdev::Device::open(&path) else {
+            continue;
+        };
+        if let Ok(switches) = dev.get_switch_state() {
+            if switches.contains(evdev::SwitchCode::SW_HEADPHONE_INSERT) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub fn render_audio_icon_rgba(
+    width: i32,
+    height: i32,
+    output: AudioOutput,
+    color: Color,
+) -> Option<Vec<u8>> {
+    let template = match output {
+        AudioOutput::None => return None,
+        AudioOutput::WiredHeadphones => HEADPHONES_ICON_SVG,
+        AudioOutput::BluetoothHeadphones => HEADPHONES_BT_ICON_SVG,
+    };
+    let w = width.max(12) as u32;
+    let h = height.max(10) as u32;
+    let hex = color_hex(color);
+    let svg = apply_tokens(template, &[("COLOR", &hex)]);
+    let mut rgba = render_svg_to_rgba(&svg, w, h, true)?;
+    if color.a < 255 {
+        let a_scale = color.a as u32;
+        for px in rgba.chunks_exact_mut(4) {
+            px[3] = ((px[3] as u32 * a_scale + 127) / 255) as u8;
+        }
+    }
+    Some(rgba)
 }
 
 const STICKER_PEEL_THRESHOLD: f32 = 0.72;
@@ -4988,6 +5065,22 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
         let disc = render_wifi_icon_canvas(24, 20, WifiStatus::Disconnected, fg);
         assert!(conn.data.iter().skip(3).step_by(4).any(|&a| a > 200));
         assert_ne!(conn.data, disc.data);
+    }
+
+    #[test]
+    fn renders_audio_output_icons_and_skips_none() {
+        let fg = Color::rgb(220, 224, 232);
+        assert_eq!(render_audio_icon_rgba(17, 14, AudioOutput::None, fg), None);
+
+        let wired = render_audio_icon_rgba(17, 14, AudioOutput::WiredHeadphones, fg)
+            .expect("wired headphones rasterize");
+        assert_eq!(wired.len(), 17 * 14 * 4);
+        assert!(wired.iter().skip(3).step_by(4).any(|&a| a > 200));
+
+        let bt = render_audio_icon_rgba(20, 14, AudioOutput::BluetoothHeadphones, fg)
+            .expect("bluetooth headphones rasterize");
+        assert_eq!(bt.len(), 20 * 14 * 4);
+        assert!(bt.iter().skip(3).step_by(4).any(|&a| a > 200));
     }
 
     #[test]

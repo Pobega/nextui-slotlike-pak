@@ -1007,6 +1007,11 @@ pub fn write_launch_cmd_to(
     Ok(())
 }
 
+pub fn write_pak_launch_cmd(next_path: &Path, pak_launch_path: &Path) -> io::Result<()> {
+    let escaped = single_quote_escape(&pak_launch_path.to_string_lossy());
+    fs::write(next_path, format!("'{escaped}'\n"))
+}
+
 pub fn try_consume_auto_resume(
     paths: &NextUiPaths,
     next_path: &Path,

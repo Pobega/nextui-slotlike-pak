@@ -1517,13 +1517,16 @@ fn builtin_and_custom_themes_resolve_light_and_dark_counterparts() {
 #[test]
 fn shared_settings_parser_handles_h700_v1_and_trimui_v11() {
     use nextui_slotlike::osd::{
-        parse_shared_settings_words, HardwareSettingsSnapshot, BRIGHTNESS_MAX, COLORTEMP_MAX,
-        VOLUME_MAX,
+        parse_shared_settings_words, AudioOutput, HardwareSettingsSnapshot, SharedSettingsPlatform,
+        BRIGHTNESS_MAX, COLORTEMP_MAX, VOLUME_MAX,
     };
 
-    assert_eq!(parse_shared_settings_words(&[1, 5, 20, 12], false), None);
+    assert_eq!(
+        parse_shared_settings_words(&[1, 5, 20, 12], SharedSettingsPlatform::H700),
+        None
+    );
 
-    // H700 SettingsV1: jack at word 10
+    // H700 SettingsV1: jack at word 10, audiosink at word 11
     let mut h700_words = [0i32; 12];
     h700_words[0] = 1;
     h700_words[1] = 7;
@@ -1531,60 +1534,131 @@ fn shared_settings_parser_handles_h700_v1_and_trimui_v11() {
     h700_words[3] = 9;
     h700_words[4] = 14;
     h700_words[10] = 0;
+    h700_words[11] = 0;
     assert_eq!(
-        parse_shared_settings_words(&h700_words, false),
+        parse_shared_settings_words(&h700_words, SharedSettingsPlatform::H700),
         Some(HardwareSettingsSnapshot {
             brightness: 7,
             colortemp: 18,
             volume: 14,
             muted: false,
             headphones: false,
+            audio_output: AudioOutput::None,
         })
     );
 
     h700_words[10] = 1;
     assert_eq!(
-        parse_shared_settings_words(&h700_words, false),
+        parse_shared_settings_words(&h700_words, SharedSettingsPlatform::H700),
         Some(HardwareSettingsSnapshot {
             brightness: 7,
             colortemp: 18,
             volume: 9,
             muted: false,
             headphones: true,
+            audio_output: AudioOutput::WiredHeadphones,
         })
     );
 
-    // tg5040 SettingsV11: muted at word 5, jack at word 27
-    let mut trimui_words = [0i32; 30];
-    trimui_words[0] = 11;
-    trimui_words[1] = 99; // clamps to BRIGHTNESS_MAX
-    trimui_words[2] = 99; // clamps to COLORTEMP_MAX
-    trimui_words[3] = 6;
-    trimui_words[4] = 99; // clamps to VOLUME_MAX
-    trimui_words[5] = 0;
-    trimui_words[27] = 0;
+    h700_words[10] = 0;
+    h700_words[11] = 2; // AUDIO_SINK_USBDAC
     assert_eq!(
-        parse_shared_settings_words(&trimui_words, true),
+        parse_shared_settings_words(&h700_words, SharedSettingsPlatform::H700)
+            .map(|s| s.audio_output),
+        Some(AudioOutput::WiredHeadphones)
+    );
+
+    h700_words[10] = 1;
+    h700_words[11] = 1; // AUDIO_SINK_BLUETOOTH takes priority over jack
+    assert_eq!(
+        parse_shared_settings_words(&h700_words, SharedSettingsPlatform::H700)
+            .map(|s| s.audio_output),
+        Some(AudioOutput::BluetoothHeadphones)
+    );
+
+    // tg5040 SettingsV11: muted at word 5, jack at word 27, audiosink at word 28
+    let mut tg5040_words = [0i32; 30];
+    tg5040_words[0] = 11;
+    tg5040_words[1] = 99; // clamps to BRIGHTNESS_MAX
+    tg5040_words[2] = 99; // clamps to COLORTEMP_MAX
+    tg5040_words[3] = 6;
+    tg5040_words[4] = 99; // clamps to VOLUME_MAX
+    tg5040_words[5] = 0;
+    tg5040_words[27] = 0;
+    tg5040_words[28] = 0;
+    assert_eq!(
+        parse_shared_settings_words(&tg5040_words, SharedSettingsPlatform::Tg5040),
         Some(HardwareSettingsSnapshot {
             brightness: BRIGHTNESS_MAX,
             colortemp: COLORTEMP_MAX,
             volume: VOLUME_MAX,
             muted: false,
             headphones: false,
+            audio_output: AudioOutput::None,
         })
     );
 
-    trimui_words[5] = 1;
-    trimui_words[27] = 1;
+    tg5040_words[5] = 1;
+    tg5040_words[27] = 1;
     assert_eq!(
-        parse_shared_settings_words(&trimui_words, true),
+        parse_shared_settings_words(&tg5040_words, SharedSettingsPlatform::Tg5040),
         Some(HardwareSettingsSnapshot {
             brightness: BRIGHTNESS_MAX,
             colortemp: COLORTEMP_MAX,
             volume: 6,
             muted: true,
             headphones: true,
+            audio_output: AudioOutput::WiredHeadphones,
         })
+    );
+
+    tg5040_words[28] = 1; // Bluetooth takes priority over jack
+    assert_eq!(
+        parse_shared_settings_words(&tg5040_words, SharedSettingsPlatform::Tg5040)
+            .map(|s| s.audio_output),
+        Some(AudioOutput::BluetoothHeadphones)
+    );
+
+    // tg5050 SettingsV2: muted at word 5, jack at word 25, audiosink at word 26
+    let mut tg5050_words = [0i32; 28];
+    tg5050_words[0] = 2;
+    tg5050_words[1] = 4;
+    tg5050_words[2] = 12;
+    tg5050_words[3] = 8;
+    tg5050_words[4] = 15;
+    tg5050_words[5] = 0;
+    tg5050_words[25] = 0;
+    tg5050_words[26] = 0;
+    assert_eq!(
+        parse_shared_settings_words(&tg5050_words, SharedSettingsPlatform::Tg5050)
+            .map(|s| s.audio_output),
+        Some(AudioOutput::None)
+    );
+
+    tg5050_words[25] = 1;
+    assert_eq!(
+        parse_shared_settings_words(&tg5050_words, SharedSettingsPlatform::Tg5050).map(|s| (
+            s.headphones,
+            s.volume,
+            s.audio_output
+        )),
+        Some((true, 8, AudioOutput::WiredHeadphones))
+    );
+
+    tg5050_words[25] = 0;
+    tg5050_words[26] = 2; // AUDIO_SINK_USBDAC
+    assert_eq!(
+        parse_shared_settings_words(&tg5050_words, SharedSettingsPlatform::Tg5050)
+            .map(|s| s.audio_output),
+        Some(AudioOutput::WiredHeadphones)
+    );
+
+    tg5050_words[25] = 1;
+    tg5050_words[26] = 1; // AUDIO_SINK_BLUETOOTH
+    assert_eq!(
+        parse_shared_settings_words(&tg5050_words, SharedSettingsPlatform::Tg5050)
+            .map(|s| s.audio_output),
+        Some(AudioOutput::BluetoothHeadphones)
     );
 }
 
@@ -1592,8 +1666,9 @@ fn shared_settings_parser_handles_h700_v1_and_trimui_v11() {
 fn hardware_osd_state_tracks_changes_hotkeys_and_modifier_previews() {
     use nextui_slotlike::input::HardwareInput;
     use nextui_slotlike::osd::{
-        HardwareOsdState, HardwareSettingsSnapshot, OsdKind, BRIGHTNESS_MAX, COLORTEMP_MAX,
-        MOD_PREVIEW_DELAY_SECS, MOD_RELEASE_HOLD_SECS, OSD_FADE_SECS, OSD_HOLD_SECS, VOLUME_MAX,
+        AudioOutput, HardwareOsdState, HardwareSettingsSnapshot, OsdKind, BRIGHTNESS_MAX,
+        COLORTEMP_MAX, MOD_PREVIEW_DELAY_SECS, MOD_RELEASE_HOLD_SECS, OSD_FADE_SECS, OSD_HOLD_SECS,
+        VOLUME_MAX,
     };
 
     let mut osd = HardwareOsdState::new();
@@ -1603,6 +1678,7 @@ fn hardware_osd_state_tracks_changes_hotkeys_and_modifier_previews() {
         volume: 10,
         muted: false,
         headphones: false,
+        audio_output: AudioOutput::None,
     };
 
     // Silent on initial snapshot
@@ -2166,4 +2242,32 @@ fn detects_minarch_vs_standalone_emulator_launch_scripts() {
     assert!(!is_minarch_emu(
         &paths.sdcard.join("Emus/h700/MISSING.pak/launch.sh")
     ));
+}
+
+#[test]
+fn write_pak_launch_cmd_escapes_quotes_without_touching_recent() {
+    use nextui_slotlike::library::write_pak_launch_cmd;
+
+    let sd = TempSd::new("pak_launch_cmd");
+    let paths = sd.paths();
+    let next_path = sd.root.join("next");
+    let recent_path = paths.recent_path();
+    fs::create_dir_all(recent_path.parent().unwrap()).unwrap();
+    fs::write(&recent_path, "/Roms/GB/Original.gb\tOriginal\n").unwrap();
+
+    let pak_launch = sd.root.join("Tools/h700/Bob's Settings.pak/launch.sh");
+    write_pak_launch_cmd(&next_path, &pak_launch).unwrap();
+
+    let written = fs::read_to_string(&next_path).unwrap();
+    assert_eq!(
+        written,
+        format!(
+            "'{}'\n",
+            pak_launch.to_string_lossy().replace('\'', "'\\''")
+        )
+    );
+    assert_eq!(
+        fs::read_to_string(&recent_path).unwrap(),
+        "/Roms/GB/Original.gb\tOriginal\n"
+    );
 }

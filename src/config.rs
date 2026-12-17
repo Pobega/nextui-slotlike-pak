@@ -113,6 +113,14 @@ impl NextUiPaths {
     pub fn scraper_cache_db_path(&self) -> PathBuf {
         self.userdata.join("slotlike-cache").join("ss_cache.redb")
     }
+
+    pub fn nextui_settings_launch_path(&self) -> PathBuf {
+        self.sdcard
+            .join("Tools")
+            .join(&self.platform)
+            .join("Settings.pak")
+            .join("launch.sh")
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

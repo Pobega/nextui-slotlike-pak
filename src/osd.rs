@@ -17,6 +17,33 @@ pub const SHM_RETRY_SECS: f32 = 1.0;
 const SHARED_SETTINGS_PATH: &str = "/dev/shm/SharedSettings";
 const MIN_SHARED_SETTINGS_WORDS: usize = 5;
 const MAX_SHARED_SETTINGS_WORDS: usize = 64;
+const AUDIO_SINK_BLUETOOTH: i32 = 1;
+const AUDIO_SINK_USBDAC: i32 = 2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SharedSettingsPlatform {
+    H700,
+    Tg5040,
+    Tg5050,
+}
+
+impl SharedSettingsPlatform {
+    pub fn from_platform(platform: &str) -> Self {
+        match platform {
+            "tg5040" => Self::Tg5040,
+            "tg5050" => Self::Tg5050,
+            _ => Self::H700,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum AudioOutput {
+    #[default]
+    None,
+    WiredHeadphones,
+    BluetoothHeadphones,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OsdKind {
@@ -32,6 +59,7 @@ pub struct HardwareSettingsSnapshot {
     pub volume: i32,
     pub muted: bool,
     pub headphones: bool,
+    pub audio_output: AudioOutput,
 }
 
 impl Default for HardwareSettingsSnapshot {
@@ -42,6 +70,7 @@ impl Default for HardwareSettingsSnapshot {
             volume: VOLUME_MAX / 2,
             muted: false,
             headphones: false,
+            audio_output: AudioOutput::None,
         }
     }
 }
@@ -60,7 +89,7 @@ pub struct OsdView {
 
 pub fn parse_shared_settings_words(
     words: &[i32],
-    is_trimui: bool,
+    platform: SharedSettingsPlatform,
 ) -> Option<HardwareSettingsSnapshot> {
     if words.len() < MIN_SHARED_SETTINGS_WORDS {
         return None;
@@ -72,34 +101,47 @@ pub fn parse_shared_settings_words(
     let headphones_vol = words[3].clamp(0, VOLUME_MAX);
     let speaker_vol = words[4].clamp(0, VOLUME_MAX);
 
-    let (muted, headphones) = if is_trimui {
-        let muted = words.get(5).copied().unwrap_or(0) != 0;
-        let jack_idx = match version {
-            4 | 5 => 8,
-            6 => 11,
-            7 => 16,
-            8 => 17,
-            _ => 27,
-        };
-        let jack = words.get(jack_idx).copied().unwrap_or(0) != 0;
-        (muted, jack)
-    } else {
-        let jack = words.get(10).copied().unwrap_or(0) != 0;
-        (false, jack)
+    let (muted, jack_idx, audiosink_idx) = match platform {
+        SharedSettingsPlatform::H700 => (false, 10, Some(11)),
+        SharedSettingsPlatform::Tg5040 => {
+            let muted = words.get(5).copied().unwrap_or(0) != 0;
+            let jack_idx = match version {
+                4 | 5 => 8,
+                6 => 11,
+                7 => 16,
+                8 => 17,
+                _ => 27,
+            };
+            let audiosink_idx = (version >= 10).then_some(28);
+            (muted, jack_idx, audiosink_idx)
+        }
+        SharedSettingsPlatform::Tg5050 => {
+            let muted = words.get(5).copied().unwrap_or(0) != 0;
+            (muted, 25, Some(26))
+        }
     };
 
-    let volume = if headphones {
-        headphones_vol
+    let jack = words.get(jack_idx).copied().unwrap_or(0) != 0;
+    let audiosink = audiosink_idx
+        .and_then(|idx| words.get(idx).copied())
+        .unwrap_or(0);
+    let audio_output = if audiosink == AUDIO_SINK_BLUETOOTH {
+        AudioOutput::BluetoothHeadphones
+    } else if jack || audiosink == AUDIO_SINK_USBDAC {
+        AudioOutput::WiredHeadphones
     } else {
-        speaker_vol
+        AudioOutput::None
     };
+
+    let volume = if jack { headphones_vol } else { speaker_vol };
 
     Some(HardwareSettingsSnapshot {
         brightness,
         colortemp,
         volume,
         muted,
-        headphones,
+        headphones: jack,
+        audio_output,
     })
 }
 
@@ -109,15 +151,15 @@ struct ShmMapping {
 }
 
 struct SharedSettingsReader {
-    is_trimui: bool,
+    platform: SharedSettingsPlatform,
     mapping: Option<ShmMapping>,
     retry_cooldown_s: f32,
 }
 
 impl SharedSettingsReader {
-    fn new(is_trimui: bool) -> Self {
+    fn new(platform: SharedSettingsPlatform) -> Self {
         Self {
-            is_trimui,
+            platform,
             mapping: None,
             retry_cooldown_s: 0.0,
         }
@@ -133,7 +175,7 @@ impl SharedSettingsReader {
         for (i, slot) in words[..word_count].iter_mut().enumerate() {
             *slot = unsafe { ptr::read_volatile(map.ptr.add(i)) };
         }
-        parse_shared_settings_words(&words[..word_count], self.is_trimui)
+        parse_shared_settings_words(&words[..word_count], self.platform)
     }
 
     fn ensure_mapped(&mut self, dt: f32) -> bool {
@@ -339,6 +381,11 @@ impl HardwareOsdState {
         self.colortemp_mod_held_s = 0.0;
     }
 
+    pub fn audio_output(&self) -> AudioOutput {
+        self.last_snapshot
+            .map_or(AudioOutput::None, |s| s.audio_output)
+    }
+
     pub fn active_view(&self) -> Option<OsdView> {
         if self.remaining_s <= 0.0 {
             return None;
@@ -371,8 +418,8 @@ pub struct HardwareOsd {
 }
 
 impl HardwareOsd {
-    pub fn new(is_trimui: bool) -> Self {
-        let mut reader = SharedSettingsReader::new(is_trimui);
+    pub fn new(platform: &str) -> Self {
+        let mut reader = SharedSettingsReader::new(SharedSettingsPlatform::from_platform(platform));
         let mut state = HardwareOsdState::new();
         state.resync_silent(reader.read(0.0));
         Self { reader, state }
@@ -386,6 +433,10 @@ impl HardwareOsd {
     pub fn resync_silent(&mut self) {
         let snap = self.reader.read(0.0);
         self.state.resync_silent(snap);
+    }
+
+    pub fn audio_output(&self) -> AudioOutput {
+        self.state.audio_output()
     }
 
     pub fn active_view(&self) -> Option<OsdView> {
@@ -416,6 +467,7 @@ mod tests {
             volume: 10,
             muted: false,
             headphones: false,
+            audio_output: AudioOutput::None,
         };
         osd.update(Some(snap), HardwareInput::default(), 0.016);
         assert_eq!(osd.active_view(), None);

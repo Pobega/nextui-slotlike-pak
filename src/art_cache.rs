@@ -21,6 +21,7 @@ use crate::console_shapes::{
 use crate::hardware_controls::{render_hardware_control_canvases, HardwareControlGeometry};
 use crate::library::GameEntry;
 use crate::media_style::{MediaShape, MediaStyle};
+use crate::osd::AudioOutput;
 use crate::printer_shapes::{
     render_printer_back, render_printer_front, render_sticker_sheet, PrinterDeckLayout,
 };
@@ -29,7 +30,7 @@ use crate::sdl::{Color, SdlRenderer, SdlTexture};
 use crate::text::TextEngine;
 use crate::theme::{render_backdrop, BackdropPattern, LayoutMode, Theme};
 use crate::ui::anim::BackdropBlend;
-use crate::ui::draw::{render_wifi_icon_canvas, WifiStatus};
+use crate::ui::draw::{render_audio_icon_rgba, render_wifi_icon_canvas, WifiStatus};
 
 const MAX_CACHE_SLOTS: NonZeroUsize = NonZeroUsize::new(64).unwrap();
 const MAX_DISC_SLOTS: NonZeroUsize = NonZeroUsize::new(8).unwrap();
@@ -400,6 +401,14 @@ struct WifiIconKey {
     rgba: (u8, u8, u8, u8),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct AudioIconKey {
+    width: i32,
+    height: i32,
+    output: AudioOutput,
+    rgba: (u8, u8, u8, u8),
+}
+
 pub struct HardwareControlTextures {
     pub geom: HardwareControlGeometry,
     pub vol_shadow: SdlTexture,
@@ -457,6 +466,7 @@ pub struct ArtCache {
     psp_umd_doors: LruCache<ConsoleBackKey, SdlTexture>,
     clamshell_assets: LruCache<ConsoleBackKey, ClamshellTextures>,
     wifi_icon: Option<(WifiIconKey, SdlTexture)>,
+    audio_icon: Option<(AudioIconKey, SdlTexture)>,
     hardware_controls: Option<(HardwareControlKey, HardwareControlTextures)>,
     printer_preview: Option<(PrinterPreviewKey, SdlTexture)>,
     printer_deck: Option<(PrinterDeckKey, SdlTexture, SdlTexture)>,
@@ -503,6 +513,7 @@ impl ArtCache {
             psp_umd_doors: LruCache::new(MAX_CONSOLE_BACK_SLOTS),
             clamshell_assets: LruCache::new(MAX_CONSOLE_BACK_SLOTS),
             wifi_icon: None,
+            audio_icon: None,
             hardware_controls: None,
             printer_preview: None,
             printer_deck: None,
@@ -545,6 +556,34 @@ impl ArtCache {
             self.wifi_icon = Some((key, tex));
         }
         self.wifi_icon.as_ref().map(|(_, tex)| tex)
+    }
+
+    pub fn get_or_render_audio_icon(
+        &mut self,
+        renderer: &SdlRenderer,
+        width: i32,
+        height: i32,
+        output: AudioOutput,
+        color: Color,
+    ) -> Option<&SdlTexture> {
+        if output == AudioOutput::None {
+            return None;
+        }
+        let w = width.max(12);
+        let h = height.max(10);
+        let key = AudioIconKey {
+            width: w,
+            height: h,
+            output,
+            rgba: (color.r, color.g, color.b, color.a),
+        };
+        let needs_render = !matches!(&self.audio_icon, Some((k, _)) if *k == key);
+        if needs_render {
+            let rgba = render_audio_icon_rgba(w, h, output, color)?;
+            let tex = renderer.create_texture_from_rgba(w, h, &rgba).ok()?;
+            self.audio_icon = Some((key, tex));
+        }
+        self.audio_icon.as_ref().map(|(_, tex)| tex)
     }
 
     pub fn get_or_render_hardware_controls(
@@ -708,6 +747,7 @@ impl ArtCache {
         self.psp_umd_doors.clear();
         self.clamshell_assets.clear();
         self.wifi_icon = None;
+        self.audio_icon = None;
         self.hardware_controls = None;
         self.printer_preview = None;
         self.printer_deck = None;
