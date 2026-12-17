@@ -11,11 +11,12 @@ use crate::sdl::{
     SDL_JOYDEVICEADDED, SDL_JOYHATMOTION, SDL_KEYDOWN, SDL_KEYUP, SDL_PRESSED, SDL_QUIT,
 };
 
-const EVDEV_SCAN_MAX: usize = 8;
+const EVDEV_SCAN_MAX: usize = 12;
 const EVDEV_RESCAN_INTERVAL_MS: u32 = 2000;
 const REPEAT_DELAY_MS: u32 = 280;
 const REPEAT_INTERVAL_MS: u32 = 85;
 const JOY_AXIS_DEADZONE: i16 = 16000;
+const H700_AXIS_DEADZONE: i32 = 2000;
 
 const CODE_UP: u16 = 103;
 const CODE_DOWN: u16 = 108;
@@ -40,6 +41,8 @@ const TRIMUI_CODE_MENU: u16 = 316;
 
 const MOD_HOLD_CONSUME_MS: u32 = 350;
 
+const H700_ABS_LSX: u16 = 2;
+const H700_ABS_LSY: u16 = 3;
 const ABS_HAT0X: u16 = 16;
 const ABS_HAT0Y: u16 = 17;
 
@@ -164,6 +167,7 @@ pub struct InputManager {
     joysticks: Vec<SdlJoystick>,
     kb_state: [bool; ACTION_COUNT],
     evdev_state: [bool; ACTION_COUNT],
+    evdev_axis_state: [bool; 4],
     joy_state: [bool; ACTION_COUNT],
     joy_hat_state: [bool; 4],
     joy_axis_state: [bool; 4],
@@ -188,6 +192,7 @@ impl InputManager {
             joysticks: Vec::new(),
             kb_state: [false; ACTION_COUNT],
             evdev_state: [false; ACTION_COUNT],
+            evdev_axis_state: [false; 4],
             joy_state: [false; ACTION_COUNT],
             joy_hat_state: [false; 4],
             joy_axis_state: [false; 4],
@@ -224,7 +229,9 @@ impl InputManager {
 
         let mut frame = InputFrame::default();
         for idx in 0..ACTION_COUNT {
-            let down = self.kb_state[idx] || self.evdev_state[idx] || self.joy_state[idx];
+            let evdev_axis = idx < 4 && self.evdev_axis_state[idx];
+            let down =
+                self.kb_state[idx] || self.evdev_state[idx] || self.joy_state[idx] || evdev_axis;
             frame.pressed[idx] = down;
             if down && !self.prev_combined[idx] {
                 frame.just_pressed[idx] = true;
@@ -256,6 +263,7 @@ impl InputManager {
         drain_evdev_slots(&mut self.evdev_devs, |_| {});
         self.kb_state = [false; ACTION_COUNT];
         self.evdev_state = [false; ACTION_COUNT];
+        self.evdev_axis_state = [false; 4];
         self.joy_state = [false; ACTION_COUNT];
         self.joy_hat_state = [false; 4];
         self.joy_axis_state = [false; 4];
@@ -367,6 +375,7 @@ impl InputManager {
     fn poll_evdev_events(&mut self) {
         let profile = self.profile;
         let evdev_state = &mut self.evdev_state;
+        let evdev_axis_state = &mut self.evdev_axis_state;
         let evdev_menu_down = &mut self.evdev_menu_down;
         let evdev_select_down = &mut self.evdev_select_down;
         let vol_pressed = &mut self.vol_pressed_this_frame;
@@ -375,6 +384,7 @@ impl InputManager {
                 profile,
                 ev,
                 evdev_state,
+                evdev_axis_state,
                 evdev_menu_down,
                 evdev_select_down,
                 vol_pressed,
@@ -416,6 +426,7 @@ fn apply_evdev_event_to_state(
     profile: InputProfile,
     ev: InputEvent,
     evdev_state: &mut [bool; ACTION_COUNT],
+    evdev_axis_state: &mut [bool; 4],
     evdev_menu_down: &mut bool,
     evdev_select_down: &mut bool,
     vol_pressed_this_frame: &mut bool,
@@ -449,15 +460,25 @@ fn apply_evdev_event_to_state(
                 },
             }
         }
-        EventType::ABSOLUTE if profile == InputProfile::H700 => {
-            if ev.code() == ABS_HAT0X {
+        EventType::ABSOLUTE if profile == InputProfile::H700 => match ev.code() {
+            ABS_HAT0X => {
                 evdev_state[Action::Left as usize] = ev.value() < 0;
                 evdev_state[Action::Right as usize] = ev.value() > 0;
-            } else if ev.code() == ABS_HAT0Y {
+            }
+            ABS_HAT0Y => {
                 evdev_state[Action::Up as usize] = ev.value() < 0;
                 evdev_state[Action::Down as usize] = ev.value() > 0;
             }
-        }
+            H700_ABS_LSX => {
+                evdev_axis_state[Action::Left as usize] = ev.value() < -H700_AXIS_DEADZONE;
+                evdev_axis_state[Action::Right as usize] = ev.value() > H700_AXIS_DEADZONE;
+            }
+            H700_ABS_LSY => {
+                evdev_axis_state[Action::Up as usize] = ev.value() < -H700_AXIS_DEADZONE;
+                evdev_axis_state[Action::Down as usize] = ev.value() > H700_AXIS_DEADZONE;
+            }
+            _ => {}
+        },
         _ => {}
     }
 }
@@ -559,5 +580,38 @@ fn map_sdl_keycode(sym: i32) -> Option<Action> {
         SDLK_E | SDLK_RIGHTBRACKET => Some(Action::ShelfNext),
         SDLK_M | SDLK_TAB => Some(Action::Menu),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn h700_evdev_left_stick_respects_deadzone() {
+        let mut state = [false; ACTION_COUNT];
+        let mut axis = [false; 4];
+        let (mut menu, mut select, mut vol) = (false, false, false);
+
+        for (code, val, expected) in [
+            (H700_ABS_LSX, 1500, [false, false, false, false]),
+            (H700_ABS_LSX, 3200, [false, false, false, true]),
+            (H700_ABS_LSX, -3200, [false, false, true, false]),
+            (H700_ABS_LSY, -3200, [true, false, true, false]),
+            (H700_ABS_LSY, 3200, [false, true, true, false]),
+            (H700_ABS_LSX, 0, [false, true, false, false]),
+        ] {
+            let ev = InputEvent::new(EventType::ABSOLUTE.0, code, val);
+            apply_evdev_event_to_state(
+                InputProfile::H700,
+                ev,
+                &mut state,
+                &mut axis,
+                &mut menu,
+                &mut select,
+                &mut vol,
+            );
+            assert_eq!(axis, expected);
+        }
     }
 }
