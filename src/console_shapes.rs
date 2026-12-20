@@ -137,6 +137,10 @@ const SNES_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/snes_back.svg"),
     include_str!("../assets/svg/consoles/snes_front.svg"),
 );
+const SFC_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/sfc_back.svg"),
+    include_str!("../assets/svg/consoles/sfc_front.svg"),
+);
 const N64_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/n64_back.svg"),
     include_str!("../assets/svg/consoles/n64_front.svg"),
@@ -145,9 +149,17 @@ const NES_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/nes_back.svg"),
     include_str!("../assets/svg/consoles/nes_front.svg"),
 );
+const FAMICOM_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/famicom_back.svg"),
+    include_str!("../assets/svg/consoles/famicom_front.svg"),
+);
 const GENESIS_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/genesis_back.svg"),
     include_str!("../assets/svg/consoles/genesis_front.svg"),
+);
+const MEGADRIVE_JP_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/megadrive_jp_back.svg"),
+    include_str!("../assets/svg/consoles/megadrive_jp_front.svg"),
 );
 const SEGA32X_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/sega32x_back.svg"),
@@ -156,6 +168,10 @@ const SEGA32X_SVG: (&str, &str) = (
 const SMS_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/sms_back.svg"),
     include_str!("../assets/svg/consoles/sms_front.svg"),
+);
+const MARK3_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/mark3_back.svg"),
+    include_str!("../assets/svg/consoles/mark3_front.svg"),
 );
 const GB_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/gb_back.svg"),
@@ -210,6 +226,10 @@ const SEGACD_LID_TOP_SVG: &str = include_str!("../assets/svg/consoles/segacd_lid
 const HUCARD_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/hucard_back.svg"),
     include_str!("../assets/svg/consoles/hucard_front.svg"),
+);
+const PCENGINE_SVG: (&str, &str) = (
+    include_str!("../assets/svg/consoles/pcengine_back.svg"),
+    include_str!("../assets/svg/consoles/pcengine_front.svg"),
 );
 const GAMEGEAR_SVG: (&str, &str) = (
     include_str!("../assets/svg/consoles/gamegear_back.svg"),
@@ -269,6 +289,15 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             led: LED_RED,
             svgs: SNES_SVG,
         },
+        MediaShape::SuperFamicom => SystemSpec {
+            body: Color::rgb(196, 196, 194),
+            trim: Color::rgb(128, 130, 136),
+            detail: Color::rgb(92, 94, 100),
+            accent: Color::rgb(42, 114, 206),
+            accent2: Color::rgb(212, 46, 46),
+            led: LED_RED,
+            svgs: SFC_SVG,
+        },
         MediaShape::N64 => SystemSpec {
             body: N64_CHARCOAL,
             trim: N64_RECESS,
@@ -287,6 +316,15 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             led: LED_RED,
             svgs: NES_SVG,
         },
+        MediaShape::Famicom => SystemSpec {
+            body: Color::rgb(232, 226, 208),
+            trim: Color::rgb(112, 22, 34),
+            detail: Color::rgb(146, 138, 122),
+            accent: Color::rgb(144, 28, 44),
+            accent2: Color::rgb(198, 162, 74),
+            led: LED_RED,
+            svgs: FAMICOM_SVG,
+        },
         MediaShape::Genesis => SystemSpec {
             body: GENESIS_BLACK,
             trim: shift_color(GENESIS_BLACK, 12),
@@ -295,6 +333,15 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             accent2: GENESIS_GOLD,
             led: LED_RED,
             svgs: GENESIS_SVG,
+        },
+        MediaShape::MegaDriveJp => SystemSpec {
+            body: Color::rgb(34, 36, 40),
+            trim: shift_color(Color::rgb(34, 36, 40), 12),
+            detail: Color::rgb(172, 176, 184),
+            accent: Color::rgb(198, 30, 84),
+            accent2: Color::rgb(38, 114, 216),
+            led: LED_RED,
+            svgs: MEGADRIVE_JP_SVG,
         },
         MediaShape::Sega32X => SystemSpec {
             body: SEGA32X_BLACK,
@@ -313,6 +360,15 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             accent2: shift_color(SMS_CRIMSON, -24),
             led: LED_GREEN,
             svgs: SMS_SVG,
+        },
+        MediaShape::SegaMark3 => SystemSpec {
+            body: Color::rgb(232, 230, 224),
+            trim: Color::rgb(184, 186, 190),
+            detail: Color::rgb(64, 68, 74),
+            accent: Color::rgb(204, 38, 44),
+            accent2: Color::rgb(154, 26, 32),
+            led: LED_GREEN,
+            svgs: MARK3_SVG,
         },
         MediaShape::GameBoy => SystemSpec {
             body: GB_PUTTY,
@@ -368,11 +424,29 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             led: LED_GREEN,
             svgs: SATURN_SVG,
         },
+        MediaShape::SaturnJewelCase => SystemSpec {
+            body: Color::rgb(158, 165, 174),
+            trim: Color::rgb(104, 110, 118),
+            detail: Color::rgb(66, 72, 80),
+            accent: Color::rgb(42, 112, 214),
+            accent2: Color::rgb(92, 100, 110),
+            led: LED_GREEN,
+            svgs: SATURN_SVG,
+        },
         MediaShape::DreamcastCase => SystemSpec {
             body: DC_ALABASTER,
             trim: shift_color(DC_ALABASTER, -14),
             detail: shift_color(DC_ALABASTER, -68),
             accent: DC_ORANGE_LED,
+            accent2: shift_color(DC_ALABASTER, -22),
+            led: DC_ORANGE_LED,
+            svgs: DREAMCAST_SVG,
+        },
+        MediaShape::DreamcastPalCase => SystemSpec {
+            body: DC_ALABASTER,
+            trim: shift_color(DC_ALABASTER, -14),
+            detail: shift_color(DC_ALABASTER, -68),
+            accent: Color::rgb(32, 118, 224),
             accent2: shift_color(DC_ALABASTER, -22),
             led: DC_ORANGE_LED,
             svgs: DREAMCAST_SVG,
@@ -383,6 +457,15 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             detail: SEGACD_SILVER_TRIM,
             accent: LED_RED,
             accent2: SEGACD_GLOSS_BLACK,
+            led: LED_GREEN,
+            svgs: SEGACD_SVG,
+        },
+        MediaShape::MegaCdCase => SystemSpec {
+            body: Color::rgb(28, 30, 35),
+            trim: shift_color(Color::rgb(28, 30, 35), 12),
+            detail: Color::rgb(186, 190, 196),
+            accent: Color::rgb(204, 42, 54),
+            accent2: Color::rgb(20, 22, 26),
             led: LED_GREEN,
             svgs: SEGACD_SVG,
         },
@@ -412,6 +495,15 @@ fn system_spec(shape: MediaShape, theme: &Theme) -> SystemSpec {
             accent2: TG16_YELLOW,
             led: LED_GREEN,
             svgs: HUCARD_SVG,
+        },
+        MediaShape::PcEngineHuCard => SystemSpec {
+            body: Color::rgb(234, 232, 226),
+            trim: Color::rgb(210, 208, 200),
+            detail: Color::rgb(118, 122, 128),
+            accent: Color::rgb(204, 38, 44),
+            accent2: Color::rgb(156, 28, 34),
+            led: LED_RED,
+            svgs: PCENGINE_SVG,
         },
         MediaShape::GameGear => SystemSpec {
             body: GG_CHARCOAL,
@@ -529,13 +621,16 @@ fn deck_may_overflow_screen_width(shape: MediaShape) -> bool {
 
 fn slot_fill_ratio(shape: MediaShape) -> f32 {
     match shape {
-        MediaShape::Genesis => 0.33,
+        MediaShape::Genesis | MediaShape::MegaDriveJp => 0.33,
         MediaShape::Sega32X => 0.55,
         MediaShape::MasterSystem => 0.28,
+        MediaShape::SegaMark3 => 0.36,
         MediaShape::MsxCart => 0.24,
         MediaShape::ArcadeMvs => 0.55,
         MediaShape::Snes => 0.66,
+        MediaShape::SuperFamicom => 0.65,
         MediaShape::Nes => 0.76,
+        MediaShape::Famicom => 0.70,
         MediaShape::WonderSwan => 0.54,
         MediaShape::N64 => 0.48,
         MediaShape::GameBoyColor => 0.72,
@@ -548,13 +643,14 @@ fn slot_fill_ratio(shape: MediaShape) -> f32 {
         MediaShape::DsCard => 0.32,
         MediaShape::VirtualBoy => 0.34,
         MediaShape::JewelCase => 0.44,
-        MediaShape::DreamcastCase => 0.58,
-        MediaShape::SaturnLongbox => 0.48,
-        MediaShape::SegaCdCase => 0.44,
+        MediaShape::DreamcastCase | MediaShape::DreamcastPalCase => 0.58,
+        MediaShape::SaturnLongbox | MediaShape::SaturnJewelCase => 0.48,
+        MediaShape::SegaCdCase | MediaShape::MegaCdCase => 0.44,
         MediaShape::AtariCart => 0.25,
         MediaShape::FamicomDisk => 0.50,
         MediaShape::UmdCase => 0.32,
         MediaShape::HuCard => 0.15,
+        MediaShape::PcEngineHuCard => 0.36,
     }
 }
 
@@ -622,7 +718,7 @@ pub fn seated_cart_bottom_y(g: &LayoutGeometry, shape: MediaShape, draw_h: f32) 
         MediaShape::WonderSwan => {
             (g.console_y + WS_DECK_TOP_Y) as f32 + draw_h * (1.0 - CART_TOP_PAD_RATIO)
         }
-        MediaShape::HuCard => {
+        MediaShape::HuCard | MediaShape::PcEngineHuCard => {
             (g.console_y + HUCARD_DECK_TOP_Y) as f32 + draw_h * (1.0 - CART_TOP_PAD_RATIO)
         }
         MediaShape::DsCard => g.console_slot_y as f32 + HANDHELD_FLUSH_SEATED_DEPTH * draw_h,
@@ -652,13 +748,13 @@ pub fn cart_slot_clip_y(g: &LayoutGeometry, shape: MediaShape) -> i32 {
         MediaShape::FamicomDisk => {
             g.console_y + ((g.console_h as f32) * FDS_CART_CLIP_Y_RATIO).round() as i32
         }
-        MediaShape::Genesis => {
+        MediaShape::Genesis | MediaShape::MegaDriveJp => {
             g.console_y + ((g.console_h as f32) * GENESIS_CART_CLIP_Y_RATIO).round() as i32
         }
         MediaShape::Sega32X => {
             g.console_y + ((g.console_h as f32) * SEGA32X_CART_CLIP_Y_RATIO).round() as i32
         }
-        MediaShape::HuCard => g.height - 1,
+        MediaShape::HuCard | MediaShape::PcEngineHuCard => g.height - 1,
         _ => g.console_slot_y + 4,
     }
 }
@@ -696,7 +792,7 @@ fn clamshell_spec(shape: MediaShape) -> Option<ClamshellSpec> {
             lid_ry_vb: 38.0,
             lid_top_svg: PS1_LID_TOP_SVG,
         }),
-        MediaShape::DreamcastCase => Some(ClamshellSpec {
+        MediaShape::DreamcastCase | MediaShape::DreamcastPalCase => Some(ClamshellSpec {
             well_cx_vb: 200.0,
             well_cy_vb: 44.0,
             well_rx_vb: 110.0,
@@ -705,7 +801,7 @@ fn clamshell_spec(shape: MediaShape) -> Option<ClamshellSpec> {
             lid_ry_vb: 35.5,
             lid_top_svg: DREAMCAST_LID_TOP_SVG,
         }),
-        MediaShape::SaturnLongbox => Some(ClamshellSpec {
+        MediaShape::SaturnLongbox | MediaShape::SaturnJewelCase => Some(ClamshellSpec {
             well_cx_vb: 200.0,
             well_cy_vb: 44.5,
             well_rx_vb: 94.0,
@@ -714,7 +810,7 @@ fn clamshell_spec(shape: MediaShape) -> Option<ClamshellSpec> {
             lid_ry_vb: 36.0,
             lid_top_svg: SATURN_LID_TOP_SVG,
         }),
-        MediaShape::SegaCdCase => Some(ClamshellSpec {
+        MediaShape::SegaCdCase | MediaShape::MegaCdCase => Some(ClamshellSpec {
             well_cx_vb: 200.0,
             well_cy_vb: 46.5,
             well_rx_vb: 86.0,
@@ -1289,6 +1385,9 @@ fn render_templated_console_svg(
     let led_hex = color_hex(led_col);
     let led_glow_hex = color_hex(hw_led);
 
+    let shaded_a = if is_ink { "0" } else { "1" };
+    let ink_a = if is_ink { "1" } else { "0" };
+
     let mut tokens: Vec<(&str, &str)> = vec![
         ("BODY", &body_hex),
         ("BODY_HI", &body_hi_hex),
@@ -1303,6 +1402,8 @@ fn render_templated_console_svg(
         ("LED", &led_hex),
         ("LED_GLOW", &led_glow_hex),
         ("LED_GLOW_A", led_glow_a),
+        ("SHADED_A", shaded_a),
+        ("INK_A", ink_a),
     ];
     tokens.extend_from_slice(extra_tokens);
 
@@ -1317,18 +1418,23 @@ mod tests {
     use crate::config::AppearanceMode;
     use crate::theme::ThemeRegistry;
 
-    const ALL_SHAPES: [MediaShape; 26] = [
+    const ALL_SHAPES: [MediaShape; 34] = [
         MediaShape::GameBoy,
         MediaShape::GameBoyColor,
         MediaShape::GameBoyAdvance,
         MediaShape::Nes,
+        MediaShape::Famicom,
         MediaShape::Snes,
+        MediaShape::SuperFamicom,
         MediaShape::N64,
         MediaShape::Genesis,
+        MediaShape::MegaDriveJp,
         MediaShape::Sega32X,
         MediaShape::MasterSystem,
+        MediaShape::SegaMark3,
         MediaShape::GameGear,
         MediaShape::HuCard,
+        MediaShape::PcEngineHuCard,
         MediaShape::NeoGeoPocket,
         MediaShape::WonderSwan,
         MediaShape::AtariCart,
@@ -1337,8 +1443,11 @@ mod tests {
         MediaShape::DsCard,
         MediaShape::JewelCase,
         MediaShape::SaturnLongbox,
+        MediaShape::SaturnJewelCase,
         MediaShape::DreamcastCase,
+        MediaShape::DreamcastPalCase,
         MediaShape::SegaCdCase,
+        MediaShape::MegaCdCase,
         MediaShape::FamicomDisk,
         MediaShape::UmdCase,
         MediaShape::ArcadeMvs,
@@ -1352,13 +1461,18 @@ mod tests {
             | MediaShape::GameBoyColor
             | MediaShape::GameBoyAdvance
             | MediaShape::Nes
+            | MediaShape::Famicom
             | MediaShape::Snes
+            | MediaShape::SuperFamicom
             | MediaShape::N64
             | MediaShape::Genesis
+            | MediaShape::MegaDriveJp
             | MediaShape::Sega32X
             | MediaShape::MasterSystem
+            | MediaShape::SegaMark3
             | MediaShape::GameGear
             | MediaShape::HuCard
+            | MediaShape::PcEngineHuCard
             | MediaShape::NeoGeoPocket
             | MediaShape::WonderSwan
             | MediaShape::AtariCart
@@ -1367,8 +1481,11 @@ mod tests {
             | MediaShape::DsCard
             | MediaShape::JewelCase
             | MediaShape::SaturnLongbox
+            | MediaShape::SaturnJewelCase
             | MediaShape::DreamcastCase
+            | MediaShape::DreamcastPalCase
             | MediaShape::SegaCdCase
+            | MediaShape::MegaCdCase
             | MediaShape::FamicomDisk
             | MediaShape::UmdCase
             | MediaShape::ArcadeMvs
@@ -1472,6 +1589,7 @@ mod tests {
                 MediaShape::N64
                     | MediaShape::FamicomDisk
                     | MediaShape::Genesis
+                    | MediaShape::MegaDriveJp
                     | MediaShape::Sega32X
             ) {
                 let (_, _, slot_x, slot_w) = deck_and_slot_bounds(&g, &theme, shape);
@@ -1531,8 +1649,11 @@ mod tests {
         let shapes = [
             MediaShape::JewelCase,
             MediaShape::DreamcastCase,
+            MediaShape::DreamcastPalCase,
             MediaShape::SaturnLongbox,
+            MediaShape::SaturnJewelCase,
             MediaShape::SegaCdCase,
+            MediaShape::MegaCdCase,
         ];
         for theme_id in ["single-zen", "editorial-ink"] {
             let theme = registry

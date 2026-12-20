@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="sfc-upper-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="48%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <linearGradient id="sfc-band-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{TRIM}}"/>
+      <stop offset="100%" stop-color="{{DETAIL}}"/>
+    </linearGradient>
+    <linearGradient id="sfc-front-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY}}"/>
+      <stop offset="55%" stop-color="{{BODY_LO}}"/>
+      <stop offset="100%" stop-color="{{TRIM}}"/>
+    </linearGradient>
+    <linearGradient id="sfc-switch-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="55%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded Super Famicom / PAL SNES upper deck shoulder (strictly y >= 39.2) -->
+  <path d="M 16 64 L 19 45 C 21 40.2, 28 39.2, 38 39.2 L 362 39.2 C 372 39.2, 379 40.2, 381 45 L 384 64 Z"
+        fill="url(#sfc-upper-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="28" y1="41.4" x2="372" y2="41.4" stroke="{{BODY_HI}}" stroke-width="1.4" opacity="0.86"/>
+
+  <!-- Signature darker slate-grey curved cartridge surround band -->
+  <path d="M 68 62 L 70 43 C 71 40.0, 76 39.2, 84 39.2 L 316 39.2 C 324 39.2, 329 40.0, 330 43 L 332 62 Z"
+        fill="url(#sfc-band-grad)" stroke="{{OUTLINE}}" stroke-width="1.25" stroke-linejoin="round"/>
+
+  <!-- Iconic 4-color Super Famicom / PAL SNES rainbow dot emblem on upper-right shoulder -->
+  <g opacity="{{SHADED_A}}">
+    <ellipse cx="342.5" cy="48.5" rx="3.4" ry="4.5" fill="#d92b2b" stroke="{{OUTLINE}}" stroke-width="0.7"/>
+    <ellipse cx="351.2" cy="48.5" rx="3.4" ry="4.5" fill="#e6b81e" stroke="{{OUTLINE}}" stroke-width="0.7"/>
+    <ellipse cx="359.9" cy="48.5" rx="3.4" ry="4.5" fill="#28964a" stroke="{{OUTLINE}}" stroke-width="0.7"/>
+    <ellipse cx="368.6" cy="48.5" rx="3.4" ry="4.5" fill="#245cd0" stroke="{{OUTLINE}}" stroke-width="0.7"/>
+  </g>
+  <g opacity="{{INK_A}}" fill="none" stroke="{{OUTLINE}}" stroke-width="1.1">
+    <ellipse cx="342.5" cy="48.5" rx="3.2" ry="4.2"/>
+    <ellipse cx="351.2" cy="48.5" rx="3.2" ry="4.2"/>
+    <ellipse cx="359.9" cy="48.5" rx="3.2" ry="4.2"/>
+    <ellipse cx="368.6" cy="48.5" rx="3.2" ry="4.2"/>
+  </g>
+
+  <!-- Rounded POWER (left), recessed center EJECT bar, and RESET (right) buttons -->
+  <rect x="82" y="49.0" width="76" height="12.0" rx="5.5" fill="url(#sfc-switch-grad)" stroke="{{OUTLINE}}" stroke-width="1.25"/>
+  <line x1="88" y1="51.6" x2="152" y2="51.6" stroke="{{BODY_HI}}" stroke-width="1.0" opacity="0.72"/>
+
+  <rect x="171" y="49.5" width="58" height="11.0" rx="4.5" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+  <line x1="178" y1="54.8" x2="222" y2="54.8" stroke="{{OUTLINE}}" stroke-width="1.15" opacity="0.55"/>
+
+  <rect x="242" y="49.0" width="76" height="12.0" rx="5.5" fill="url(#sfc-switch-grad)" stroke="{{OUTLINE}}" stroke-width="1.25"/>
+  <line x1="248" y1="51.6" x2="312" y2="51.6" stroke="{{BODY_HI}}" stroke-width="1.0" opacity="0.72"/>
+
+  <!-- Smoothly curved main front fascia continuing offscreen -->
+  <path d="M 14 63 C 16 61.5, 22 61, 30 61 L 370 61 C 378 61, 384 61.5, 386 63 L 390 123 L 10 123 Z"
+        fill="url(#sfc-front-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="22" y1="63.4" x2="378" y2="63.4" stroke="{{BODY_HI}}" stroke-width="1.45" opacity="0.82"/>
+
+  <!-- Signature red POWER LED pill on left wing -->
+  <ellipse cx="44" cy="83" rx="5.6" ry="8.0" fill="{{LED_GLOW}}" opacity="{{LED_GLOW_A}}"/>
+  <ellipse cx="44" cy="83" rx="2.7" ry="3.9" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
+
+  <!-- Recessed rounded dark-grey unified SFC / PAL controller port bay -->
+  <rect x="74" y="75" width="252" height="44" rx="11" fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.4"/>
+  <rect x="78" y="79" width="244" height="36" rx="8.5" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.0" opacity="0.65"/>
+
+  <!-- Controller Port 1 (7-pin rounded D-socket) -->
+  <rect x="89" y="86" width="90" height="22" rx="8" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
+  <path d="M 103 89 L 164 89 Q 167 89 167 92 L 167 102 Q 167 105 164 105 L 103 105 A 6.5 8 0 0 1 103 89 Z"
+        fill="{{SLOT}}" fill-opacity="0.78" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <g fill="{{BODY_HI}}" opacity="0.72">
+    <ellipse cx="106.5" cy="97" rx="1.1" ry="1.6"/><ellipse cx="113.2" cy="97" rx="1.1" ry="1.6"/><ellipse cx="119.9" cy="97" rx="1.1" ry="1.6"/>
+    <ellipse cx="133.5" cy="97" rx="1.1" ry="1.6"/><ellipse cx="141.8" cy="97" rx="1.1" ry="1.6"/><ellipse cx="150.1" cy="97" rx="1.1" ry="1.6"/><ellipse cx="158.4" cy="97" rx="1.1" ry="1.6"/>
+  </g>
+
+  <!-- Controller Port 2 (7-pin rounded D-socket) -->
+  <rect x="221" y="86" width="90" height="22" rx="8" fill="{{BODY}}" stroke="{{OUTLINE}}" stroke-width="1.1"/>
+  <path d="M 235 89 L 296 89 A 6.5 8 0 0 1 296 105 L 235 105 Q 232 105 232 102 L 232 92 Q 232 89 235 89 Z"
+        fill="{{SLOT}}" fill-opacity="0.78" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+  <g fill="{{BODY_HI}}" opacity="0.72">
+    <ellipse cx="240.5" cy="97" rx="1.1" ry="1.6"/><ellipse cx="248.8" cy="97" rx="1.1" ry="1.6"/><ellipse cx="257.1" cy="97" rx="1.1" ry="1.6"/><ellipse cx="265.4" cy="97" rx="1.1" ry="1.6"/>
+    <ellipse cx="279.0" cy="97" rx="1.1" ry="1.6"/><ellipse cx="285.7" cy="97" rx="1.1" ry="1.6"/><ellipse cx="292.4" cy="97" rx="1.1" ry="1.6"/>
+  </g>
+</svg>

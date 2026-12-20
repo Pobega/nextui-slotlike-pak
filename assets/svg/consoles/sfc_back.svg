@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="sfc-rear-crown" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="55%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Smoothly rounded Super Famicom / PAL SNES rear upper shell crown -->
+  <path d="M 18 46 L 20 35 C 22 29, 32 27.5, 44 27.5 L 356 27.5 C 368 27.5, 378 29, 380 35 L 382 46 Z"
+        fill="url(#sfc-rear-crown)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="34" y1="30.0" x2="366" y2="30.0" stroke="{{BODY_HI}}" stroke-width="1.4" opacity="0.82"/>
+
+  <!-- Darker arched mid-band rear cartridge surround -->
+  <path d="M 68 46 L 71 33 C 73 29.2, 80 28.0, 90 28.0 L 310 28.0 C 320 28.0, 327 29.2, 329 33 L 332 46 Z"
+        fill="{{TRIM}}" stroke="{{OUTLINE}}" stroke-width="1.25" stroke-linejoin="round"/>
+
+  <!-- Curved recessed cartridge slot cavity -->
+  <rect x="78" y="33" width="244" height="12" rx="3" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+</svg>

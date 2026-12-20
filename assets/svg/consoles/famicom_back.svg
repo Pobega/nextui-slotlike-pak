@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="fc-rear-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="60%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Iconic HVC-001 Famicom cream rear deck + flanking burgundy-maroon controller holsters -->
+  <path d="M 14 46 L 14 33 Q 14 27 20 27 L 54 27 L 54 46 Z"
+        fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <path d="M 346 46 L 346 27 L 380 27 Q 386 27 386 33 L 386 46 Z"
+        fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+
+  <path d="M 52 46 L 52 29 Q 52 25 57 25 L 343 25 Q 348 25 348 29 L 348 46 Z"
+        fill="url(#fc-rear-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="58" y1="27.6" x2="342" y2="27.6" stroke="{{BODY_HI}}" stroke-width="1.35" opacity="0.85"/>
+
+  <!-- Snug Famicom 60-pin cartridge slot cavity -->
+  <rect x="64" y="32" width="272" height="13" rx="2.2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.15"/>
+</svg>

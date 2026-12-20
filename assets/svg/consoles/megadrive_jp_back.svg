@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="mdjp-back-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="55%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Curved Japanese Mega Drive Model 1 rear slot rim centered on the 16-BIT circular dome -->
+  <path d="M 138 64 L 138 48.5 C 156 41, 178 37.2, 200 37.2 C 222 37.2, 244 41, 262 48.5 L 262 64 Z"
+        fill="url(#mdjp-back-grad)" stroke="{{OUTLINE}}" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M 140 64 L 140 49.5 C 158 42.2, 179 38.8, 200 38.8 C 221 38.8, 242 42.2, 260 49.5 L 260 64 Z"
+        fill="{{SLOT}}"/>
+</svg>

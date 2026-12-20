@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use crate::config::NextUiPaths;
+use crate::media_style::{parse_rom_region, GameRegion};
 
 pub const MAX_RECENTS: usize = 24;
 pub const DEFAULT_NEXT_PATH: &str = "/tmp/next";
@@ -29,6 +30,20 @@ pub struct GameEntry {
     pub boxart_path: Option<PathBuf>,
     pub rel_path: String,
     pub alias: Option<String>,
+    pub region_override: Option<GameRegion>,
+}
+
+impl GameEntry {
+    pub fn effective_region(&self) -> GameRegion {
+        self.region_override
+            .or_else(|| parse_rom_region(&self.raw_name))
+            .unwrap_or(GameRegion::Usa)
+    }
+
+    pub fn explicit_region(&self) -> Option<GameRegion> {
+        self.region_override
+            .or_else(|| parse_rom_region(&self.raw_name))
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -106,6 +121,15 @@ impl MediaDirIndex {
             return Some(base_dir.join("Imgs").join(img_name));
         }
         None
+    }
+
+    fn resolve_region(&self, base_dir: &Path, stem: &str) -> Option<GameRegion> {
+        let reg_name = format!("{stem}.region");
+        if !self.media_files.contains(&reg_name) {
+            return None;
+        }
+        let raw = fs::read_to_string(base_dir.join(".media").join(reg_name)).ok()?;
+        GameRegion::from_code(&raw)
     }
 }
 
@@ -662,11 +686,12 @@ fn build_game_entry(
         .clone()
         .unwrap_or_else(|| clean_display_title(&file_name));
     let rel_path = make_rel_path(&paths.sdcard, rom_path);
-    let boxart_path = match boxart_mode {
-        BoxartMode::Skip => None,
-        BoxartMode::Indexed(media_cache) => {
-            resolve_boxart_indexed(rom_path, Some(sys_dir), media_cache)
-        }
+    let (boxart_path, region_override) = match boxart_mode {
+        BoxartMode::Skip => (None, None),
+        BoxartMode::Indexed(media_cache) => (
+            resolve_boxart_indexed(rom_path, Some(sys_dir), media_cache),
+            resolve_region_indexed(rom_path, Some(sys_dir), media_cache),
+        ),
     };
 
     Some(GameEntry {
@@ -680,6 +705,7 @@ fn build_game_entry(
         boxart_path,
         rel_path,
         alias: mapped_alias,
+        region_override,
     })
 }
 
@@ -842,6 +868,76 @@ fn resolve_boxart_indexed(
         }
     }
     None
+}
+
+fn resolve_region_indexed(
+    rom_path: &Path,
+    system_dir: Option<&Path>,
+    media_cache: &mut HashMap<PathBuf, MediaDirIndex>,
+) -> Option<GameRegion> {
+    let rom_dir = rom_path.parent()?;
+    let stem = rom_path.file_stem()?.to_string_lossy();
+
+    let rom_index = media_cache
+        .entry(rom_dir.to_path_buf())
+        .or_insert_with(|| MediaDirIndex::scan(rom_dir));
+    if let Some(found) = rom_index.resolve_region(rom_dir, &stem) {
+        return Some(found);
+    }
+
+    if let Some(sys_dir) = system_dir {
+        if sys_dir != rom_dir {
+            let sys_index = media_cache
+                .entry(sys_dir.to_path_buf())
+                .or_insert_with(|| MediaDirIndex::scan(sys_dir));
+            return sys_index.resolve_region(sys_dir, &stem);
+        }
+    }
+    None
+}
+
+pub fn resolve_region_override(rom_path: &Path, system_dir: Option<&Path>) -> Option<GameRegion> {
+    let rom_dir = rom_path.parent()?;
+    let stem = rom_path.file_stem()?.to_string_lossy();
+    let probe = |dir: &Path| -> Option<GameRegion> {
+        let raw = fs::read_to_string(dir.join(".media").join(format!("{stem}.region"))).ok()?;
+        GameRegion::from_code(&raw)
+    };
+    if let Some(found) = probe(rom_dir) {
+        return Some(found);
+    }
+    if let Some(sys_dir) = system_dir {
+        if sys_dir != rom_dir {
+            return probe(sys_dir);
+        }
+    }
+    None
+}
+
+pub fn save_region_override(rom_path: &Path, region: GameRegion) -> io::Result<()> {
+    let rom_dir = rom_path
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing ROM directory"))?;
+    let stem = rom_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing ROM stem"))?;
+    let media_dir = rom_dir.join(".media");
+    fs::create_dir_all(&media_dir)?;
+    fs::write(
+        media_dir.join(format!("{stem}.region")),
+        format!("{}\n", region.code()),
+    )
+}
+
+pub fn clear_region_override(rom_path: &Path) {
+    let Some(rom_dir) = rom_path.parent() else {
+        return;
+    };
+    let Some(stem) = rom_path.file_stem().and_then(|s| s.to_str()) else {
+        return;
+    };
+    let _ = fs::remove_file(rom_dir.join(".media").join(format!("{stem}.region")));
 }
 
 fn media_art_candidates(stem: &str, filename: &str) -> [String; 8] {

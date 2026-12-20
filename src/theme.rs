@@ -253,6 +253,11 @@ impl Theme {
     }
 
     pub fn media_override_path(&self, tag: &str, shape: MediaShape) -> Option<PathBuf> {
+        if let Some(stem) = shape_override_key(shape) {
+            if let Some(p) = self.asset_file(&format!("media/{stem}.png")) {
+                return Some(p);
+            }
+        }
         let lower_tag = tag.trim().to_ascii_lowercase();
         if !lower_tag.is_empty() {
             if let Some(p) = self.asset_file(&format!("media/{lower_tag}.png")) {
@@ -271,6 +276,11 @@ impl Theme {
     }
 
     pub fn media_label_rect(&self, tag: &str, shape: MediaShape) -> Option<LabelRect> {
+        if let Some(stem) = shape_override_key(shape) {
+            if let Some(rect) = self.media_labels.get(stem) {
+                return Some(*rect);
+            }
+        }
         let lower_tag = tag.trim().to_ascii_lowercase();
         if let Some(rect) = self.media_labels.get(&lower_tag) {
             return Some(*rect);
@@ -287,20 +297,41 @@ impl Theme {
     }
 }
 
+fn shape_override_key(shape: MediaShape) -> Option<&'static str> {
+    match shape {
+        MediaShape::SuperFamicom => Some("sfc"),
+        MediaShape::Famicom => Some("famicom"),
+        MediaShape::MegaDriveJp => Some("megadrive_jp"),
+        MediaShape::SegaMark3 => Some("mark3"),
+        MediaShape::PcEngineHuCard => Some("pce_hucard"),
+        MediaShape::SaturnJewelCase => Some("saturn_jp"),
+        MediaShape::MegaCdCase => Some("megacd"),
+        MediaShape::DreamcastPalCase => Some("dreamcast_pal"),
+        _ => None,
+    }
+}
+
 fn shape_media_fallback_key(shape: MediaShape) -> &'static str {
     match shape {
         MediaShape::JewelCase
         | MediaShape::SaturnLongbox
+        | MediaShape::SaturnJewelCase
         | MediaShape::DreamcastCase
+        | MediaShape::DreamcastPalCase
         | MediaShape::SegaCdCase
+        | MediaShape::MegaCdCase
         | MediaShape::FamicomDisk
         | MediaShape::UmdCase => "jewel_case",
         MediaShape::GameBoyAdvance
         | MediaShape::Snes
+        | MediaShape::SuperFamicom
+        | MediaShape::Famicom
         | MediaShape::N64
         | MediaShape::Genesis
+        | MediaShape::MegaDriveJp
         | MediaShape::Sega32X
         | MediaShape::MasterSystem
+        | MediaShape::SegaMark3
         | MediaShape::MsxCart
         | MediaShape::WonderSwan
         | MediaShape::ArcadeMvs => "cart_wide",

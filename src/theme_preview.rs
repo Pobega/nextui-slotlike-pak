@@ -14,7 +14,7 @@ use crate::console_shapes::{
     render_console_front_for_shape, seated_cart_bottom_y, CLAMSHELL_OPEN_ANGLE_DEG,
 };
 use crate::library::GameEntry;
-use crate::media_style::MediaStyle;
+use crate::media_style::{GameRegion, MediaStyle};
 use crate::preview;
 use crate::sdl::Color;
 use crate::text::TextEngine;
@@ -74,32 +74,40 @@ pub fn render_all_theme_screenshots(out_dir: &Path) -> Result<Vec<PathBuf>, Stri
     Ok(out_paths)
 }
 
-const CONSOLE_SAMPLES: &[(&str, &str)] = &[
-    ("GBA", "Super Mario Advance"),
-    ("GB", "Tetris"),
-    ("GBC", "The Legend of Zelda Oracle of Seasons"),
-    ("SNES", "Chrono Trigger"),
-    ("NES", "Super Mario Bros. 3"),
-    ("FDS", "The Legend of Zelda"),
-    ("N64", "The Legend of Zelda Ocarina of Time"),
-    ("MD", "Sonic the Hedgehog 2"),
-    ("32X", "Knuckles' Chaotix"),
-    ("SMS", "Phantasy Star"),
-    ("GG", "Sonic Chaos"),
-    ("PCE", "Bonk's Adventure"),
-    ("NGP", "SNK vs. Capcom Match of the Millennium"),
-    ("WS", "Final Fantasy"),
-    ("A2600", "Pitfall!"),
-    ("MSX", "Metal Gear 2: Solid Snake"),
-    ("VB", "Virtual Boy Wario Land"),
-    ("NDS", "Mario Kart DS"),
-    ("PS", "Metal Gear Solid"),
-    ("DC", "Jet Set Radio"),
-    ("SEGACD", "Sonic CD"),
-    ("PSP", "Lumines"),
-    ("MVS", "Metal Slug 3"),
-    ("PICO", "Celeste Classic"),
-    ("SATURN", "Nights into Dreams"),
+const CONSOLE_SAMPLES: &[(&str, &str, Option<GameRegion>)] = &[
+    ("GBA", "Super Mario Advance", None),
+    ("GB", "Tetris", None),
+    ("GBC", "The Legend of Zelda Oracle of Seasons", None),
+    ("SNES", "Chrono Trigger", None),
+    ("SNES", "Donkey Kong Country 2", Some(GameRegion::Europe)),
+    ("NES", "Super Mario Bros. 3", None),
+    ("NES", "Super Mario Bros.", Some(GameRegion::Japan)),
+    ("FDS", "The Legend of Zelda", None),
+    ("N64", "The Legend of Zelda Ocarina of Time", None),
+    ("MD", "Sonic the Hedgehog 2", None),
+    ("MD", "Sonic the Hedgehog", Some(GameRegion::Japan)),
+    ("32X", "Knuckles' Chaotix", None),
+    ("SMS", "Phantasy Star", None),
+    ("SMS", "Phantasy Star", Some(GameRegion::Japan)),
+    ("GG", "Sonic Chaos", None),
+    ("PCE", "Bonk's Adventure", None),
+    ("PCE", "PC Genjin", Some(GameRegion::Japan)),
+    ("NGP", "SNK vs. Capcom Match of the Millennium", None),
+    ("WS", "Final Fantasy", None),
+    ("A2600", "Pitfall!", None),
+    ("MSX", "Metal Gear 2: Solid Snake", None),
+    ("VB", "Virtual Boy Wario Land", None),
+    ("NDS", "Mario Kart DS", None),
+    ("PS", "Metal Gear Solid", None),
+    ("DC", "Jet Set Radio", None),
+    ("DC", "Shenmue", Some(GameRegion::Europe)),
+    ("SEGACD", "Sonic CD", None),
+    ("SEGACD", "Sonic CD", Some(GameRegion::Japan)),
+    ("PSP", "Lumines", None),
+    ("MVS", "Metal Slug 3", None),
+    ("PICO", "Celeste Classic", None),
+    ("SATURN", "Nights into Dreams", None),
+    ("SATURN", "Radiant Silvergun", Some(GameRegion::Japan)),
 ];
 
 pub fn render_all_console_screenshots(out_dir: &Path) -> Result<Vec<PathBuf>, String> {
@@ -123,10 +131,11 @@ pub fn render_all_console_screenshots(out_dir: &Path) -> Result<Vec<PathBuf>, St
     let mut standard_tiles = Vec::with_capacity(CONSOLE_SAMPLES.len());
     let mut ink_tiles = Vec::with_capacity(CONSOLE_SAMPLES.len());
 
-    for (idx, (tag, title)) in CONSOLE_SAMPLES.iter().enumerate() {
-        let entry = make_console_sample_entry(tag, title);
+    for (idx, (tag, title, region)) in CONSOLE_SAMPLES.iter().enumerate() {
+        let entry = make_console_sample_entry(tag, title, *region);
         let tile_std = render_console_closeup(&text, &zen_light, &entry);
-        let filename = format!("{:02}_{tag}.png", idx + 1);
+        let suffix = region.map(|r| format!("_{}", r.code())).unwrap_or_default();
+        let filename = format!("{:02}_{tag}{suffix}.png", idx + 1);
         let path = out_dir.join(filename);
         save_canvas_png(&tile_std, &path)?;
         out_paths.push(path);
@@ -148,9 +157,9 @@ pub fn render_all_console_screenshots(out_dir: &Path) -> Result<Vec<PathBuf>, St
     Ok(out_paths)
 }
 
-fn make_console_sample_entry(tag: &str, title: &str) -> GameEntry {
+fn make_console_sample_entry(tag: &str, title: &str, region: Option<GameRegion>) -> GameEntry {
     GameEntry {
-        id: format!("console-sample:{tag}"),
+        id: format!("console-sample:{tag}:{region:?}"),
         title: title.to_string(),
         raw_name: format!("{title}.{tag}"),
         system_tag: tag.to_string(),
@@ -160,6 +169,7 @@ fn make_console_sample_entry(tag: &str, title: &str) -> GameEntry {
         boxart_path: None,
         rel_path: format!("/Roms/{tag}/{title}"),
         alias: None,
+        region_override: region,
     }
 }
 

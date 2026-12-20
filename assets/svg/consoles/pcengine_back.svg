@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="pce-topdown-grad" x1="0" y1="6" x2="0" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{BODY_HI}}"/>
+      <stop offset="45%" stop-color="{{BODY}}"/>
+      <stop offset="100%" stop-color="{{BODY_LO}}"/>
+    </linearGradient>
+    <linearGradient id="pce-well-grad" x1="0" y1="6" x2="0" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="{{TRIM}}"/>
+      <stop offset="78%" stop-color="{{TRIM}}"/>
+      <stop offset="100%" stop-color="{{SLOT}}"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Iconic ultra-compact white square Japanese PC Engine body (140 x 140mm, HuCard pocket x=128..272) -->
+  <path d="M 16 128 L 16 14 Q 16 6 24 6 L 128 6 L 128 128 L 272 128 L 272 6 L 376 6 Q 384 6 384 14 L 384 128 Z"
+        fill="url(#pce-topdown-grad)" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-linejoin="round"/>
+  <line x1="24" y1="8.8" x2="125" y2="8.8" stroke="{{BODY_HI}}" stroke-width="1.35" opacity="0.82"/>
+  <line x1="275" y1="8.8" x2="376" y2="8.8" stroke="{{BODY_HI}}" stroke-width="1.35" opacity="0.82"/>
+
+  <!-- Left wing: recessed circular controller DIN indicator & crisp NEC horizontal vents -->
+  <rect x="30" y="18" width="84" height="22" rx="3.0" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <circle cx="54" cy="29" r="6.2" fill="{{SLOT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <line x1="68" y1="29" x2="104" y2="29" stroke="{{ACCENT}}" stroke-width="2.4" stroke-linecap="round"/>
+
+  <g stroke="{{BODY_LO}}" stroke-width="2.6" stroke-linecap="round" opacity="0.85">
+    <line x1="30" y1="54" x2="112" y2="54"/>
+    <line x1="30" y1="64" x2="112" y2="64"/>
+    <line x1="30" y1="74" x2="112" y2="74"/>
+    <line x1="30" y1="84" x2="112" y2="84"/>
+  </g>
+  <g stroke="{{OUTLINE}}" stroke-width="0.9" stroke-linecap="round" opacity="0.45">
+    <line x1="30" y1="54" x2="112" y2="54"/>
+    <line x1="30" y1="64" x2="112" y2="64"/>
+    <line x1="30" y1="74" x2="112" y2="74"/>
+    <line x1="30" y1="84" x2="112" y2="84"/>
+  </g>
+
+  <!-- Center open HuCard pocket (x=128..272) -->
+  <rect x="128" y="6" width="144" height="122" fill="url(#pce-well-grad)"/>
+  <line x1="128" y1="6" x2="128" y2="128" stroke="{{OUTLINE}}" stroke-width="1.25"/>
+  <line x1="272" y1="6" x2="272" y2="128" stroke="{{OUTLINE}}" stroke-width="1.25"/>
+
+  <!-- Semicircular thumb-pull cutout at front edge + sliding power-lock tab -->
+  <path d="M 164 6 L 236 6 L 236 27 A 36 28 0 0 1 164 27 Z"
+        fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="258" y="10" width="13" height="10" rx="1.4" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="0.9"/>
+
+  <!-- Subtle recessed card guide ribs & downward insertion chevron -->
+  <g stroke="{{OUTLINE}}" stroke-width="0.95" opacity="0.34">
+    <line x1="146" y1="24" x2="146" y2="122"/>
+    <line x1="168" y1="42" x2="168" y2="122"/>
+    <line x1="232" y1="42" x2="232" y2="122"/>
+    <line x1="254" y1="24" x2="254" y2="122"/>
+  </g>
+  <path d="M 200 94 L 200 111 M 194 105.5 L 200 112 L 206 105.5"
+        fill="none" stroke="{{ACCENT}}" stroke-width="1.5" opacity="0.72" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Right wing: iconic grey/red PC Engine POWER slider track & crimson logo bar -->
+  <rect x="286" y="16" width="84" height="26" rx="3.2" fill="{{BODY_LO}}" stroke="{{OUTLINE}}" stroke-width="1.05"/>
+  <rect x="296" y="21" width="44" height="16" rx="2.4" fill="{{DETAIL}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <rect x="300" y="23.5" width="16" height="11" rx="1.6" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="0.85"/>
+  <ellipse cx="356" cy="29" rx="4.2" ry="4.2" fill="{{LED}}" stroke="{{OUTLINE}}" stroke-width="0.8"/>
+
+  <!-- Signature crimson-red PC Engine nameplate accent stripe -->
+  <rect x="288" y="56" width="82" height="12" rx="2.0" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <line x1="296" y1="62" x2="362" y2="62" stroke="{{BODY_HI}}" stroke-width="1.8" opacity="0.82" stroke-linecap="round"/>
+  <line x1="288" y1="78" x2="370" y2="78" stroke="{{DETAIL}}" stroke-width="1.4" opacity="0.55" stroke-linecap="round"/>
+</svg>

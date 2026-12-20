@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 200">
+  <defs>
+    <linearGradient id="dcpal-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="35%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="dcpal-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.74"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.78"/>
+    </linearGradient>
+    <linearGradient id="dcpal-spine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#144994"/>
+      <stop offset="45%" stop-color="#1d65c2"/>
+      <stop offset="100%" stop-color="#124285"/>
+    </linearGradient>
+    <!-- Thick European PAL Dreamcast translucent-blue hinged jewel case -->
+    <path id="dcpal-shell-path" d="M 5.5 0.5 L 220.0 0.5 Q 223.5 0.5 223.5 4.0 L 223.5 196.0 Q 223.5 199.5 220.0 199.5 L 5.5 199.5 Q 2.0 199.5 2.0 196.0 L 2.0 191.5 L 1.0 191.5 Q 0.4 191.5 0.4 190.2 L 0.4 176.8 Q 0.4 175.5 1.0 175.5 L 2.0 175.5 L 2.0 24.5 L 1.0 24.5 Q 0.4 24.5 0.4 23.2 L 0.4 9.8 Q 0.4 8.5 1.0 8.5 L 2.0 8.5 L 2.0 4.0 Q 2.0 0.5 5.5 0.5 Z"/>
+    <clipPath id="dcpal-clip">
+      <use href="#dcpal-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#dcpal-shell-path" fill="url(#dcpal-body)"/>
+  <g clip-path="url(#dcpal-clip)" opacity="{{SHADED_A}}">
+    <use href="#dcpal-shell-path" fill="none" stroke="url(#dcpal-bevel)" stroke-width="4.2"/>
+    <use href="#dcpal-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#dcpal-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Signature PAL Dreamcast translucent blue spine + acrylic specular edge -->
+  <g opacity="{{SHADED_A}}">
+    <rect x="3.8" y="4.5" width="19.0" height="191.0" rx="1.6" fill="url(#dcpal-spine)"/>
+    <rect x="6.5" y="6.8" width="2.2" height="186.4" fill="#9cd2ff" fill-opacity="0.34"/>
+    <!-- Subtle PAL blue swirl emblem dot on lower spine -->
+    <circle cx="13.3" cy="180.0" r="4.0" fill="none" stroke="#c8e8ff" stroke-opacity="0.62" stroke-width="1.3"/>
+    <rect x="24.2" y="2.0" width="2.2" height="196.0" fill="#d8eeff" fill-opacity="0.62"/>
+    <rect x="26.4" y="2.0" width="1.1" height="196.0" fill="#103870" fill-opacity="0.58"/>
+    <rect x="218.0" y="3.0" width="2.0" height="194.0" fill="#d8eeff" fill-opacity="0.46"/>
+    <rect x="220.8" y="3.0" width="1.1" height="194.0" fill="#103870" fill-opacity="0.56"/>
+  </g>
+  <g opacity="{{INK_A}}">
+    <rect x="3.8" y="4.5" width="19.0" height="191.0" rx="1.6" fill="{{SHELL}}" stroke="{{OUTLINE}}" stroke-width="1.2"/>
+    <line x1="13.3" y1="9.0" x2="13.3" y2="191.0" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.0"/>
+    <line x1="25.0" y1="2.0" x2="25.0" y2="198.0" stroke="{{OUTLINE}}" stroke-width="1.8"/>
+    <line x1="218.5" y1="2.0" x2="218.5" y2="198.0" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.0"/>
+  </g>
+</svg>

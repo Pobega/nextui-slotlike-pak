@@ -2,18 +2,82 @@ use crate::library::GameEntry;
 use crate::sdl::Color;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GameRegion {
+    Usa,
+    Europe,
+    Japan,
+}
+
+impl GameRegion {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Usa => "us",
+            Self::Europe => "eu",
+            Self::Japan => "jp",
+        }
+    }
+
+    pub fn from_code(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "us" | "usa" | "na" | "u" => Some(Self::Usa),
+            "eu" | "eur" | "europe" | "pal" | "e" | "uk" | "fr" | "de" | "es" | "it" | "au" => {
+                Some(Self::Europe)
+            }
+            "jp" | "jpn" | "japan" | "j" => Some(Self::Japan),
+            _ => None,
+        }
+    }
+
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Self::Usa => "US",
+            Self::Europe => "EU",
+            Self::Japan => "JP",
+        }
+    }
+}
+
+pub fn parse_rom_region(raw_name: &str) -> Option<GameRegion> {
+    let mut rest = raw_name;
+    while let Some(open) = rest.find('(') {
+        let after_open = &rest[open + 1..];
+        let Some(close) = after_open.find(')') else {
+            break;
+        };
+        let group = &after_open[..close];
+        for token in group.split(',') {
+            match token.trim().to_ascii_lowercase().as_str() {
+                "japan" | "jpn" | "jp" | "j" => return Some(GameRegion::Japan),
+                "europe" | "eur" | "eu" | "e" | "pal" | "uk" | "united kingdom" | "france"
+                | "germany" | "spain" | "italy" | "australia" | "netherlands" | "sweden"
+                | "scandinavia" => return Some(GameRegion::Europe),
+                "usa" | "us" | "u" | "north america" | "canada" => return Some(GameRegion::Usa),
+                _ => {}
+            }
+        }
+        rest = &after_open[close + 1..];
+    }
+    None
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MediaShape {
     GameBoy,
     GameBoyColor,
     GameBoyAdvance,
     Nes,
+    Famicom,
     Snes,
+    SuperFamicom,
     N64,
     Genesis,
+    MegaDriveJp,
     Sega32X,
     MasterSystem,
+    SegaMark3,
     GameGear,
     HuCard,
+    PcEngineHuCard,
     NeoGeoPocket,
     WonderSwan,
     AtariCart,
@@ -22,8 +86,11 @@ pub enum MediaShape {
     DsCard,
     JewelCase,
     SaturnLongbox,
+    SaturnJewelCase,
     DreamcastCase,
+    DreamcastPalCase,
     SegaCdCase,
+    MegaCdCase,
     FamicomDisk,
     UmdCase,
     ArcadeMvs,
@@ -53,18 +120,108 @@ impl ConsoleDeckKind {
 }
 
 const NES_TOP_LOADER_DEPTH: f32 = 0.345;
+const FAMICOM_TOP_LOADER_DEPTH: f32 = 0.36;
+const SFC_TOP_LOADER_DEPTH: f32 = 0.44;
 const FULL_LABEL_TOP_LOADER_DEPTH: f32 = 0.26;
 const GENESIS_TOP_LOADER_DEPTH: f32 = 0.46;
 const SMS_TOP_LOADER_DEPTH: f32 = 0.62;
+const MARK3_FRONT_LOADER_DEPTH: f32 = 0.40;
 
 impl MediaShape {
+    pub fn base_family(self) -> Self {
+        match self {
+            Self::Famicom => Self::Nes,
+            Self::SuperFamicom => Self::Snes,
+            Self::MegaDriveJp => Self::Genesis,
+            Self::SegaMark3 => Self::MasterSystem,
+            Self::PcEngineHuCard => Self::HuCard,
+            Self::SaturnJewelCase => Self::SaturnLongbox,
+            Self::MegaCdCase => Self::SegaCdCase,
+            Self::DreamcastPalCase => Self::DreamcastCase,
+            other => other,
+        }
+    }
+
+    pub fn resolve_regional_variant(self, region: GameRegion) -> Self {
+        match (self.base_family(), region) {
+            (Self::Nes, GameRegion::Japan) => Self::Famicom,
+            (Self::Snes, GameRegion::Japan | GameRegion::Europe) => Self::SuperFamicom,
+            (Self::Genesis, GameRegion::Japan) => Self::MegaDriveJp,
+            (Self::MasterSystem, GameRegion::Japan) => Self::SegaMark3,
+            (Self::HuCard, GameRegion::Japan) => Self::PcEngineHuCard,
+            (Self::SaturnLongbox, GameRegion::Japan) => Self::SaturnJewelCase,
+            (Self::SegaCdCase, GameRegion::Japan | GameRegion::Europe) => Self::MegaCdCase,
+            (Self::DreamcastCase, GameRegion::Europe) => Self::DreamcastPalCase,
+            (base, _) => base,
+        }
+    }
+
+    pub fn has_regional_variant(self) -> bool {
+        matches!(
+            self.base_family(),
+            Self::Nes
+                | Self::Snes
+                | Self::Genesis
+                | Self::MasterSystem
+                | Self::HuCard
+                | Self::SaturnLongbox
+                | Self::SegaCdCase
+                | Self::DreamcastCase
+        )
+    }
+
+    pub fn alternate_region(self, current: GameRegion) -> Option<GameRegion> {
+        match self.base_family() {
+            Self::Nes | Self::Genesis | Self::MasterSystem | Self::HuCard | Self::SaturnLongbox => {
+                Some(match current {
+                    GameRegion::Japan => GameRegion::Usa,
+                    _ => GameRegion::Japan,
+                })
+            }
+            Self::Snes | Self::SegaCdCase => Some(match current {
+                GameRegion::Japan | GameRegion::Europe => GameRegion::Usa,
+                GameRegion::Usa => GameRegion::Japan,
+            }),
+            Self::DreamcastCase => Some(match current {
+                GameRegion::Europe => GameRegion::Usa,
+                _ => GameRegion::Europe,
+            }),
+            _ => None,
+        }
+    }
+
+    pub fn shell_region_label(self) -> Option<&'static str> {
+        match self {
+            Self::Nes => Some("NES"),
+            Self::Famicom => Some("Famicom"),
+            Self::Snes => Some("US SNES"),
+            Self::SuperFamicom => Some("SFC/PAL"),
+            Self::Genesis => Some("Genesis"),
+            Self::MegaDriveJp => Some("MD JP"),
+            Self::MasterSystem => Some("SMS"),
+            Self::SegaMark3 => Some("Mark III"),
+            Self::HuCard => Some("TG-16"),
+            Self::PcEngineHuCard => Some("PCE"),
+            Self::SaturnLongbox => Some("US/PAL"),
+            Self::SaturnJewelCase => Some("JP Jewel"),
+            Self::SegaCdCase => Some("Sega CD"),
+            Self::MegaCdCase => Some("Mega CD"),
+            Self::DreamcastCase => Some("US/JP"),
+            Self::DreamcastPalCase => Some("PAL Blue"),
+            _ => None,
+        }
+    }
+
     pub fn is_disc_based(self) -> bool {
         matches!(
             self,
             MediaShape::JewelCase
                 | MediaShape::SaturnLongbox
+                | MediaShape::SaturnJewelCase
                 | MediaShape::DreamcastCase
+                | MediaShape::DreamcastPalCase
                 | MediaShape::SegaCdCase
+                | MediaShape::MegaCdCase
                 | MediaShape::FamicomDisk
                 | MediaShape::UmdCase
         )
@@ -75,8 +232,11 @@ impl MediaShape {
             self,
             MediaShape::JewelCase
                 | MediaShape::SaturnLongbox
+                | MediaShape::SaturnJewelCase
                 | MediaShape::DreamcastCase
+                | MediaShape::DreamcastPalCase
                 | MediaShape::SegaCdCase
+                | MediaShape::MegaCdCase
         )
     }
 
@@ -85,15 +245,21 @@ impl MediaShape {
             self,
             MediaShape::JewelCase
                 | MediaShape::SaturnLongbox
+                | MediaShape::SaturnJewelCase
                 | MediaShape::DreamcastCase
+                | MediaShape::DreamcastPalCase
                 | MediaShape::SegaCdCase
+                | MediaShape::MegaCdCase
         )
     }
 
     pub fn flips_on_insert(self) -> bool {
         matches!(
             self,
-            MediaShape::HuCard | MediaShape::FamicomDisk | MediaShape::UmdCase
+            MediaShape::HuCard
+                | MediaShape::PcEngineHuCard
+                | MediaShape::FamicomDisk
+                | MediaShape::UmdCase
         )
     }
 
@@ -106,11 +272,14 @@ impl MediaShape {
             // Top-loaders whose label runs down most of the front sit shallower
             // in the slot so the title and artwork stay clearly above the lip.
             Self::Nes => NES_TOP_LOADER_DEPTH,
+            Self::Famicom => FAMICOM_TOP_LOADER_DEPTH,
+            Self::SuperFamicom => SFC_TOP_LOADER_DEPTH,
             Self::AtariCart | Self::MsxCart | Self::ArcadeMvs | Self::Pico8 | Self::GenericCart => {
                 FULL_LABEL_TOP_LOADER_DEPTH
             }
-            Self::Genesis | Self::Sega32X => GENESIS_TOP_LOADER_DEPTH,
+            Self::Genesis | Self::MegaDriveJp | Self::Sega32X => GENESIS_TOP_LOADER_DEPTH,
             Self::MasterSystem => SMS_TOP_LOADER_DEPTH,
+            Self::SegaMark3 => MARK3_FRONT_LOADER_DEPTH,
             _ => self.console_deck_kind().cart_insert_depth_ratio(),
         }
     }
@@ -122,24 +291,31 @@ impl MediaShape {
             | Self::DsCard
             | Self::GameGear
             | Self::HuCard
+            | Self::PcEngineHuCard
             | Self::NeoGeoPocket
             | Self::WonderSwan => ConsoleDeckKind::HandheldFlush,
             Self::GameBoy | Self::GameBoyColor => ConsoleDeckKind::HandheldTall,
             Self::Nes
+            | Self::Famicom
             | Self::Snes
+            | Self::SuperFamicom
             | Self::N64
             | Self::Genesis
+            | Self::MegaDriveJp
             | Self::Sega32X
             | Self::AtariCart
             | Self::MsxCart
             | Self::ArcadeMvs
             | Self::Pico8
             | Self::GenericCart => ConsoleDeckKind::HomeTopLoader,
-            Self::MasterSystem => ConsoleDeckKind::HomeFrontLoader,
+            Self::MasterSystem | Self::SegaMark3 => ConsoleDeckKind::HomeFrontLoader,
             Self::JewelCase
             | Self::SaturnLongbox
+            | Self::SaturnJewelCase
             | Self::DreamcastCase
+            | Self::DreamcastPalCase
             | Self::SegaCdCase
+            | Self::MegaCdCase
             | Self::FamicomDisk
             | Self::UmdCase => ConsoleDeckKind::OpticalDrive,
         }
@@ -148,15 +324,23 @@ impl MediaShape {
     pub fn relative_scale(self) -> f32 {
         match self {
             Self::SaturnLongbox | Self::SegaCdCase | Self::UmdCase => 1.18,
-            Self::JewelCase | Self::DreamcastCase => 1.04,
+            Self::JewelCase
+            | Self::DreamcastCase
+            | Self::SaturnJewelCase
+            | Self::MegaCdCase
+            | Self::DreamcastPalCase => 1.04,
             Self::Nes | Self::ArcadeMvs => 1.00,
             Self::FamicomDisk => 0.90,
-            Self::Snes | Self::N64 | Self::AtariCart => 0.88,
-            Self::Genesis | Self::Sega32X | Self::MasterSystem => 0.86,
-            Self::HuCard | Self::MsxCart | Self::GenericCart => 0.84,
+            Self::Snes | Self::SuperFamicom | Self::N64 | Self::AtariCart => 0.88,
+            Self::Genesis
+            | Self::MegaDriveJp
+            | Self::Sega32X
+            | Self::MasterSystem
+            | Self::SegaMark3 => 0.86,
+            Self::HuCard | Self::PcEngineHuCard | Self::MsxCart | Self::GenericCart => 0.84,
             Self::GameBoy | Self::GameBoyColor => 0.82,
             Self::GameGear => 0.80,
-            Self::Pico8 | Self::DsCard => 0.78,
+            Self::Pico8 | Self::DsCard | Self::Famicom => 0.78,
             Self::VirtualBoy => 0.76,
             Self::NeoGeoPocket => 0.72,
             Self::GameBoyAdvance | Self::WonderSwan => 0.68,
@@ -207,6 +391,7 @@ impl MediaStyle {
         if shape == MediaShape::HuCard && is_pce_cd_game(game) {
             shape = MediaShape::JewelCase;
         }
+        shape = shape.resolve_regional_variant(game.effective_region());
         let mut style = base_style_for_shape(shape);
         if let Some(special) = iconic_special_shell(shape, &game.title) {
             style.shell_color = special;
@@ -400,6 +585,15 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
             slot_bezel_color: Color::rgb(39, 36, 38),
             band_text_color: Color::rgb(250, 246, 246),
         },
+        MediaShape::Famicom => MediaStyle {
+            shape,
+            aspect_ratio: 1.52,
+            shell_color: Color::rgb(230, 194, 42),
+            accent_color: Color::rgb(154, 30, 46),
+            backdrop_color: Color::rgb(30, 22, 24),
+            slot_bezel_color: Color::rgb(46, 30, 34),
+            band_text_color: Color::rgb(250, 246, 238),
+        },
         MediaShape::Snes => MediaStyle {
             shape,
             aspect_ratio: 1.60,
@@ -408,6 +602,15 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
             backdrop_color: Color::rgb(25, 24, 34),
             slot_bezel_color: Color::rgb(38, 36, 48),
             band_text_color: Color::rgb(248, 246, 252),
+        },
+        MediaShape::SuperFamicom => MediaStyle {
+            shape,
+            aspect_ratio: 1.50,
+            shell_color: Color::rgb(168, 168, 172),
+            accent_color: Color::rgb(42, 114, 206),
+            backdrop_color: Color::rgb(24, 26, 32),
+            slot_bezel_color: Color::rgb(38, 40, 48),
+            band_text_color: Color::rgb(248, 248, 252),
         },
         MediaShape::N64 => MediaStyle {
             shape,
@@ -427,6 +630,15 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
             slot_bezel_color: Color::rgb(28, 30, 36),
             band_text_color: Color::rgb(248, 248, 250),
         },
+        MediaShape::MegaDriveJp => MediaStyle {
+            shape,
+            aspect_ratio: 1.54,
+            shell_color: Color::rgb(32, 34, 38),
+            accent_color: Color::rgb(198, 34, 86),
+            backdrop_color: Color::rgb(22, 20, 28),
+            slot_bezel_color: Color::rgb(30, 28, 36),
+            band_text_color: Color::rgb(248, 246, 250),
+        },
         MediaShape::Sega32X => MediaStyle {
             shape,
             aspect_ratio: 1.48,
@@ -445,6 +657,15 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
             slot_bezel_color: Color::rgb(28, 30, 36),
             band_text_color: Color::rgb(248, 248, 250),
         },
+        MediaShape::SegaMark3 => MediaStyle {
+            shape,
+            aspect_ratio: 1.56,
+            shell_color: Color::rgb(202, 170, 84),
+            accent_color: Color::rgb(208, 44, 48),
+            backdrop_color: Color::rgb(26, 23, 20),
+            slot_bezel_color: Color::rgb(38, 34, 30),
+            band_text_color: Color::rgb(252, 248, 240),
+        },
         MediaShape::GameGear => MediaStyle {
             shape,
             aspect_ratio: 1.04,
@@ -457,11 +678,20 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
         MediaShape::HuCard => MediaStyle {
             shape,
             aspect_ratio: 0.64,
-            shell_color: Color::rgb(236, 234, 226),
+            shell_color: Color::rgb(34, 36, 40),
             accent_color: Color::rgb(228, 98, 42),
             backdrop_color: Color::rgb(31, 25, 22),
             slot_bezel_color: Color::rgb(44, 36, 32),
             band_text_color: Color::rgb(255, 250, 246),
+        },
+        MediaShape::PcEngineHuCard => MediaStyle {
+            shape,
+            aspect_ratio: 0.64,
+            shell_color: Color::rgb(236, 234, 226),
+            accent_color: Color::rgb(204, 42, 46),
+            backdrop_color: Color::rgb(28, 24, 24),
+            slot_bezel_color: Color::rgb(42, 36, 36),
+            band_text_color: Color::rgb(254, 250, 248),
         },
         MediaShape::NeoGeoPocket => MediaStyle {
             shape,
@@ -535,6 +765,15 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
             slot_bezel_color: Color::rgb(28, 32, 42),
             band_text_color: Color::rgb(244, 246, 252),
         },
+        MediaShape::SaturnJewelCase => MediaStyle {
+            shape,
+            aspect_ratio: 1.12,
+            shell_color: Color::rgb(172, 178, 188),
+            accent_color: Color::rgb(42, 112, 214),
+            backdrop_color: Color::rgb(20, 24, 32),
+            slot_bezel_color: Color::rgb(30, 36, 46),
+            band_text_color: Color::rgb(244, 248, 254),
+        },
         MediaShape::DreamcastCase => MediaStyle {
             shape,
             aspect_ratio: 1.12,
@@ -544,6 +783,15 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
             slot_bezel_color: Color::rgb(26, 28, 34),
             band_text_color: Color::rgb(245, 248, 252),
         },
+        MediaShape::DreamcastPalCase => MediaStyle {
+            shape,
+            aspect_ratio: 1.12,
+            shell_color: Color::rgb(36, 108, 198),
+            accent_color: Color::rgb(34, 120, 226),
+            backdrop_color: Color::rgb(18, 24, 36),
+            slot_bezel_color: Color::rgb(28, 38, 56),
+            band_text_color: Color::rgb(244, 250, 255),
+        },
         MediaShape::SegaCdCase => MediaStyle {
             shape,
             aspect_ratio: 0.80,
@@ -552,6 +800,15 @@ fn base_style_for_shape(shape: MediaShape) -> MediaStyle {
             backdrop_color: Color::rgb(16, 22, 36),
             slot_bezel_color: Color::rgb(24, 28, 38),
             band_text_color: Color::rgb(244, 248, 255),
+        },
+        MediaShape::MegaCdCase => MediaStyle {
+            shape,
+            aspect_ratio: 1.12,
+            shell_color: Color::rgb(42, 46, 56),
+            accent_color: Color::rgb(204, 42, 54),
+            backdrop_color: Color::rgb(18, 20, 28),
+            slot_bezel_color: Color::rgb(28, 32, 42),
+            band_text_color: Color::rgb(244, 246, 252),
         },
         MediaShape::FamicomDisk => MediaStyle {
             shape,
@@ -626,7 +883,10 @@ fn iconic_special_shell(shape: MediaShape, title: &str) -> Option<Color> {
         MediaShape::GameBoy | MediaShape::GameBoyColor => iconic_gb_shell(&lower),
         MediaShape::GameBoyAdvance => iconic_gba_shell(&lower),
         MediaShape::Nes => iconic_nes_shell(&lower),
-        MediaShape::Snes => iconic_snes_shell(&lower),
+        MediaShape::Famicom => {
+            iconic_famicom_shell(&lower).or_else(|| Some(famicom_rainbow_shell(&lower)))
+        }
+        MediaShape::Snes | MediaShape::SuperFamicom => iconic_snes_shell(&lower),
         MediaShape::N64 => iconic_n64_shell(&lower),
         _ => None,
     }
@@ -711,6 +971,69 @@ fn iconic_nes_shell(lower: &str) -> Option<Color> {
     }
     if lower.contains("bible adventures") || lower.contains("crystal mines") {
         return Some(SHELL_POWDER_BLUE);
+    }
+    None
+}
+
+const FAMICOM_RAINBOW_PALETTE: [Color; 8] = [
+    Color::rgb(228, 192, 46),
+    Color::rgb(186, 44, 54),
+    Color::rgb(232, 226, 210),
+    Color::rgb(48, 102, 184),
+    Color::rgb(72, 164, 148),
+    Color::rgb(46, 50, 58),
+    Color::rgb(222, 122, 44),
+    Color::rgb(92, 158, 96),
+];
+
+fn famicom_rainbow_shell(lower: &str) -> Color {
+    let mut hash: u32 = 2_166_136_261;
+    for &b in lower.as_bytes() {
+        hash ^= u32::from(b);
+        hash = hash.wrapping_mul(16_777_619);
+    }
+    FAMICOM_RAINBOW_PALETTE[(hash as usize) % FAMICOM_RAINBOW_PALETTE.len()]
+}
+
+fn iconic_famicom_shell(lower: &str) -> Option<Color> {
+    if lower.contains("super mario bros. 3") || lower.contains("mario 3") {
+        return Some(Color::rgb(226, 174, 36));
+    }
+    if lower.contains("super mario") {
+        return Some(Color::rgb(230, 196, 44));
+    }
+    if lower.contains("mother") {
+        return Some(Color::rgb(190, 40, 50));
+    }
+    if lower.contains("kirby") || lower.contains("hoshi no kirby") {
+        return Some(Color::rgb(232, 138, 170));
+    }
+    if lower.contains("rockman") || lower.contains("mega man") {
+        return Some(Color::rgb(46, 98, 186));
+    }
+    if lower.contains("dragon quest")
+        || lower.contains("castlevania")
+        || lower.contains("akumajou")
+        || lower.contains("contra")
+        || lower.contains("ninja")
+        || lower.contains("batman")
+    {
+        return Some(Color::rgb(44, 48, 56));
+    }
+    if lower.contains("final fantasy") || lower.contains("famicom wars") {
+        return Some(Color::rgb(234, 228, 212));
+    }
+    if lower.contains("donkey kong") || lower.contains("mario bros") {
+        return Some(Color::rgb(184, 42, 54));
+    }
+    if lower.contains("ice climber") || lower.contains("balloon fight") {
+        return Some(Color::rgb(76, 166, 186));
+    }
+    if lower.contains("gradius") || lower.contains("metroid") {
+        return Some(Color::rgb(168, 174, 184));
+    }
+    if lower.contains("twinbee") || lower.contains("adventure island") {
+        return Some(Color::rgb(78, 168, 116));
     }
     None
 }

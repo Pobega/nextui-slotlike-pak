@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 225 150">
+  <defs>
+    <linearGradient id="sfc-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="32%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="sfc-crown" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="{{SHELL}}" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sfc-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.74"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.78"/>
+    </linearGradient>
+    <linearGradient id="sfc-shoulder-l" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="{{BEVEL_LO}}" stop-opacity="0.42"/>
+      <stop offset="42%" stop-color="{{BEVEL_HI}}" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="{{SHELL}}" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sfc-shoulder-r" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0%" stop-color="{{BEVEL_LO}}" stop-opacity="0.46"/>
+      <stop offset="42%" stop-color="{{BEVEL_HI}}" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="{{SHELL}}" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sfc-bay-shadow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{GROOVE_DARK}}" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="{{GROOVE_DARK}}" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Authentic curved-dome Super Famicom / PAL SNES shell (128 x 87.5mm) -->
+    <path id="sfc-shell-path" d="M 16.0 8.5 C 52.0 0.2, 173.0 0.2, 209.0 8.5 Q 223.8 11.8 224.2 25.0 L 224.2 145.5 Q 224.2 149.4 220.2 149.4 L 4.8 149.4 Q 0.8 149.4 0.8 145.5 L 0.8 25.0 Q 1.2 11.8 16.0 8.5 Z"/>
+    <clipPath id="sfc-clip">
+      <use href="#sfc-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#sfc-shell-path" fill="url(#sfc-body)"/>
+  <g clip-path="url(#sfc-clip)" opacity="{{SHADED_A}}">
+    <rect x="0" y="0" width="225" height="22" fill="url(#sfc-crown)"/>
+    <rect x="0" y="0" width="24" height="150" fill="url(#sfc-shoulder-l)"/>
+    <rect x="201" y="0" width="24" height="150" fill="url(#sfc-shoulder-r)"/>
+    <use href="#sfc-shell-path" fill="none" stroke="url(#sfc-bevel)" stroke-width="4.2"/>
+    <use href="#sfc-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#sfc-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Subtle sculpted crown seam arching gently above the wide SFC/PAL front sticker -->
+  <path d="M 18.0 13.8 C 56.0 6.8, 169.0 6.8, 207.0 13.8" fill="none" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.05"/>
+  <path d="M 19.0 15.0 C 56.0 8.2, 169.0 8.2, 206.0 15.0" fill="none" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.85" opacity="{{SHADED_A}}"/>
+
+  <!-- Recessed wide front sticker well (matches 105 x 36.5mm SFC / PAL label) -->
+  <rect x="19.8" y="19.8" width="185.4" height="65.4" rx="5.5" fill="{{RECESS}}" fill-opacity="0.22" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.15" opacity="{{SHADED_A}}"/>
+  <rect x="19.8" y="19.8" width="185.4" height="65.4" rx="5.5" fill="none" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.15" opacity="{{INK_A}}"/>
+
+  <!-- Sculpted vertical side contour channels running below the sticker flanks -->
+  <line x1="25.5" y1="88.5" x2="25.5" y2="147.8" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.15"/>
+  <line x1="26.7" y1="88.5" x2="26.7" y2="147.8" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9" opacity="{{SHADED_A}}"/>
+  <line x1="199.5" y1="88.5" x2="199.5" y2="147.8" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.15"/>
+  <line x1="198.3" y1="88.5" x2="198.3" y2="147.8" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9" opacity="{{SHADED_A}}"/>
+
+  <!-- Lower recessed front insertion bay & subtle SFC front grip ribs -->
+  <g opacity="{{SHADED_A}}">
+    <rect x="27.5" y="92.0" width="170.0" height="9.0" fill="url(#sfc-bay-shadow)"/>
+    <line x1="26.8" y1="90.6" x2="198.2" y2="90.6" stroke="{{GROOVE_LIGHT}}" stroke-opacity="0.54" stroke-width="1.0"/>
+    <line x1="26.8" y1="91.7" x2="198.2" y2="91.7" stroke="{{GROOVE_DARK}}" stroke-opacity="0.62" stroke-width="1.2"/>
+  </g>
+  <line x1="26.8" y1="91.6" x2="198.2" y2="91.6" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2" opacity="{{INK_A}}"/>
+
+  <!-- Pair of compact side-wing recessed grip notches near lower edge -->
+  <g fill="{{GROOVE_DARK}}" fill-opacity="{{GROOVE_DARK_A}}">
+    <rect x="4.5" y="102.0" width="17.5" height="2.2" rx="0.8"/>
+    <rect x="4.5" y="114.5" width="17.5" height="2.2" rx="0.8"/>
+    <rect x="4.5" y="127.0" width="17.5" height="2.2" rx="0.8"/>
+    <rect x="203.0" y="102.0" width="17.5" height="2.2" rx="0.8"/>
+    <rect x="203.0" y="114.5" width="17.5" height="2.2" rx="0.8"/>
+    <rect x="203.0" y="127.0" width="17.5" height="2.2" rx="0.8"/>
+  </g>
+  <g fill="{{GROOVE_LIGHT}}" fill-opacity="{{GROOVE_LIGHT_A}}" opacity="{{SHADED_A}}">
+    <rect x="4.5" y="104.2" width="17.5" height="1.0"/>
+    <rect x="4.5" y="116.7" width="17.5" height="1.0"/>
+    <rect x="4.5" y="129.2" width="17.5" height="1.0"/>
+    <rect x="203.0" y="104.2" width="17.5" height="1.0"/>
+    <rect x="203.0" y="116.7" width="17.5" height="1.0"/>
+    <rect x="203.0" y="129.2" width="17.5" height="1.0"/>
+  </g>
+
+  <!-- Subtle molded center downward insertion arrow -->
+  <polygon points="104.0,115.6 121.0,115.6 112.5,127.0" fill="{{BEVEL_HI}}" fill-opacity="0.58" opacity="{{SHADED_A}}"/>
+  <polygon points="104.0,114.8 121.0,114.8 112.5,126.2" fill="{{TRI_FILL}}" fill-opacity="{{TRI_A}}"/>
+</svg>

@@ -944,7 +944,10 @@ fn render_standard_cartridge(
     let label_rect = render_shaded_shell(&mut canvas, style, finish, bx, by, bw, bh);
 
     match style.shape {
-        MediaShape::MasterSystem | MediaShape::Genesis | MediaShape::MsxCart => {
+        MediaShape::MasterSystem
+        | MediaShape::Genesis
+        | MediaShape::MegaDriveJp
+        | MediaShape::MsxCart => {
             canvas.draw_top_wrap_recessed_well(&label_rect, style.shell_color, 3);
         }
         MediaShape::Nes | MediaShape::Snes => {
@@ -968,10 +971,14 @@ fn render_standard_cartridge(
         style.shape,
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
+            | MediaShape::SaturnJewelCase
             | MediaShape::DreamcastCase
+            | MediaShape::DreamcastPalCase
             | MediaShape::SegaCdCase
+            | MediaShape::MegaCdCase
             | MediaShape::MasterSystem
             | MediaShape::Genesis
+            | MediaShape::MegaDriveJp
             | MediaShape::MsxCart
             | MediaShape::Nes
     ) {
@@ -992,8 +999,11 @@ fn render_standard_cartridge(
         style.shape,
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
+            | MediaShape::SaturnJewelCase
             | MediaShape::DreamcastCase
+            | MediaShape::DreamcastPalCase
             | MediaShape::SegaCdCase
+            | MediaShape::MegaCdCase
             | MediaShape::FamicomDisk
             | MediaShape::UmdCase
     ) {
@@ -1176,7 +1186,10 @@ fn draw_ink_fallback_label(
     fill_clipped_top_band(canvas, &rect.offset(0, 0, -2), band_h, band_col);
     canvas.fill_rect_blend(rect.x + 2, rect.y + band_h + 2, rect.w - 4, 1, ink);
 
-    let left_inset = if style.shape == MediaShape::DreamcastCase {
+    let left_inset = if matches!(
+        style.shape,
+        MediaShape::DreamcastCase | MediaShape::DreamcastPalCase
+    ) {
         (rect.w as f32 * 0.145).round() as i32
     } else {
         0
@@ -1270,7 +1283,10 @@ fn draw_fallback_label(
     let band_h = (rect.h / 5).clamp(20, 30);
     fill_clipped_top_band(canvas, rect, band_h, style.accent_color);
 
-    let left_inset = if style.shape == MediaShape::DreamcastCase {
+    let left_inset = if matches!(
+        style.shape,
+        MediaShape::DreamcastCase | MediaShape::DreamcastPalCase
+    ) {
         (rect.w as f32 * 0.145).round() as i32
     } else {
         0
@@ -1575,7 +1591,12 @@ fn strip_jewel_baked_spine(
 ) -> (Vec<u8>, u32, u32) {
     if matches!(
         shape,
-        MediaShape::JewelCase | MediaShape::DreamcastCase | MediaShape::SegaCdCase
+        MediaShape::JewelCase
+            | MediaShape::SaturnJewelCase
+            | MediaShape::DreamcastCase
+            | MediaShape::DreamcastPalCase
+            | MediaShape::SegaCdCase
+            | MediaShape::MegaCdCase
     ) && h > 0
         && (w as f32 / h as f32) > JEWEL_BAKED_SPINE_MIN_AR
     {
@@ -1747,8 +1768,11 @@ fn compute_well_geometry(shape: MediaShape, width: i32, height: i32) -> (f32, f3
         shape,
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
+            | MediaShape::SaturnJewelCase
             | MediaShape::DreamcastCase
+            | MediaShape::DreamcastPalCase
             | MediaShape::SegaCdCase
+            | MediaShape::MegaCdCase
     ) {
         let spine_w = (bw as f32 * 0.095).round().max(12.0) as i32;
         let tray_x = pad + spine_w + 3;
@@ -2006,10 +2030,17 @@ pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
         style.shape,
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
+            | MediaShape::SaturnJewelCase
             | MediaShape::DreamcastCase
+            | MediaShape::DreamcastPalCase
             | MediaShape::SegaCdCase
+            | MediaShape::MegaCdCase
     ) {
-        let (bx, bw) = if style.shape == MediaShape::JewelCase {
+        let is_standard_jewel = matches!(
+            style.shape,
+            MediaShape::JewelCase | MediaShape::SaturnJewelCase | MediaShape::MegaCdCase
+        );
+        let (bx, bw) = if is_standard_jewel {
             (
                 bx + JEWEL_CASE_HINGE_INSET_PX,
                 bw - JEWEL_CASE_HINGE_INSET_PX,
@@ -2017,10 +2048,20 @@ pub fn render_disc_tray(game: &GameEntry) -> RenderedCart {
         } else {
             (bx, bw)
         };
-        canvas.fill_beveled_rounded_rect(bx, by, bw, bh, 5.0, Color::rgb(190, 198, 212));
+        let outer_tray_col = if style.shape == MediaShape::DreamcastPalCase {
+            Color::rgb(138, 178, 224)
+        } else {
+            Color::rgb(190, 198, 212)
+        };
+        canvas.fill_beveled_rounded_rect(bx, by, bw, bh, 5.0, outer_tray_col);
         let spine_w = (bw as f32 * 0.095).round().max(12.0) as i32;
-        canvas.fill_rounded_rect(bx + 2, by + 2, spine_w, bh - 4, 3.0, Color::rgb(30, 32, 36));
-        if style.shape == MediaShape::JewelCase {
+        let spine_col = if style.shape == MediaShape::DreamcastPalCase {
+            Color::rgb(24, 86, 176)
+        } else {
+            Color::rgb(30, 32, 36)
+        };
+        canvas.fill_rounded_rect(bx + 2, by + 2, spine_w, bh - 4, 3.0, spine_col);
+        if is_standard_jewel {
             for i in 0..((bh - 16) / 6) {
                 canvas.fill_rounded_rect(
                     bx + 5,
@@ -2790,6 +2831,7 @@ fn make_sample_entry(tag: &str, title: &str) -> GameEntry {
         boxart_path: None,
         rel_path: format!("/Roms/{tag}/{title}"),
         alias: None,
+        region_override: None,
     }
 }
 
@@ -2951,6 +2993,27 @@ pub fn render_sample_pack(out_dir: &Path) -> Result<(), String> {
         }
     }
 
+    let regional_samples = [
+        ("SFC", "SNES", "Donkey Kong Country 2 (Europe)"),
+        ("FC_smb", "NES", "Super Mario Bros. (Japan)"),
+        ("FC_mother", "NES", "Mother (Japan)"),
+        ("FC_kirby", "NES", "Hoshi no Kirby (Japan)"),
+        ("FC_rockman", "NES", "Rockman 2 (Japan)"),
+        ("MD_jp", "MD", "Sonic the Hedgehog (Japan)"),
+        ("MARK3", "SMS", "Phantasy Star (Japan)"),
+        ("PCE_jp", "PCE", "PC Genjin (Japan)"),
+        ("SATURN_jp", "SATURN", "Radiant Silvergun (Japan)"),
+        ("MEGACD", "SEGACD", "Sonic CD (Japan)"),
+        ("DC_pal", "DC", "Shenmue (Europe)"),
+    ];
+    for (stem, tag, title) in regional_samples {
+        let entry = make_sample_entry(tag, title);
+        save_rendered_png(
+            render_cartridge(&entry, &text_engine),
+            &out_dir.join(format!("{stem}.png")),
+        )?;
+    }
+
     let themes = ThemeRegistry::builtin_only();
     let zen = themes.get(themes.find_index("single-zen"));
     let ink = themes.get(themes.find_index("editorial-ink"));
@@ -3020,14 +3083,19 @@ mod tests {
             MediaShape::GameBoyColor,
             MediaShape::GameBoyAdvance,
             MediaShape::Nes,
+            MediaShape::Famicom,
             MediaShape::FamicomDisk,
             MediaShape::Snes,
+            MediaShape::SuperFamicom,
             MediaShape::N64,
             MediaShape::Genesis,
+            MediaShape::MegaDriveJp,
             MediaShape::Sega32X,
             MediaShape::MasterSystem,
+            MediaShape::SegaMark3,
             MediaShape::GameGear,
             MediaShape::HuCard,
+            MediaShape::PcEngineHuCard,
             MediaShape::NeoGeoPocket,
             MediaShape::WonderSwan,
             MediaShape::AtariCart,
@@ -3036,8 +3104,11 @@ mod tests {
             MediaShape::DsCard,
             MediaShape::JewelCase,
             MediaShape::DreamcastCase,
+            MediaShape::DreamcastPalCase,
             MediaShape::SegaCdCase,
+            MediaShape::MegaCdCase,
             MediaShape::SaturnLongbox,
+            MediaShape::SaturnJewelCase,
             MediaShape::UmdCase,
             MediaShape::ArcadeMvs,
             MediaShape::Pico8,

@@ -68,12 +68,14 @@ struct CartCacheKey {
     game_id: String,
     theme_id: String,
     variant: MediaRenderVariant,
+    shape: MediaShape,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct DiscCacheKey {
     game_id: String,
     theme_id: String,
+    shape: MediaShape,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -433,6 +435,7 @@ struct PrinterPreviewKey {
     game_id: String,
     theme_id: String,
     variant: MediaRenderVariant,
+    shape: MediaShape,
     preview_key: PreviewKey,
     is_disc: bool,
     has_override: bool,
@@ -631,10 +634,12 @@ impl ArtCache {
         is_disc: bool,
     ) -> Option<&SdlTexture> {
         let variant = focused_cart_variant(theme);
+        let shape = MediaStyle::for_game(game).shape;
         let key = PrinterPreviewKey {
             game_id: game.id.clone(),
             theme_id: theme.cache_key(),
             variant,
+            shape,
             preview_key: preview_key.clone(),
             is_disc,
             has_override: art_override.is_some(),
@@ -888,12 +893,12 @@ impl ArtCache {
         game: &GameEntry,
         theme: &Theme,
     ) {
+        let game_shape = MediaStyle::for_game(game).shape;
         for variant in [
             focused_cart_variant(theme),
             focused_cart_back_variant(theme),
         ] {
-            if variant == focused_cart_back_variant(theme)
-                && !MediaStyle::for_game(game).shape.flips_to_back_on_insert()
+            if variant == focused_cart_back_variant(theme) && !game_shape.flips_to_back_on_insert()
             {
                 continue;
             }
@@ -901,6 +906,7 @@ impl ArtCache {
                 game_id: game.id.clone(),
                 theme_id: theme.cache_key(),
                 variant,
+                shape: game_shape,
             };
             if self.slots.contains(&key) {
                 continue;
@@ -977,6 +983,7 @@ impl ArtCache {
                 game_id: games[idx].id.clone(),
                 theme_id: theme_id.clone(),
                 variant: neighbor_variant,
+                shape: MediaStyle::for_game(&games[idx]).shape,
             };
             if !self.slots.contains(&key) {
                 return false;
@@ -1036,6 +1043,7 @@ impl ArtCache {
             game_id: game.id.clone(),
             theme_id: theme.cache_key(),
             variant,
+            shape: MediaStyle::for_game(game).shape,
         };
         if self.slots.contains(&key) || !self.in_flight_carts.insert(key.clone()) {
             return false;
@@ -1061,6 +1069,7 @@ impl ArtCache {
         let key = DiscCacheKey {
             game_id: game.id.clone(),
             theme_id: theme.cache_key(),
+            shape: MediaStyle::for_game(game).shape,
         };
         if self.discs.contains(&key) || !self.in_flight_discs.insert(key.clone()) {
             return false;
@@ -1202,6 +1211,7 @@ impl ArtCache {
             game_id: game.id.clone(),
             theme_id: theme.cache_key(),
             variant,
+            shape: MediaStyle::for_game(game).shape,
         };
 
         if self.slots.contains(&key) {
@@ -1226,6 +1236,7 @@ impl ArtCache {
         let key = DiscCacheKey {
             game_id: game.id.clone(),
             theme_id: theme.cache_key(),
+            shape: MediaStyle::for_game(game).shape,
         };
         if !self.discs.contains(&key) {
             let tray = render_disc_tray_for_theme(game, theme);
@@ -1485,6 +1496,7 @@ mod tests {
             boxart_path: None,
             rel_path: format!("GBA/{id}.gba"),
             alias: None,
+            region_override: None,
         }
     }
 
@@ -1558,6 +1570,7 @@ mod tests {
             game_id: game.id.clone(),
             theme_id: theme.cache_key(),
             variant: MediaRenderVariant::Standard,
+            shape: MediaStyle::for_game(&game).shape,
         };
         let rendered =
             render_cartridge_for_theme(&game, &text, &theme, MediaRenderVariant::Standard);
@@ -1586,11 +1599,13 @@ mod tests {
             game_id: target.id.clone(),
             theme_id: theme.cache_key(),
             variant: MediaRenderVariant::Standard,
+            shape: MediaStyle::for_game(&target).shape,
         };
         let other_key = CartCacheKey {
             game_id: other.id.clone(),
             theme_id: theme.cache_key(),
             variant: MediaRenderVariant::Standard,
+            shape: MediaStyle::for_game(&other).shape,
         };
 
         cache.ready.push_back(RenderOutput::Cart {

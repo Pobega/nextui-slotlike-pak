@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 234 150">
+  <defs>
+    <linearGradient id="mk3-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="34%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="mk3-sheen" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.40"/>
+      <stop offset="45%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="72%" stop-color="{{BEVEL_HI}}" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.44"/>
+    </linearGradient>
+    <linearGradient id="mk3-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.76"/>
+    </linearGradient>
+    <!-- Authentic Japanese Sega Mark III Gold Cartridge shell (108 x 69mm) -->
+    <path id="mk3-shell-path" d="M 4.5 0.5 L 229.5 0.5 Q 233.4 0.5 233.4 4.4 L 233.4 145.6 Q 233.4 149.5 229.5 149.5 L 4.5 149.5 Q 0.6 149.5 0.6 145.6 L 0.6 4.4 Q 0.6 0.5 4.5 0.5 Z"/>
+    <clipPath id="mk3-clip">
+      <use href="#mk3-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#mk3-shell-path" fill="url(#mk3-body)"/>
+  <g clip-path="url(#mk3-clip)" opacity="{{SHADED_A}}">
+    <rect x="0" y="0" width="234" height="150" fill="url(#mk3-sheen)"/>
+    <use href="#mk3-shell-path" fill="none" stroke="url(#mk3-bevel)" stroke-width="3.8"/>
+    <use href="#mk3-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#mk3-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Top grip ridge line -->
+  <line x1="10.0" y1="9.2" x2="224.0" y2="9.2" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="10.0" y1="10.5" x2="224.0" y2="10.5" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9" opacity="{{SHADED_A}}"/>
+
+  <!-- Symmetric horizontal side grip ribs flanking the centered Mark III label bay -->
+  <g fill="{{GROOVE_DARK}}" fill-opacity="{{GROOVE_DARK_A}}">
+    <rect x="3.5" y="24.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="3.5" y="34.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="3.5" y="44.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="3.5" y="54.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="3.5" y="64.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="3.5" y="74.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="3.5" y="84.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="3.5" y="94.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="3.5" y="104.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="198.5" y="24.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="198.5" y="34.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="198.5" y="44.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="198.5" y="54.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="198.5" y="64.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="198.5" y="74.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="198.5" y="84.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="198.5" y="94.0" width="32.0" height="2.4" rx="0.8"/>
+    <rect x="198.5" y="104.0" width="32.0" height="2.4" rx="0.8"/>
+  </g>
+  <g fill="{{GROOVE_LIGHT}}" fill-opacity="{{GROOVE_LIGHT_A}}" opacity="{{SHADED_A}}">
+    <rect x="3.5" y="26.4" width="32.0" height="1.0"/>
+    <rect x="3.5" y="36.4" width="32.0" height="1.0"/>
+    <rect x="3.5" y="46.4" width="32.0" height="1.0"/>
+    <rect x="3.5" y="56.4" width="32.0" height="1.0"/>
+    <rect x="3.5" y="66.4" width="32.0" height="1.0"/>
+    <rect x="3.5" y="76.4" width="32.0" height="1.0"/>
+    <rect x="3.5" y="86.4" width="32.0" height="1.0"/>
+    <rect x="3.5" y="96.4" width="32.0" height="1.0"/>
+    <rect x="3.5" y="106.4" width="32.0" height="1.0"/>
+    <rect x="198.5" y="26.4" width="32.0" height="1.0"/>
+    <rect x="198.5" y="36.4" width="32.0" height="1.0"/>
+    <rect x="198.5" y="46.4" width="32.0" height="1.0"/>
+    <rect x="198.5" y="56.4" width="32.0" height="1.0"/>
+    <rect x="198.5" y="66.4" width="32.0" height="1.0"/>
+    <rect x="198.5" y="76.4" width="32.0" height="1.0"/>
+    <rect x="198.5" y="86.4" width="32.0" height="1.0"/>
+    <rect x="198.5" y="96.4" width="32.0" height="1.0"/>
+    <rect x="198.5" y="106.4" width="32.0" height="1.0"/>
+  </g>
+
+  <!-- Centered recessed landscape front label frame (65 x 42mm -> AR ~1.55) -->
+  <rect x="44.2" y="19.5" width="145.6" height="94.0" rx="3.2" fill="{{RECESS}}" fill-opacity="0.22" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2" opacity="{{SHADED_A}}"/>
+  <rect x="44.2" y="19.5" width="145.6" height="94.0" rx="3.2" fill="none" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2" opacity="{{INK_A}}"/>
+
+  <!-- Lower PCB collar seam & subtle molded insertion arrow -->
+  <line x1="6.0" y1="125.0" x2="228.0" y2="125.0" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="6.0" y1="126.2" x2="228.0" y2="126.2" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9" opacity="{{SHADED_A}}"/>
+  <polygon points="109.5,131.5 124.5,131.5 117.0,141.0" fill="{{TRI_FILL}}" fill-opacity="{{TRI_A}}"/>
+</svg>

@@ -7,13 +7,18 @@ use crate::theme::LayoutMode;
 const GB_SHELL_SVG: &str = include_str!("../assets/svg/carts/gb.svg");
 const GBA_SHELL_SVG: &str = include_str!("../assets/svg/carts/gba.svg");
 const NES_SHELL_SVG: &str = include_str!("../assets/svg/carts/nes.svg");
+const FAMICOM_SHELL_SVG: &str = include_str!("../assets/svg/carts/famicom.svg");
 const SNES_SHELL_SVG: &str = include_str!("../assets/svg/carts/snes.svg");
+const SFC_SHELL_SVG: &str = include_str!("../assets/svg/carts/sfc.svg");
 const N64_SHELL_SVG: &str = include_str!("../assets/svg/carts/n64.svg");
 const GENESIS_SHELL_SVG: &str = include_str!("../assets/svg/carts/genesis.svg");
+const MEGADRIVE_JP_SHELL_SVG: &str = include_str!("../assets/svg/carts/megadrive_jp.svg");
 const SEGA32X_SHELL_SVG: &str = include_str!("../assets/svg/carts/sega32x.svg");
 const SMS_SHELL_SVG: &str = include_str!("../assets/svg/carts/sms.svg");
+const MARK3_SHELL_SVG: &str = include_str!("../assets/svg/carts/mark3.svg");
 const GAMEGEAR_SHELL_SVG: &str = include_str!("../assets/svg/carts/gamegear.svg");
 const HUCARD_SHELL_SVG: &str = include_str!("../assets/svg/carts/hucard.svg");
+const PCE_HUCARD_SHELL_SVG: &str = include_str!("../assets/svg/carts/pce_hucard.svg");
 const NGP_SHELL_SVG: &str = include_str!("../assets/svg/carts/ngp.svg");
 const WONDERSWAN_SHELL_SVG: &str = include_str!("../assets/svg/carts/wonderswan.svg");
 const DS_SHELL_SVG: &str = include_str!("../assets/svg/carts/ds.svg");
@@ -25,6 +30,8 @@ const MVS_SHELL_SVG: &str = include_str!("../assets/svg/carts/mvs.svg");
 const PICO8_SHELL_SVG: &str = include_str!("../assets/svg/carts/pico8.svg");
 const JEWEL_CASE_SVG: &str = include_str!("../assets/svg/carts/jewel_case.svg");
 const DREAMCAST_CASE_SVG: &str = include_str!("../assets/svg/carts/dreamcast_case.svg");
+const DREAMCAST_PAL_CASE_SHELL_SVG: &str =
+    include_str!("../assets/svg/carts/dreamcast_pal_case.svg");
 const LONGBOX_CASE_SVG: &str = include_str!("../assets/svg/carts/longbox_case.svg");
 const FDS_CASE_SVG: &str = include_str!("../assets/svg/carts/fds_case.svg");
 const UMD_CASE_SVG: &str = include_str!("../assets/svg/carts/umd_case.svg");
@@ -34,13 +41,18 @@ fn svg_shell_template(shape: MediaShape) -> &'static str {
         MediaShape::GameBoy | MediaShape::GameBoyColor => GB_SHELL_SVG,
         MediaShape::GameBoyAdvance => GBA_SHELL_SVG,
         MediaShape::Nes => NES_SHELL_SVG,
+        MediaShape::Famicom => FAMICOM_SHELL_SVG,
         MediaShape::Snes => SNES_SHELL_SVG,
+        MediaShape::SuperFamicom => SFC_SHELL_SVG,
         MediaShape::N64 => N64_SHELL_SVG,
         MediaShape::Genesis => GENESIS_SHELL_SVG,
+        MediaShape::MegaDriveJp => MEGADRIVE_JP_SHELL_SVG,
         MediaShape::Sega32X => SEGA32X_SHELL_SVG,
         MediaShape::MasterSystem => SMS_SHELL_SVG,
+        MediaShape::SegaMark3 => MARK3_SHELL_SVG,
         MediaShape::GameGear => GAMEGEAR_SHELL_SVG,
         MediaShape::HuCard => HUCARD_SHELL_SVG,
+        MediaShape::PcEngineHuCard => PCE_HUCARD_SHELL_SVG,
         MediaShape::NeoGeoPocket => NGP_SHELL_SVG,
         MediaShape::WonderSwan => WONDERSWAN_SHELL_SVG,
         MediaShape::DsCard => DS_SHELL_SVG,
@@ -49,8 +61,11 @@ fn svg_shell_template(shape: MediaShape) -> &'static str {
         MediaShape::VirtualBoy => VIRTUALBOY_SHELL_SVG,
         MediaShape::ArcadeMvs => MVS_SHELL_SVG,
         MediaShape::Pico8 | MediaShape::GenericCart => PICO8_SHELL_SVG,
-        MediaShape::JewelCase => JEWEL_CASE_SVG,
+        MediaShape::JewelCase | MediaShape::SaturnJewelCase | MediaShape::MegaCdCase => {
+            JEWEL_CASE_SVG
+        }
         MediaShape::DreamcastCase => DREAMCAST_CASE_SVG,
+        MediaShape::DreamcastPalCase => DREAMCAST_PAL_CASE_SHELL_SVG,
         MediaShape::SaturnLongbox | MediaShape::SegaCdCase => LONGBOX_CASE_SVG,
         MediaShape::FamicomDisk => FDS_CASE_SVG,
         MediaShape::UmdCase => UMD_CASE_SVG,
@@ -466,6 +481,13 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             0.0,
             2.5,
         ),
+        MediaShape::Famicom => LabelBounds::uniform(
+            bx + (bw as f32 * 0.085).round() as i32,
+            by + (bh as f32 * 0.193).round() as i32,
+            (bw as f32 * 0.830).round() as i32,
+            (bh as f32 * 0.620).round() as i32,
+            4.0,
+        ),
         MediaShape::Snes => LabelBounds::asymmetric(
             bx + (bw as f32 * 0.180).round() as i32,
             by,
@@ -473,6 +495,13 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             (bh as f32 * 0.445).round() as i32,
             0.0,
             6.5,
+        ),
+        MediaShape::SuperFamicom => LabelBounds::uniform(
+            bx + (bw as f32 * 0.095).round() as i32,
+            by + (bh as f32 * 0.140).round() as i32,
+            (bw as f32 * 0.810).round() as i32,
+            (bh as f32 * 0.420).round() as i32,
+            6.0,
         ),
         MediaShape::N64 => LabelBounds::asymmetric(
             bx + (bw as f32 * 0.255).round() as i32,
@@ -488,6 +517,14 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             by + 1,
             (bw as f32 * 0.680).round() as i32,
             (bh as f32 * 0.865).round() as i32,
+            0.0,
+            6.0,
+        ),
+        MediaShape::MegaDriveJp => LabelBounds::asymmetric(
+            bx + (bw as f32 * 0.130).round() as i32,
+            by + 1,
+            (bw as f32 * 0.740).round() as i32,
+            (bh as f32 * 0.870).round() as i32,
             0.0,
             6.0,
         ),
@@ -510,6 +547,13 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             0.0,
             2.0,
         ),
+        MediaShape::SegaMark3 => LabelBounds::uniform(
+            bx + (bw as f32 * 0.195).round() as i32,
+            by + (bh as f32 * 0.138).round() as i32,
+            (bw as f32 * 0.610).round() as i32,
+            (bh as f32 * 0.610).round() as i32,
+            3.5,
+        ),
         MediaShape::GameGear => LabelBounds::asymmetric(
             bx + (bw as f32 * 0.105).round() as i32,
             by + (bh as f32 * 0.185).round() as i32,
@@ -518,7 +562,7 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
             18.0,
             3.5,
         ),
-        MediaShape::HuCard => LabelBounds::uniform(
+        MediaShape::HuCard | MediaShape::PcEngineHuCard => LabelBounds::uniform(
             bx + (bw as f32 * 0.055).round() as i32,
             by + (bh as f32 * 0.425).round() as i32,
             (bw as f32 * 0.89).round() as i32,
@@ -572,8 +616,11 @@ pub fn default_label_bounds(shape: MediaShape, bx: i32, by: i32, bw: i32, bh: i3
         .with_bl_chamfer((bw as f32 * 0.085).round()),
         MediaShape::JewelCase
         | MediaShape::SaturnLongbox
+        | MediaShape::SaturnJewelCase
         | MediaShape::DreamcastCase
-        | MediaShape::SegaCdCase => {
+        | MediaShape::DreamcastPalCase
+        | MediaShape::SegaCdCase
+        | MediaShape::MegaCdCase => {
             let spine_w = (bw as f32 * 0.095).round() as i32;
             LabelBounds::uniform(bx + spine_w + 4, by + 5, bw - spine_w - 8, bh - 10, 1.5)
         }
@@ -610,8 +657,10 @@ pub fn render_shaded_shell(
     let shell_base = match style.shape {
         MediaShape::JewelCase
         | MediaShape::SaturnLongbox
+        | MediaShape::SaturnJewelCase
         | MediaShape::DreamcastCase
         | MediaShape::SegaCdCase
+        | MediaShape::MegaCdCase
         | MediaShape::FamicomDisk
         | MediaShape::UmdCase => Color::rgb(212, 218, 226),
         _ => style.shell_color,
@@ -704,8 +753,11 @@ pub fn draw_ink_mono_interior(
         shape,
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
+            | MediaShape::SaturnJewelCase
             | MediaShape::DreamcastCase
+            | MediaShape::DreamcastPalCase
             | MediaShape::SegaCdCase
+            | MediaShape::MegaCdCase
             | MediaShape::UmdCase
     ) {
         let cx = rect.x as f32 + rect.w as f32 * 0.5;
@@ -763,11 +815,15 @@ pub fn draw_ink_mono_interior(
         shape,
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
+            | MediaShape::SaturnJewelCase
             | MediaShape::DreamcastCase
+            | MediaShape::DreamcastPalCase
             | MediaShape::SegaCdCase
+            | MediaShape::MegaCdCase
             | MediaShape::FamicomDisk
             | MediaShape::UmdCase
             | MediaShape::HuCard
+            | MediaShape::PcEngineHuCard
             | MediaShape::MasterSystem
             | MediaShape::MsxCart
             | MediaShape::VirtualBoy
@@ -845,7 +901,11 @@ pub fn draw_post_label_overlay(
 ) {
     if matches!(
         shape,
-        MediaShape::MasterSystem | MediaShape::Genesis | MediaShape::MsxCart | MediaShape::Nes
+        MediaShape::MasterSystem
+            | MediaShape::Genesis
+            | MediaShape::MegaDriveJp
+            | MediaShape::MsxCart
+            | MediaShape::Nes
     ) {
         draw_top_wrap_label_fold(canvas, shape, label_rect, is_ink, ink);
         return;
@@ -855,19 +915,32 @@ pub fn draw_post_label_overlay(
         shape,
         MediaShape::JewelCase
             | MediaShape::SaturnLongbox
+            | MediaShape::SaturnJewelCase
             | MediaShape::DreamcastCase
+            | MediaShape::DreamcastPalCase
             | MediaShape::SegaCdCase
+            | MediaShape::MegaCdCase
     ) {
         return;
     }
 
-    if shape == MediaShape::DreamcastCase && !has_boxart {
+    if matches!(
+        shape,
+        MediaShape::DreamcastCase | MediaShape::DreamcastPalCase
+    ) && !has_boxart
+    {
         let band_edge_w = (label_rect.w as f32 * 0.165).max(24.0);
         let band_mid_w = (label_rect.w as f32 * 0.115).max(16.0);
         let sag = band_edge_w - band_mid_w;
         let half_h = (label_rect.h as f32 * 0.5).max(1.0);
         let mid_y = label_rect.y as f32 + half_h;
-        let band_col = if is_ink { ink } else { Color::rgb(22, 24, 28) };
+        let band_col = if is_ink {
+            ink
+        } else if shape == MediaShape::DreamcastPalCase {
+            Color::rgb(34, 120, 226)
+        } else {
+            Color::rgb(22, 24, 28)
+        };
 
         let y0 = label_rect.y.max(0);
         let y1 = (label_rect.y + label_rect.h).min(canvas.height);
@@ -915,18 +988,23 @@ pub fn draw_post_label_overlay(
 mod tests {
     use super::*;
 
-    const ALL_SHAPES: [MediaShape; 26] = [
+    const ALL_SHAPES: [MediaShape; 34] = [
         MediaShape::GameBoy,
         MediaShape::GameBoyColor,
         MediaShape::GameBoyAdvance,
         MediaShape::Nes,
+        MediaShape::Famicom,
         MediaShape::Snes,
+        MediaShape::SuperFamicom,
         MediaShape::N64,
         MediaShape::Genesis,
+        MediaShape::MegaDriveJp,
         MediaShape::Sega32X,
         MediaShape::MasterSystem,
+        MediaShape::SegaMark3,
         MediaShape::GameGear,
         MediaShape::HuCard,
+        MediaShape::PcEngineHuCard,
         MediaShape::NeoGeoPocket,
         MediaShape::WonderSwan,
         MediaShape::AtariCart,
@@ -935,8 +1013,11 @@ mod tests {
         MediaShape::DsCard,
         MediaShape::JewelCase,
         MediaShape::SaturnLongbox,
+        MediaShape::SaturnJewelCase,
         MediaShape::DreamcastCase,
+        MediaShape::DreamcastPalCase,
         MediaShape::SegaCdCase,
+        MediaShape::MegaCdCase,
         MediaShape::FamicomDisk,
         MediaShape::UmdCase,
         MediaShape::ArcadeMvs,

@@ -942,7 +942,7 @@ fn carousel_wraps_neighbors_infinitely() {
 
 #[test]
 fn console_deck_kind_and_insert_depth_match_media_shape() {
-    use nextui_slotlike::media_style::{shape_from_tag, ConsoleDeckKind};
+    use nextui_slotlike::media_style::{shape_from_tag, ConsoleDeckKind, MediaShape};
 
     assert_eq!(
         shape_from_tag("GBA").console_deck_kind(),
@@ -991,6 +991,43 @@ fn console_deck_kind_and_insert_depth_match_media_shape() {
     assert!((md_depth - 0.46).abs() < 0.001);
     assert!(atari_depth < 0.30);
     assert!((shape_from_tag("GBA").cart_insert_depth_ratio() - flush).abs() < 0.001);
+
+    assert_eq!(
+        MediaShape::Famicom.console_deck_kind(),
+        ConsoleDeckKind::HomeTopLoader
+    );
+    assert_eq!(
+        MediaShape::SuperFamicom.console_deck_kind(),
+        ConsoleDeckKind::HomeTopLoader
+    );
+    assert_eq!(
+        MediaShape::MegaDriveJp.console_deck_kind(),
+        ConsoleDeckKind::HomeTopLoader
+    );
+    assert_eq!(
+        MediaShape::SegaMark3.console_deck_kind(),
+        ConsoleDeckKind::HomeFrontLoader
+    );
+    assert_eq!(
+        MediaShape::PcEngineHuCard.console_deck_kind(),
+        ConsoleDeckKind::HandheldFlush
+    );
+    assert_eq!(
+        MediaShape::SaturnJewelCase.console_deck_kind(),
+        ConsoleDeckKind::OpticalDrive
+    );
+    assert_eq!(
+        MediaShape::MegaCdCase.console_deck_kind(),
+        ConsoleDeckKind::OpticalDrive
+    );
+    assert_eq!(
+        MediaShape::DreamcastPalCase.console_deck_kind(),
+        ConsoleDeckKind::OpticalDrive
+    );
+    assert!((MediaShape::Famicom.cart_insert_depth_ratio() - 0.36).abs() < 0.001);
+    assert!((MediaShape::SuperFamicom.cart_insert_depth_ratio() - 0.44).abs() < 0.001);
+    assert!((MediaShape::MegaDriveJp.cart_insert_depth_ratio() - 0.46).abs() < 0.001);
+    assert!((MediaShape::SegaMark3.cart_insert_depth_ratio() - 0.40).abs() < 0.001);
 }
 
 #[test]
@@ -1153,7 +1190,7 @@ fn shape_from_tag_covers_nextui_cores_and_substring_fallbacks() {
 fn renders_all_media_shapes_across_shaded_and_ink_themes() {
     use nextui_slotlike::cart_renderer::{render_cartridge_for_theme, MediaRenderVariant};
     use nextui_slotlike::library::GameEntry;
-    use nextui_slotlike::media_style::shape_from_tag;
+    use nextui_slotlike::media_style::MediaStyle;
     use nextui_slotlike::text::TextEngine;
     use nextui_slotlike::theme::ThemeRegistry;
 
@@ -1163,49 +1200,58 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
     let ink_theme = themes.get(themes.find_index("editorial-ink"));
 
     let tags = [
-        "GB",
-        "GBC",
-        "GBA",
-        "NES",
-        "FDS",
-        "SNES",
-        "N64",
-        "MD",
-        "32X",
-        "SMS",
-        "GG",
-        "PCE",
-        "NGP",
-        "WS",
-        "A2600",
-        "MSX",
-        "VB",
-        "NDS",
-        "PS",
-        "SAT",
-        "SEGACD",
-        "DC",
-        "PSP",
-        "MVS",
-        "PICO",
-        "UNKNOWN_CORE",
+        ("GB", "Sample.gb"),
+        ("GBC", "Sample.gbc"),
+        ("GBA", "Sample.gba"),
+        ("NES", "Sample (USA).nes"),
+        ("NES", "Sample (Japan).nes"),
+        ("FDS", "Sample.fds"),
+        ("SNES", "Sample (USA).sfc"),
+        ("SNES", "Sample (Japan).sfc"),
+        ("N64", "Sample.z64"),
+        ("MD", "Sample (USA).md"),
+        ("MD", "Sample (Japan).md"),
+        ("32X", "Sample.32x"),
+        ("SMS", "Sample (USA).sms"),
+        ("SMS", "Sample (Japan).sms"),
+        ("GG", "Sample.gg"),
+        ("PCE", "Sample (USA).pce"),
+        ("PCE", "Sample (Japan).pce"),
+        ("NGP", "Sample.ngp"),
+        ("WS", "Sample.ws"),
+        ("A2600", "Sample.a26"),
+        ("MSX", "Sample.rom"),
+        ("VB", "Sample.vb"),
+        ("NDS", "Sample.nds"),
+        ("PS", "Sample.chd"),
+        ("SAT", "Sample (USA).chd"),
+        ("SAT", "Sample (Japan).chd"),
+        ("SEGACD", "Sample (USA).chd"),
+        ("SEGACD", "Sample (Japan).chd"),
+        ("DC", "Sample (USA).cdi"),
+        ("DC", "Sample (Europe).cdi"),
+        ("PSP", "Sample.iso"),
+        ("MVS", "Sample.zip"),
+        ("PICO", "Sample.p8.png"),
+        ("UNKNOWN_CORE", "Sample.bin"),
     ];
 
     let mut seen_shapes = std::collections::HashSet::new();
-    for tag in tags {
-        seen_shapes.insert(shape_from_tag(tag));
+    for (tag, raw_name) in tags {
         let entry = GameEntry {
-            id: format!("test:{tag}"),
+            id: format!("test:{tag}:{raw_name}"),
             title: format!("Sample {tag}"),
-            raw_name: format!("Sample.{tag}"),
+            raw_name: raw_name.to_string(),
             system_tag: tag.to_string(),
             system_name: tag.to_string(),
-            rom_path: PathBuf::from("/tmp/sample.rom"),
+            rom_path: PathBuf::from(format!("/tmp/{raw_name}")),
             emu_path: PathBuf::from("/tmp/emu.sh"),
             boxart_path: None,
-            rel_path: format!("/Roms/{tag}/Sample.rom"),
+            rel_path: format!("/Roms/{tag}/{raw_name}"),
             alias: None,
+            region_override: None,
         };
+        seen_shapes.insert(MediaStyle::for_game(&entry).shape);
 
         for theme_id in shaded_themes {
             let theme = themes.get(themes.find_index(theme_id));
@@ -1240,7 +1286,7 @@ fn renders_all_media_shapes_across_shaded_and_ink_themes() {
         }
     }
 
-    assert_eq!(seen_shapes.len(), 26);
+    assert_eq!(seen_shapes.len(), 34);
 }
 
 #[test]
@@ -1821,7 +1867,7 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
     use nextui_slotlike::console_shapes::{
         render_console_back_for_shape, render_console_front_for_shape,
     };
-    use nextui_slotlike::media_style::{shape_from_tag, MediaShape};
+    use nextui_slotlike::media_style::MediaShape;
     use nextui_slotlike::theme::ThemeRegistry;
     use std::collections::HashSet;
 
@@ -1836,41 +1882,49 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
         .get(registry.find_index("editorial-ink"))
         .resolved_for_appearance(AppearanceMode::Dark);
 
-    let tags = [
-        "GB",
-        "GBC",
-        "GBA",
-        "NES",
-        "FDS",
-        "SNES",
-        "N64",
-        "MD",
-        "32X",
-        "SMS",
-        "GG",
-        "PCE",
-        "NGP",
-        "WS",
-        "A2600",
-        "MSX",
-        "VB",
-        "NDS",
-        "PS",
-        "SEGACD",
-        "DC",
-        "PSP",
-        "MVS",
-        "PICO",
-        "UNKNOWN_CORE",
+    let shapes = [
+        MediaShape::GameBoy,
+        MediaShape::GameBoyColor,
+        MediaShape::GameBoyAdvance,
+        MediaShape::Nes,
+        MediaShape::Famicom,
+        MediaShape::FamicomDisk,
+        MediaShape::Snes,
+        MediaShape::SuperFamicom,
+        MediaShape::N64,
+        MediaShape::Genesis,
+        MediaShape::MegaDriveJp,
+        MediaShape::Sega32X,
+        MediaShape::MasterSystem,
+        MediaShape::SegaMark3,
+        MediaShape::GameGear,
+        MediaShape::HuCard,
+        MediaShape::PcEngineHuCard,
+        MediaShape::NeoGeoPocket,
+        MediaShape::WonderSwan,
+        MediaShape::AtariCart,
+        MediaShape::MsxCart,
+        MediaShape::VirtualBoy,
+        MediaShape::DsCard,
+        MediaShape::JewelCase,
+        MediaShape::SaturnLongbox,
+        MediaShape::SaturnJewelCase,
+        MediaShape::SegaCdCase,
+        MediaShape::MegaCdCase,
+        MediaShape::DreamcastCase,
+        MediaShape::DreamcastPalCase,
+        MediaShape::UmdCase,
+        MediaShape::ArcadeMvs,
+        MediaShape::Pico8,
+        MediaShape::GenericCart,
     ];
 
     let mut seen_shapes = HashSet::new();
     let mut shaded_fronts = HashSet::new();
     let mut ink_fronts = HashSet::new();
 
-    for tag in tags {
-        let shape = shape_from_tag(tag);
-        assert!(seen_shapes.insert(shape), "duplicate shape for {tag}");
+    for shape in shapes {
+        assert!(seen_shapes.insert(shape), "duplicate shape {shape:?}");
 
         for theme in [&zen_light, &ink_light, &ink_dark] {
             let back = render_console_back_for_shape(720, 480, theme, shape);
@@ -1889,9 +1943,15 @@ fn renders_distinct_console_decks_for_all_media_shapes() {
         ink_fronts.insert(front_ink.data);
     }
 
-    assert_eq!(seen_shapes.len(), 25);
-    assert_eq!(shaded_fronts.len(), 25);
-    assert_eq!(ink_fronts.len(), 25);
+    assert_eq!(seen_shapes.len(), 34);
+    // DreamcastCase and DreamcastPalCase share the same front fascia (their swirl color lives on the clamshell lid).
+    assert_eq!(shaded_fronts.len(), 33);
+    assert_eq!(ink_fronts.len(), 33);
+
+    use nextui_slotlike::console_shapes::render_clamshell_lid_top;
+    let dc_us_lid = render_clamshell_lid_top(720, 480, &zen_light, MediaShape::DreamcastCase);
+    let dc_pal_lid = render_clamshell_lid_top(720, 480, &zen_light, MediaShape::DreamcastPalCase);
+    assert_ne!(dc_us_lid.data, dc_pal_lid.data);
 }
 
 #[test]
@@ -1958,7 +2018,7 @@ fn seated_cart_bottom_y_aligns_handheld_top_flush_with_console() {
 fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
     use nextui_slotlike::cart_renderer::trim_transparent_rgba;
     use nextui_slotlike::cart_shapes::default_label_bounds;
-    use nextui_slotlike::media_style::MediaStyle;
+    use nextui_slotlike::media_style::{MediaShape, MediaStyle};
 
     let mut padded = vec![0u8; 500 * 500 * 4];
     for y in 0..206u32 {
@@ -2012,6 +2072,25 @@ fn trims_transparent_padding_and_fits_synced_cartridge_labels() {
             bounds.h
         );
     }
+
+    for (shape, min_ar, max_ar) in [
+        (MediaShape::SuperFamicom, 2.80, 2.98),
+        (MediaShape::Famicom, 1.98, 2.12),
+        (MediaShape::MegaDriveJp, 1.25, 1.38),
+        (MediaShape::SegaMark3, 1.50, 1.62),
+        (MediaShape::PcEngineHuCard, 1.15, 1.35),
+    ] {
+        let style = MediaStyle::for_shape(shape);
+        let bw = (220.0_f32 * style.aspect_ratio).round() as i32 - 8;
+        let bounds = default_label_bounds(style.shape, 4, 4, bw, bh);
+        let ar = bounds.w as f32 / bounds.h as f32;
+        assert!(
+            (min_ar..=max_ar).contains(&ar),
+            "{shape:?}: label bounds {}x{} have AR {ar:.3}, expected {min_ar}..={max_ar}",
+            bounds.w,
+            bounds.h
+        );
+    }
 }
 
 #[test]
@@ -2032,6 +2111,7 @@ fn for_game_detects_pc_engine_cd_and_psp_umd_media() {
         boxart_path: None,
         rel_path: format!("/Roms/{system_name}/{rom_name}"),
         alias: None,
+        region_override: None,
     };
 
     let pce_cd = make_game("PCE", "PC Engine CD (PCE)", "Rondo of Blood.chd");
@@ -2269,5 +2349,207 @@ fn write_pak_launch_cmd_escapes_quotes_without_touching_recent() {
     assert_eq!(
         fs::read_to_string(&recent_path).unwrap(),
         "/Roms/GB/Original.gb\tOriginal\n"
+    );
+}
+
+#[test]
+fn parse_rom_region_extracts_no_intro_and_goodtools_tags() {
+    use nextui_slotlike::media_style::{parse_rom_region, GameRegion};
+
+    assert_eq!(
+        parse_rom_region("Chrono Trigger (Japan).sfc"),
+        Some(GameRegion::Japan)
+    );
+    assert_eq!(
+        parse_rom_region("Akumajou Densetsu (J) [!].nes"),
+        Some(GameRegion::Japan)
+    );
+    assert_eq!(
+        parse_rom_region("Terranigma (Europe) (En,Fr,De).sfc"),
+        Some(GameRegion::Europe)
+    );
+    assert_eq!(
+        parse_rom_region("Sonic the Hedgehog (E) [!].md"),
+        Some(GameRegion::Europe)
+    );
+    assert_eq!(
+        parse_rom_region("Shenmue (PAL).cdi"),
+        Some(GameRegion::Europe)
+    );
+    assert_eq!(
+        parse_rom_region("Soleil (France).md"),
+        Some(GameRegion::Europe)
+    );
+    assert_eq!(
+        parse_rom_region("Super Metroid (USA).sfc"),
+        Some(GameRegion::Usa)
+    );
+    assert_eq!(
+        parse_rom_region("Sonic (USA, Europe).md"),
+        Some(GameRegion::Usa)
+    );
+    assert_eq!(
+        parse_rom_region("Super Metroid (Japan, USA).sfc"),
+        Some(GameRegion::Japan)
+    );
+    assert_eq!(parse_rom_region("Tetris (World) (Rev 1) [!].gb"), None);
+    assert_eq!(parse_rom_region("Chrono Trigger.sfc"), None);
+}
+
+#[test]
+fn media_style_resolves_all_regional_variants_and_sidecar_override() {
+    use nextui_slotlike::library::GameEntry;
+    use nextui_slotlike::media_style::{GameRegion, MediaShape, MediaStyle};
+
+    let make_game = |tag: &str, raw_name: &str, region_override: Option<GameRegion>| GameEntry {
+        id: format!("{tag}:{raw_name}"),
+        title: "Sample".to_string(),
+        raw_name: raw_name.to_string(),
+        system_tag: tag.to_string(),
+        system_name: tag.to_string(),
+        rom_path: PathBuf::from(format!("/tmp/{raw_name}")),
+        emu_path: PathBuf::from("/tmp/emu.sh"),
+        boxart_path: None,
+        rel_path: format!("/Roms/{tag}/{raw_name}"),
+        alias: None,
+        region_override,
+    };
+
+    assert_eq!(
+        MediaStyle::for_game(&make_game("NES", "Mario (Japan).nes", None)).shape,
+        MediaShape::Famicom
+    );
+    assert_eq!(
+        MediaStyle::for_game(&make_game("SNES", "Mario (Japan).sfc", None)).shape,
+        MediaShape::SuperFamicom
+    );
+    assert_eq!(
+        MediaStyle::for_game(&make_game("SNES", "Terranigma (Europe).sfc", None)).shape,
+        MediaShape::SuperFamicom
+    );
+    assert_eq!(
+        MediaStyle::for_game(&make_game("MD", "Pulseman (Japan).md", None)).shape,
+        MediaShape::MegaDriveJp
+    );
+    assert_eq!(
+        MediaStyle::for_game(&make_game("SMS", "Phantasy Star (Japan).sms", None)).shape,
+        MediaShape::SegaMark3
+    );
+    assert_eq!(
+        MediaStyle::for_game(&make_game("PCE", "PC Genjin (Japan).pce", None)).shape,
+        MediaShape::PcEngineHuCard
+    );
+    assert_eq!(
+        MediaStyle::for_game(&make_game("SAT", "NiGHTS (Japan).chd", None)).shape,
+        MediaShape::SaturnJewelCase
+    );
+    assert_eq!(
+        MediaStyle::for_game(&make_game("SEGACD", "Sonic CD (Japan).chd", None)).shape,
+        MediaShape::MegaCdCase
+    );
+    assert_eq!(
+        MediaStyle::for_game(&make_game("SEGACD", "Sonic CD (Europe).chd", None)).shape,
+        MediaShape::MegaCdCase
+    );
+    assert_eq!(
+        MediaStyle::for_game(&make_game("DC", "Shenmue (Europe).cdi", None)).shape,
+        MediaShape::DreamcastPalCase
+    );
+
+    // Sidecar override takes precedence over ROM filename tag
+    assert_eq!(
+        MediaStyle::for_game(&make_game(
+            "SNES",
+            "Chrono Trigger (USA).sfc",
+            Some(GameRegion::Japan)
+        ))
+        .shape,
+        MediaShape::SuperFamicom
+    );
+    assert_eq!(
+        MediaStyle::for_game(&make_game(
+            "SNES",
+            "Chrono Trigger (Japan).sfc",
+            Some(GameRegion::Usa)
+        ))
+        .shape,
+        MediaShape::Snes
+    );
+}
+
+#[test]
+fn famicom_uses_iconic_per_game_and_deterministic_rainbow_colors() {
+    use nextui_slotlike::library::GameEntry;
+    use nextui_slotlike::media_style::{MediaShape, MediaStyle};
+    use nextui_slotlike::sdl::Color;
+
+    let make_fc = |title: &str| GameEntry {
+        id: title.to_string(),
+        title: title.to_string(),
+        raw_name: format!("{title} (Japan).nes"),
+        system_tag: "NES".to_string(),
+        system_name: "Famicom".to_string(),
+        rom_path: PathBuf::from(format!("/tmp/{title}.nes")),
+        emu_path: PathBuf::from("/tmp/emu.sh"),
+        boxart_path: None,
+        rel_path: format!("/Roms/NES/{title}.nes"),
+        alias: None,
+        region_override: None,
+    };
+
+    let kirby = MediaStyle::for_game(&make_fc("Hoshi no Kirby"));
+    assert_eq!(kirby.shape, MediaShape::Famicom);
+    assert_eq!(kirby.shell_color, Color::rgb(232, 138, 170));
+
+    let dq = MediaStyle::for_game(&make_fc("Dragon Quest III"));
+    assert_eq!(dq.shell_color, Color::rgb(44, 48, 56));
+
+    let smb3 = MediaStyle::for_game(&make_fc("Super Mario Bros. 3"));
+    assert_eq!(smb3.shell_color, Color::rgb(226, 174, 36));
+
+    let custom_a = MediaStyle::for_game(&make_fc("Obscure Famicom Gem"));
+    let custom_b = MediaStyle::for_game(&make_fc("Obscure Famicom Gem"));
+    assert_eq!(custom_a.shape, MediaShape::Famicom);
+    assert_eq!(custom_a.shell_color, custom_b.shell_color);
+}
+
+#[test]
+fn save_region_override_and_collection_load_apply_sidecar() {
+    use nextui_slotlike::library::{
+        clear_region_override, resolve_region_override, save_region_override,
+    };
+    use nextui_slotlike::media_style::{GameRegion, MediaShape, MediaStyle};
+
+    let sd = TempSd::new("region_sidecar");
+    let paths = sd.paths();
+
+    sd.touch("Emus/h700/SNES.pak/launch.sh", b"#!/bin/sh\n");
+    let rom = sd.touch(
+        "Roms/Super Nintendo (SNES)/Chrono Trigger (USA).sfc",
+        b"rom",
+    );
+    sd.touch(
+        "Collections/Slotlike.txt",
+        b"/Roms/Super Nintendo (SNES)/Chrono Trigger (USA).sfc\n",
+    );
+
+    save_region_override(&rom, GameRegion::Japan).unwrap();
+    assert_eq!(resolve_region_override(&rom, None), Some(GameRegion::Japan));
+
+    let col = load_collection(&paths, "Slotlike", false);
+    assert_eq!(col.games.len(), 1);
+    assert_eq!(col.games[0].region_override, Some(GameRegion::Japan));
+    assert_eq!(
+        MediaStyle::for_game(&col.games[0]).shape,
+        MediaShape::SuperFamicom
+    );
+
+    clear_region_override(&rom);
+    assert_eq!(resolve_region_override(&rom, None), None);
+    let col_cleared = load_collection(&paths, "Slotlike", false);
+    assert_eq!(col_cleared.games[0].region_override, None);
+    assert_eq!(
+        MediaStyle::for_game(&col_cleared.games[0]).shape,
+        MediaShape::Snes
     );
 }

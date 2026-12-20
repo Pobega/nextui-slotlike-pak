@@ -65,6 +65,7 @@ fn preview_entry(
         boxart_path,
         rel_path,
         alias: None,
+        region_override: None,
     }
 }
 

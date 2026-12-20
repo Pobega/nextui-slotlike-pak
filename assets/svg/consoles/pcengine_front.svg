@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <!-- Subtle front crimson PC Engine badge strip strictly below y=115.5 (HuCard pocket stays unmasked) -->
+  <rect x="292" y="115.8" width="74" height="24" rx="2.2" fill="{{ACCENT}}" stroke="{{OUTLINE}}" stroke-width="1.0"/>
+  <line x1="300" y1="119.2" x2="358" y2="119.2" stroke="{{BODY_HI}}" stroke-width="1.5" opacity="0.84" stroke-linecap="round"/>
+</svg>

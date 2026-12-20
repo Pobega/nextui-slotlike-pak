@@ -365,6 +365,7 @@ mod tests {
             boxart_path: None,
             rel_path: "Roms/PCE/rondo.chd".to_string(),
             alias: None,
+            region_override: None,
         };
         assert_eq!(resolve_system(&game), Some(SystemSpec::optical(114)));
     }

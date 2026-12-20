@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 228 150">
+  <defs>
+    <linearGradient id="fc-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{SHELL_TOP}}"/>
+      <stop offset="34%" stop-color="{{SHELL}}"/>
+      <stop offset="100%" stop-color="{{SHELL_BOT}}"/>
+    </linearGradient>
+    <linearGradient id="fc-bevel" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="{{SHELL}}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="{{BEVEL_LO}}" stop-opacity="0.76"/>
+    </linearGradient>
+    <linearGradient id="fc-top-crown" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{{BEVEL_HI}}" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="{{SHELL}}" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Authentic Japanese Famicom HVC landscape cassette shell (108 x 71mm) -->
+    <path id="fc-shell-path" d="M 8.0 0.6 L 220.0 0.6 Q 227.2 0.6 227.2 7.8 L 227.2 135.5 Q 227.2 139.2 223.8 139.8 L 220.2 140.4 L 220.2 147.2 Q 220.2 149.4 217.8 149.4 L 10.2 149.4 Q 7.8 149.4 7.8 147.2 L 7.8 140.4 L 4.2 139.8 Q 0.8 139.2 0.8 135.5 L 0.8 7.8 Q 0.8 0.6 8.0 0.6 Z"/>
+    <clipPath id="fc-clip">
+      <use href="#fc-shell-path"/>
+    </clipPath>
+  </defs>
+
+  <use href="#fc-shell-path" fill="url(#fc-body)"/>
+  <g clip-path="url(#fc-clip)" opacity="{{SHADED_A}}">
+    <rect x="0" y="0" width="228" height="24" fill="url(#fc-top-crown)"/>
+    <use href="#fc-shell-path" fill="none" stroke="url(#fc-bevel)" stroke-width="4.0"/>
+    <use href="#fc-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{OUTLINE_A}}" stroke-linejoin="round"/>
+  </g>
+  <use href="#fc-shell-path" fill="none" stroke="{{OUTLINE}}" stroke-width="{{OUTLINE_W}}" stroke-opacity="{{INK_A}}" stroke-linejoin="round"/>
+
+  <!-- Signature Famicom horizontal top thumb-pull grip grooves -->
+  <g fill="{{GROOVE_DARK}}" fill-opacity="{{GROOVE_DARK_A}}">
+    <rect x="14.0" y="5.6" width="200.0" height="2.2" rx="0.9"/>
+    <rect x="14.0" y="10.8" width="200.0" height="2.2" rx="0.9"/>
+    <rect x="14.0" y="16.0" width="200.0" height="2.2" rx="0.9"/>
+  </g>
+  <g fill="{{GROOVE_LIGHT}}" fill-opacity="{{GROOVE_LIGHT_A}}" opacity="{{SHADED_A}}">
+    <rect x="14.0" y="7.8" width="200.0" height="1.0"/>
+    <rect x="14.0" y="13.0" width="200.0" height="1.0"/>
+    <rect x="14.0" y="18.2" width="200.0" height="1.0"/>
+  </g>
+
+  <!-- Subtle vertical molded flank ribs left & right of the front sticker -->
+  <line x1="11.5" y1="24.5" x2="11.5" y2="132.5" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.05"/>
+  <line x1="216.5" y1="24.5" x2="216.5" y2="132.5" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.05"/>
+
+  <!-- Wide landscape front label recess (90 x 44mm -> AR ~2.04) -->
+  <rect x="18.2" y="27.8" width="191.6" height="95.4" rx="3.4" fill="{{RECESS}}" fill-opacity="0.24" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.15" opacity="{{SHADED_A}}"/>
+  <rect x="18.2" y="27.8" width="191.6" height="95.4" rx="3.4" fill="none" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.15" opacity="{{INK_A}}"/>
+
+  <!-- Stepped lower cassette connector collar & subtle center guide arrow -->
+  <line x1="6.5" y1="138.2" x2="221.5" y2="138.2" stroke="{{SEAM_DARK}}" stroke-opacity="{{SEAM_DARK_A}}" stroke-width="1.2"/>
+  <line x1="8.0" y1="139.4" x2="220.0" y2="139.4" stroke="{{GROOVE_LIGHT}}" stroke-opacity="{{GROOVE_LIGHT_A}}" stroke-width="0.9" opacity="{{SHADED_A}}"/>
+  <polygon points="107.0,127.8 121.0,127.8 114.0,134.8" fill="{{TRI_FILL}}" fill-opacity="{{TRI_A}}"/>
+</svg>
