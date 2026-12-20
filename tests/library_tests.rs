@@ -2553,3 +2553,45 @@ fn save_region_override_and_collection_load_apply_sidecar() {
         MediaShape::Snes
     );
 }
+
+#[test]
+fn screenscraper_regional_ranking_promotes_detected_region() {
+    use nextui_slotlike::media_style::GameRegion;
+    use nextui_slotlike::scraper::client::{
+        load_regions_preference_for_game, parse_game_info_json,
+    };
+    use nextui_slotlike::scraper::systems::ScrapeKind;
+
+    let sd = TempSd::new("ss_region_rank");
+    let cfg = sd.root.join("scraper.cfg");
+    fs::write(&cfg, "regions=us,wor,eu,jp\n").unwrap();
+
+    let jp_regions = load_regions_preference_for_game(&cfg, Some(GameRegion::Japan));
+    assert_eq!(jp_regions.first().map(String::as_str), Some("jp"));
+    assert_eq!(jp_regions, vec!["jp", "us", "wor", "eu"]);
+
+    let eu_regions = load_regions_preference_for_game(&cfg, Some(GameRegion::Europe));
+    assert_eq!(eu_regions, vec!["eu", "us", "wor", "jp"]);
+
+    let sample_json = r#"{
+      "response": {
+        "jeu": {
+          "id": "42",
+          "noms": [
+            {"region": "us", "text": "EarthBound"},
+            {"region": "jp", "text": "Mother 2"}
+          ],
+          "dates": [{"region": "jp", "text": "1994-08-27"}],
+          "medias": [
+            {"type": "support-texture", "region": "us", "url": "https://cdn.example/us.png"},
+            {"type": "support-texture", "region": "jp", "url": "https://cdn.example/jp.png"}
+          ]
+        }
+      }
+    }"#;
+
+    let jp_match = parse_game_info_json(sample_json, ScrapeKind::Cartridge, &jp_regions).unwrap();
+    assert_eq!(jp_match.title, "Mother 2");
+    assert_eq!(jp_match.cover_options[0].region, "JP");
+    assert_eq!(jp_match.cover_options[1].region, "US");
+}

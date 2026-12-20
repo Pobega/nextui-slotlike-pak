@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::cart_renderer::trim_transparent_rgba;
+use crate::media_style::GameRegion;
 use crate::scraper::hasher::RomHashes;
 use crate::scraper::systems::ScrapeKind;
 
@@ -94,6 +95,31 @@ pub fn load_regions_preference(config_path: &Path) -> Vec<String> {
         }
     }
     regions
+}
+
+pub fn merge_preferred_regions(
+    base: Vec<String>,
+    preferred_region: Option<GameRegion>,
+) -> Vec<String> {
+    let Some(region) = preferred_region else {
+        return base;
+    };
+    let code = region.code().to_string();
+    let mut out = Vec::with_capacity(base.len() + 1);
+    out.push(code.clone());
+    for r in base {
+        if !r.eq_ignore_ascii_case(&code) {
+            out.push(r);
+        }
+    }
+    out
+}
+
+pub fn load_regions_preference_for_game(
+    config_path: &Path,
+    preferred_region: Option<GameRegion>,
+) -> Vec<String> {
+    merge_preferred_regions(load_regions_preference(config_path), preferred_region)
 }
 
 impl ScraperCredentials {
@@ -666,6 +692,15 @@ impl ScreenScraperClient {
         system_id: u32,
         hashes: &RomHashes,
     ) -> Result<Option<CachedGameRecord>, ScrapeError> {
+        self.lookup_record_by_hash_for_regions(system_id, hashes, &self.creds.regions)
+    }
+
+    pub fn lookup_record_by_hash_for_regions(
+        &self,
+        system_id: u32,
+        hashes: &RomHashes,
+        regions: &[String],
+    ) -> Result<Option<CachedGameRecord>, ScrapeError> {
         let mut url = format!(
             "{SS_BASE_URL}/jeuInfos.php?{}&systemeid={system_id}&romnom={}&romtaille={}",
             self.base_query_params(),
@@ -686,7 +721,7 @@ impl ScreenScraperClient {
             return Ok(None);
         };
         let text = String::from_utf8_lossy(&bytes);
-        Ok(parse_game_info_record(&text, &self.creds.regions))
+        Ok(parse_game_info_record(&text, regions))
     }
 
     pub fn lookup_by_hash(
@@ -706,6 +741,16 @@ impl ScreenScraperClient {
         kind: ScrapeKind,
         query: &str,
     ) -> Result<Vec<CachedGameRecord>, ScrapeError> {
+        self.search_records_by_title_for_regions(system_id, kind, query, &self.creds.regions)
+    }
+
+    pub fn search_records_by_title_for_regions(
+        &self,
+        system_id: u32,
+        kind: ScrapeKind,
+        query: &str,
+        regions: &[String],
+    ) -> Result<Vec<CachedGameRecord>, ScrapeError> {
         let url = format!(
             "{SS_BASE_URL}/jeuRecherche.php?{}&systemeid={system_id}&recherche={}",
             self.base_query_params(),
@@ -715,12 +760,7 @@ impl ScreenScraperClient {
             return Ok(Vec::new());
         };
         let text = String::from_utf8_lossy(&bytes);
-        Ok(parse_search_records(
-            &text,
-            query,
-            kind,
-            &self.creds.regions,
-        ))
+        Ok(parse_search_records(&text, query, kind, regions))
     }
 
     pub fn search_by_title(

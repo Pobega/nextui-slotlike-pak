@@ -14,12 +14,13 @@ use image::RgbaImage;
 
 use crate::config::NextUiPaths;
 use crate::library::{resolve_launch_rom_path, GameEntry};
+use crate::media_style::{GameRegion, MediaShape};
 use crate::scraper::cache::{
     encode_cached_artwork, meta_hash_key, meta_search_key, ScraperCache, META_TTL_SECS,
     SEARCH_TTL_SECS,
 };
 use crate::scraper::client::{
-    clean_rom_title, ensure_config_template, load_regions_preference, ArtOptionKind,
+    clean_rom_title, ensure_config_template, load_regions_preference_for_game, ArtOptionKind,
     CachedGameRecord, GameMatch, ScrapeError, ScraperCredentials, ScreenScraperClient,
 };
 use crate::scraper::hasher::{hash_rom_cached, lookup_cached_hashes};
@@ -32,6 +33,7 @@ pub struct PreviewKey {
     pub option_idx: usize,
     pub tab_is_disc: bool,
     pub preset_idx: usize,
+    pub shape: Option<MediaShape>,
 }
 
 pub enum PrinterCommand {
@@ -44,6 +46,7 @@ pub enum PrinterCommand {
         system_id: u32,
         kind: ScrapeKind,
         query: String,
+        preferred_region: Option<GameRegion>,
         paths: NextUiPaths,
     },
     FetchPreview {
@@ -187,12 +190,14 @@ fn worker_loop(
                 system_id,
                 kind,
                 query,
+                preferred_region,
                 paths,
             } => {
                 handle_search_title(
                     system_id,
                     kind,
                     &query,
+                    preferred_region,
                     &paths,
                     &mut disk_cache,
                     &evt_tx,
@@ -264,7 +269,8 @@ fn handle_lookup_game(
         return;
     }
 
-    let regions = load_regions_preference(&paths.scraper_config_path());
+    let regions =
+        load_regions_preference_for_game(&paths.scraper_config_path(), game.explicit_region());
     let hash_key = hashes
         .crc32
         .as_deref()
@@ -294,7 +300,8 @@ fn handle_lookup_game(
                     "Searching ScreenScraper...".to_string(),
                 ));
                 *disk_cache = None;
-                let lookup_res = client.lookup_record_by_hash(spec.system_id, &hashes);
+                let lookup_res =
+                    client.lookup_record_by_hash_for_regions(spec.system_id, &hashes, &regions);
                 if cancelled.load(Ordering::Relaxed) {
                     return;
                 }
@@ -393,7 +400,8 @@ fn handle_lookup_game(
         "Searching ScreenScraper...".to_string(),
     ));
     *disk_cache = None;
-    let search_res = client.search_records_by_title(spec.system_id, spec.kind, &query);
+    let search_res =
+        client.search_records_by_title_for_regions(spec.system_id, spec.kind, &query, &regions);
     if cancelled.load(Ordering::Relaxed) {
         return;
     }
@@ -416,10 +424,12 @@ fn handle_lookup_game(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn handle_search_title(
     system_id: u32,
     kind: ScrapeKind,
     query: &str,
+    preferred_region: Option<GameRegion>,
     paths: &NextUiPaths,
     disk_cache: &mut Option<ScraperCache>,
     evt_tx: &Sender<PrinterEvent>,
@@ -438,9 +448,9 @@ fn handle_search_title(
     let _ = evt_tx.send(PrinterEvent::Status(
         "Searching ScreenScraper...".to_string(),
     ));
-    let regions = load_regions_preference(&paths.scraper_config_path());
+    let regions = load_regions_preference_for_game(&paths.scraper_config_path(), preferred_region);
     *disk_cache = None;
-    let search_res = client.search_records_by_title(system_id, kind, query);
+    let search_res = client.search_records_by_title_for_regions(system_id, kind, query, &regions);
     if cancelled.load(Ordering::Relaxed) {
         return;
     }
