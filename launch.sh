@@ -116,6 +116,12 @@ gametime_stop_all() {
 	gametimectl.elf stop_all >/dev/null 2>&1 || true
 }
 
+set_governor() {
+	if [ -n "$SYSTEM_PATH" ] && [ -f "$SYSTEM_PATH/bin/governor.sh" ]; then
+		sh "$SYSTEM_PATH/bin/governor.sh" "$1"
+	fi
+}
+
 check_power_requests() {
 	if [ -f "/tmp/poweroff" ]; then
 		rm -f /tmp/poweroff
@@ -134,6 +140,7 @@ RETURNED_FLAG=""
 gametime_stop_all
 
 while true; do
+	set_governor "auto"
 	rm -f "$NEXT_PATH"
 	"$UI_BIN" --pak-dir "$PAK_DIR" $RETURNED_FLAG
 	RETURNED_FLAG=""
@@ -142,10 +149,6 @@ while true; do
 
 	if [ ! -f "$NEXT_PATH" ]; then
 		exit 0
-	fi
-
-	if [ -n "$SYSTEM_PATH" ] && [ -f "$SYSTEM_PATH/bin/governor.sh" ]; then
-		sh "$SYSTEM_PATH/bin/governor.sh" "performance"
 	fi
 
 	CMD="$(cat "$NEXT_PATH")"
@@ -192,10 +195,6 @@ while true; do
 	fi
 
 	rm -f "$NEXT_PATH"
-
-	if [ -n "$SYSTEM_PATH" ] && [ -f "$SYSTEM_PATH/bin/governor.sh" ]; then
-		sh "$SYSTEM_PATH/bin/governor.sh" "performance"
-	fi
 
 	check_power_requests
 	RETURNED_FLAG="--returned"
