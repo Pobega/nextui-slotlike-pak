@@ -13,6 +13,9 @@ const BRICK_HEIGHT: i32 = 768;
 const SMARTPRO_WIDTH: i32 = 1280;
 const SMARTPRO_HEIGHT: i32 = 720;
 const CONFIG_FILENAME: &str = "slotlike.cfg";
+const NEXTUI_SETTINGS_FILENAME: &str = "minuisettings.txt";
+const NEXTUI_CLOCK_24H_KEY: &str = "clock24h";
+const DEFAULT_NEXTUI_CLOCK_24H: bool = true;
 
 #[derive(Clone, Debug)]
 pub struct NextUiPaths {
@@ -121,6 +124,10 @@ impl NextUiPaths {
             .join("Settings.pak")
             .join("launch.sh")
     }
+
+    pub fn nextui_settings_path(&self) -> PathBuf {
+        self.shared_userdata.join(NEXTUI_SETTINGS_FILENAME)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -173,6 +180,93 @@ impl AppearanceMode {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ClockFormat {
+    #[default]
+    Auto,
+    Hour12,
+    Hour24,
+}
+
+impl ClockFormat {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "NextUI Default",
+            Self::Hour12 => "12-Hour",
+            Self::Hour24 => "24-Hour",
+        }
+    }
+
+    pub fn as_cfg_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Hour12 => "12h",
+            Self::Hour24 => "24h",
+        }
+    }
+
+    pub fn from_cfg_str(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "12h" | "12" => Self::Hour12,
+            "24h" | "24" => Self::Hour24,
+            _ => Self::Auto,
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Auto => Self::Hour12,
+            Self::Hour12 => Self::Hour24,
+            Self::Hour24 => Self::Auto,
+        }
+    }
+
+    pub fn prev(self) -> Self {
+        match self {
+            Self::Auto => Self::Hour24,
+            Self::Hour12 => Self::Auto,
+            Self::Hour24 => Self::Hour12,
+        }
+    }
+
+    pub fn resolve_is_24h(self, nextui_clock_24h: Option<bool>) -> bool {
+        match self {
+            Self::Auto => nextui_clock_24h.unwrap_or(DEFAULT_NEXTUI_CLOCK_24H),
+            Self::Hour12 => false,
+            Self::Hour24 => true,
+        }
+    }
+}
+
+pub fn read_nextui_clock_24h(path: &Path) -> Option<bool> {
+    let raw = fs::read_to_string(path).ok()?;
+    parse_nextui_clock_24h(&raw)
+}
+
+pub fn parse_nextui_clock_24h(raw: &str) -> Option<bool> {
+    let mut resolved = None;
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if is_ignorable_setting_line(trimmed) {
+            continue;
+        }
+        let Some((key, val)) = trimmed.split_once('=') else {
+            continue;
+        };
+        if !key.trim().eq_ignore_ascii_case(NEXTUI_CLOCK_24H_KEY) {
+            continue;
+        }
+        if let Some(flag) = parse_setting_bool(val.trim()) {
+            resolved = Some(flag);
+        }
+    }
+    resolved
+}
+
+fn is_ignorable_setting_line(trimmed: &str) -> bool {
+    trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';')
+}
+
 const DEFAULT_RESUME_SLOT: i32 = 0;
 const MAX_RESUME_SLOT: i32 = 9;
 
@@ -202,6 +296,7 @@ pub struct UserConfig {
     pub collection: String,
     pub theme: String,
     pub appearance: AppearanceMode,
+    pub clock_format: ClockFormat,
     pub last_game: String,
     pub sfx_enabled: bool,
     pub disable_emu_menus: bool,
@@ -215,6 +310,7 @@ impl Default for UserConfig {
             collection: "Slotlike".to_string(),
             theme: "single-zen".to_string(),
             appearance: AppearanceMode::Auto,
+            clock_format: ClockFormat::Auto,
             last_game: String::new(),
             sfx_enabled: true,
             disable_emu_menus: true,
@@ -258,6 +354,7 @@ impl UserConfig {
                     "collection" if !v.is_empty() => cfg.collection = v.to_string(),
                     "theme" if !v.is_empty() => cfg.theme = v.to_string(),
                     "appearance" => cfg.appearance = AppearanceMode::from_cfg_str(v),
+                    "clock_format" => cfg.clock_format = ClockFormat::from_cfg_str(v),
                     "last_game" => cfg.last_game = v.to_string(),
                     "sfx_enabled" => cfg.sfx_enabled = parse_bool(v, true),
                     "disable_emu_menus" => {
@@ -290,6 +387,7 @@ impl UserConfig {
             .set("collection", sanitize_cfg_value(&self.collection))
             .set("theme", sanitize_cfg_value(&self.theme))
             .set("appearance", self.appearance.as_cfg_str())
+            .set("clock_format", self.clock_format.as_cfg_str())
             .set("last_game", sanitize_cfg_value(&self.last_game))
             .set("sfx_enabled", bool_flag(self.sfx_enabled))
             .set("disable_emu_menus", bool_flag(self.disable_emu_menus))
@@ -445,6 +543,15 @@ fn parse_bool(raw: &str, default: bool) -> bool {
     }
 }
 
+// NextUI parses minuisettings.txt flags with sscanf("%i"), so any non-zero integer is true.
+fn parse_setting_bool(raw: &str) -> Option<bool> {
+    match raw.to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Some(true),
+        "0" | "false" | "no" | "off" => Some(false),
+        _ => raw.parse::<i32>().ok().map(|n| n != 0),
+    }
+}
+
 fn sanitize_cfg_value(val: &str) -> String {
     val.replace(['\r', '\n'], " ")
 }
@@ -487,6 +594,7 @@ mod tests {
 collection=Favorites\n\
 theme=editorial-ink\n\
 appearance=dark\n\
+clock_format=12h\n\
 last_game=GB/Legend of Zelda, The - Link's Awakening (USA).gb\n\
 sfx_enabled=0\n\
 pure_slot_mode=0\n\
@@ -499,6 +607,7 @@ auto_resume=off\n";
         assert_eq!(loaded.collection, "Favorites");
         assert_eq!(loaded.theme, "editorial-ink");
         assert_eq!(loaded.appearance, AppearanceMode::Dark);
+        assert_eq!(loaded.clock_format, ClockFormat::Hour12);
         assert_eq!(
             loaded.last_game,
             "GB/Legend of Zelda, The - Link's Awakening (USA).gb"
@@ -518,6 +627,7 @@ auto_resume=off\n";
             collection: "My #1 Picks".to_string(),
             theme: "hifi-geometric".to_string(),
             appearance: AppearanceMode::Light,
+            clock_format: ClockFormat::Hour12,
             last_game: "GBA/Mario & Luigi - Superstar Saga\\Rev 'A'.gba".to_string(),
             sfx_enabled: false,
             disable_emu_menus: false,

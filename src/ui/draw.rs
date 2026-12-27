@@ -71,8 +71,8 @@ pub struct SystemStatus {
 }
 
 impl SystemStatus {
-    pub fn read_live() -> Self {
-        let time_str = current_local_hhmm();
+    pub fn read_live(is_24h: bool) -> Self {
+        let time_str = current_local_time(is_24h);
         let (battery_pct, charging) = read_battery_sysfs();
         let wifi = read_wifi_status();
         let audio_output = if read_evdev_headphone_jack() {
@@ -87,6 +87,10 @@ impl SystemStatus {
             wifi,
             audio_output,
         }
+    }
+
+    pub fn refresh_time(&mut self, is_24h: bool) {
+        self.time_str = current_local_time(is_24h);
     }
 
     pub fn format_label(&self) -> String {
@@ -3711,8 +3715,36 @@ pub fn draw_empty_state(
     );
 }
 
-fn current_local_hhmm() -> String {
-    jiff::Zoned::now().strftime("%H:%M").to_string()
+const MAX_HOUR_24: i8 = 23;
+const MAX_MINUTE: i8 = 59;
+const NOON_HOUR: i8 = 12;
+
+fn to_12_hour_parts(hour_24: i8) -> (i8, &'static str) {
+    if hour_24 == 0 {
+        (NOON_HOUR, "AM")
+    } else if hour_24 < NOON_HOUR {
+        (hour_24, "AM")
+    } else if hour_24 == NOON_HOUR {
+        (NOON_HOUR, "PM")
+    } else {
+        (hour_24 - NOON_HOUR, "PM")
+    }
+}
+
+pub fn format_clock_time(hour: i8, minute: i8, is_24h: bool) -> String {
+    let clamped_hour = hour.clamp(0, MAX_HOUR_24);
+    let clamped_minute = minute.clamp(0, MAX_MINUTE);
+    if is_24h {
+        format!("{clamped_hour:02}:{clamped_minute:02}")
+    } else {
+        let (hour_12, meridiem) = to_12_hour_parts(clamped_hour);
+        format!("{hour_12}:{clamped_minute:02} {meridiem}")
+    }
+}
+
+fn current_local_time(is_24h: bool) -> String {
+    let now = jiff::Zoned::now();
+    format_clock_time(now.hour(), now.minute(), is_24h)
 }
 
 fn read_battery_sysfs() -> (Option<u8>, bool) {
@@ -5409,5 +5441,30 @@ Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
             RemoveSettleView::default(),
         );
         assert!((post_single_done[0].cx - center_x).abs() < 0.01);
+    }
+
+    #[test]
+    fn format_clock_time_handles_12h_and_24h_boundaries() {
+        assert_eq!(format_clock_time(0, 0, true), "00:00");
+        assert_eq!(format_clock_time(0, 0, false), "12:00 AM");
+        assert_eq!(format_clock_time(0, 5, false), "12:05 AM");
+        assert_eq!(format_clock_time(9, 30, true), "09:30");
+        assert_eq!(format_clock_time(9, 30, false), "9:30 AM");
+        assert_eq!(format_clock_time(11, 59, false), "11:59 AM");
+        assert_eq!(format_clock_time(12, 0, true), "12:00");
+        assert_eq!(format_clock_time(12, 0, false), "12:00 PM");
+        assert_eq!(format_clock_time(13, 5, true), "13:05");
+        assert_eq!(format_clock_time(13, 5, false), "1:05 PM");
+        assert_eq!(format_clock_time(23, 59, true), "23:59");
+        assert_eq!(format_clock_time(23, 59, false), "11:59 PM");
+
+        let status = SystemStatus {
+            time_str: format_clock_time(14, 5, false),
+            battery_pct: Some(84),
+            charging: false,
+            wifi: WifiStatus::Disconnected,
+            audio_output: AudioOutput::None,
+        };
+        assert_eq!(status.format_label(), "2:05 PM  84%");
     }
 }

@@ -414,11 +414,12 @@ fn recents_launch_quoting_and_config_roundtrip_work() {
     assert_eq!(recent_after.len(), 1);
     assert_eq!(recent_after[0].rel_path, game.rel_path);
 
-    use nextui_slotlike::config::AppearanceMode;
+    use nextui_slotlike::config::{AppearanceMode, ClockFormat};
     let cfg = UserConfig {
         collection: "Favorites".to_string(),
         theme: "editorial-ink".to_string(),
         appearance: AppearanceMode::Dark,
+        clock_format: ClockFormat::Hour12,
         last_game: game.rel_path.clone(),
         sfx_enabled: false,
         disable_emu_menus: false,
@@ -430,6 +431,7 @@ fn recents_launch_quoting_and_config_roundtrip_work() {
     assert_eq!(loaded, cfg);
     assert_eq!(UserConfig::default().theme, "single-zen");
     assert_eq!(UserConfig::default().appearance, AppearanceMode::Auto);
+    assert_eq!(UserConfig::default().clock_format, ClockFormat::Auto);
     assert!(UserConfig::default().disable_emu_menus);
     assert!(!UserConfig::default().simple_mode);
     assert!(UserConfig::default().auto_resume);
@@ -2270,4 +2272,71 @@ fn write_pak_launch_cmd_escapes_quotes_without_touching_recent() {
         fs::read_to_string(&recent_path).unwrap(),
         "/Roms/GB/Original.gb\tOriginal\n"
     );
+}
+
+#[test]
+fn clock_format_config_roundtrips_and_cycles() {
+    use nextui_slotlike::config::ClockFormat;
+
+    assert_eq!(ClockFormat::from_cfg_str("auto"), ClockFormat::Auto);
+    assert_eq!(ClockFormat::from_cfg_str("12h"), ClockFormat::Hour12);
+    assert_eq!(ClockFormat::from_cfg_str("12"), ClockFormat::Hour12);
+    assert_eq!(ClockFormat::from_cfg_str("24H"), ClockFormat::Hour24);
+    assert_eq!(ClockFormat::from_cfg_str("24"), ClockFormat::Hour24);
+    assert_eq!(ClockFormat::from_cfg_str("invalid"), ClockFormat::Auto);
+
+    assert_eq!(ClockFormat::Auto.next(), ClockFormat::Hour12);
+    assert_eq!(ClockFormat::Hour12.next(), ClockFormat::Hour24);
+    assert_eq!(ClockFormat::Hour24.next(), ClockFormat::Auto);
+    assert_eq!(ClockFormat::Auto.prev(), ClockFormat::Hour24);
+    assert_eq!(ClockFormat::Hour24.prev(), ClockFormat::Hour12);
+    assert_eq!(ClockFormat::Hour12.prev(), ClockFormat::Auto);
+
+    let sd = TempSd::new("clock_format");
+    let cfg_path = sd.paths().config_path();
+    for fmt in [ClockFormat::Auto, ClockFormat::Hour12, ClockFormat::Hour24] {
+        let cfg = UserConfig {
+            clock_format: fmt,
+            ..Default::default()
+        };
+        cfg.save(&cfg_path).unwrap();
+        assert_eq!(UserConfig::load(&cfg_path).clock_format, fmt);
+    }
+}
+
+#[test]
+fn nextui_minuisettings_clock_24h_parsing_and_precedence() {
+    use nextui_slotlike::config::{parse_nextui_clock_24h, read_nextui_clock_24h, ClockFormat};
+    use nextui_slotlike::ui::draw::format_clock_time;
+
+    let sd = TempSd::new("nextui_clock_24h");
+    let nextui_cfg = sd.paths().nextui_settings_path();
+    assert_eq!(read_nextui_clock_24h(&nextui_cfg), None);
+    assert!(ClockFormat::Auto.resolve_is_24h(read_nextui_clock_24h(&nextui_cfg)));
+
+    fs::create_dir_all(nextui_cfg.parent().unwrap()).unwrap();
+    fs::write(
+        &nextui_cfg,
+        "font=0\ncolor1=0x00FFFFFF\nshowclock=1\nclock24h=0\nbatteryperc=1\n",
+    )
+    .unwrap();
+    assert_eq!(read_nextui_clock_24h(&nextui_cfg), Some(false));
+    assert!(!ClockFormat::Auto.resolve_is_24h(read_nextui_clock_24h(&nextui_cfg)));
+    assert!(!ClockFormat::Hour12.resolve_is_24h(Some(true)));
+    assert!(ClockFormat::Hour24.resolve_is_24h(Some(false)));
+
+    fs::write(&nextui_cfg, "showclock=1\nclock24h=1\n").unwrap();
+    assert_eq!(read_nextui_clock_24h(&nextui_cfg), Some(true));
+    assert!(ClockFormat::Auto.resolve_is_24h(read_nextui_clock_24h(&nextui_cfg)));
+
+    assert_eq!(
+        parse_nextui_clock_24h("# clock24h=0\n; clock24h=0\nclock24h=1\nclock24h = 0\n"),
+        Some(false)
+    );
+    assert_eq!(parse_nextui_clock_24h("showclock=1\nbatteryperc=1\n"), None);
+    assert_eq!(parse_nextui_clock_24h("clock24h=notabool\n"), None);
+
+    assert_eq!(format_clock_time(0, 5, false), "12:05 AM");
+    assert_eq!(format_clock_time(14, 5, false), "2:05 PM");
+    assert_eq!(format_clock_time(14, 5, true), "14:05");
 }

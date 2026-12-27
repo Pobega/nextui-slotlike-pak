@@ -11,7 +11,10 @@ use crate::art_cache::ArtCache;
 use crate::audio::{SoundBank, SoundEffect};
 use crate::boot_hook;
 use crate::cart_renderer::normalized_label_target;
-use crate::config::{detect_resolution, resolve_resume_slot, CliOptions, NextUiPaths, UserConfig};
+use crate::config::{
+    detect_resolution, read_nextui_clock_24h, resolve_resume_slot, CliOptions, ClockFormat,
+    NextUiPaths, UserConfig,
+};
 use crate::input::{Action, InputFrame, InputManager};
 use crate::library::{
     add_to_collection, is_minarch_emu, list_rom_systems, load_collection,
@@ -192,6 +195,7 @@ enum MenuAction {
     ClearLabelCache,
     CycleTheme,
     CycleAppearance,
+    CycleClockFormat,
     ToggleBootHook,
     ToggleDisableEmuMenus,
     ToggleSimpleMode,
@@ -322,7 +326,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
     };
 
     let osd = HardwareOsd::new(&paths.platform);
-    let mut status = SystemStatus::read_live();
+    let mut status = SystemStatus::read_live(resolve_clock_24h(&cfg, &paths));
     let evdev_audio_fallback = status.audio_output;
     let osd_audio = osd.audio_output();
     if osd_audio != AudioOutput::None {
@@ -387,7 +391,8 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
                         app.remove_settle.clear();
                         app.power_hold_visual = 0.0;
                         app.osd.resync_silent();
-                        app.status = SystemStatus::read_live();
+                        app.status =
+                            SystemStatus::read_live(resolve_clock_24h(&app.cfg, &app.paths));
                         app.evdev_audio_fallback = app.status.audio_output;
                         app.screen_fade = ScreenFade::wake_fade_in();
                         app.last_status_poll_ms = sdl::ticks();
@@ -415,7 +420,7 @@ pub fn run(paths: NextUiPaths, opts: CliOptions) -> Result<(), String> {
         }
 
         if now.saturating_sub(app.last_status_poll_ms) >= 5000 {
-            app.status = SystemStatus::read_live();
+            app.status = SystemStatus::read_live(resolve_clock_24h(&app.cfg, &app.paths));
             app.evdev_audio_fallback = app.status.audio_output;
             app.last_status_poll_ms = now;
         }
@@ -770,6 +775,10 @@ fn handle_menu_input(app: &mut AppState, frame: &InputFrame, sfx: &mut SoundBank
         cycle_appearance(app, false, sfx);
     } else if cur_action == MenuAction::CycleAppearance && frame.triggered(Action::Right) {
         cycle_appearance(app, true, sfx);
+    } else if cur_action == MenuAction::CycleClockFormat && frame.triggered(Action::Left) {
+        cycle_clock_format(app, false, sfx);
+    } else if cur_action == MenuAction::CycleClockFormat && frame.triggered(Action::Right) {
+        cycle_clock_format(app, true, sfx);
     } else if frame.just(Action::Confirm) {
         execute_menu_action(app, cur_action, sfx);
     }
@@ -960,6 +969,9 @@ fn execute_menu_action(app: &mut AppState, action: MenuAction, sfx: &mut SoundBa
         MenuAction::CycleAppearance => {
             cycle_appearance(app, true, sfx);
         }
+        MenuAction::CycleClockFormat => {
+            cycle_clock_format(app, true, sfx);
+        }
         MenuAction::ToggleBootHook => {
             if app.opts.preview {
                 sfx.play(SoundEffect::Toggle);
@@ -1050,6 +1062,31 @@ fn cycle_appearance(app: &mut AppState, forward: bool, sfx: &SoundBank) {
         .show(format!("Appearance: {}", app.cfg.appearance.label()));
 }
 
+fn resolve_clock_24h(cfg: &UserConfig, paths: &NextUiPaths) -> bool {
+    let nextui = if cfg.clock_format == ClockFormat::Auto {
+        read_nextui_clock_24h(&paths.nextui_settings_path())
+    } else {
+        None
+    };
+    cfg.clock_format.resolve_is_24h(nextui)
+}
+
+fn cycle_clock_format(app: &mut AppState, forward: bool, sfx: &SoundBank) {
+    app.cfg.clock_format = if forward {
+        app.cfg.clock_format.next()
+    } else {
+        app.cfg.clock_format.prev()
+    };
+    app.status
+        .refresh_time(resolve_clock_24h(&app.cfg, &app.paths));
+    sfx.play(SoundEffect::Tick);
+    if !app.opts.preview {
+        let _ = app.cfg.save(&app.paths.config_path());
+    }
+    app.toast
+        .show(format!("Clock Format: {}", app.cfg.clock_format.label()));
+}
+
 fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction)> {
     let mut items = Vec::new();
     match page {
@@ -1092,6 +1129,10 @@ fn build_menu_entries(app: &AppState, page: MenuPage) -> Vec<(String, MenuAction
             items.push((
                 format!("Appearance: {}", app.cfg.appearance.label()),
                 MenuAction::CycleAppearance,
+            ));
+            items.push((
+                format!("Clock Format: {}", app.cfg.clock_format.label()),
+                MenuAction::CycleClockFormat,
             ));
             items.push((
                 format!(
@@ -2234,7 +2275,7 @@ fn open_label_printer(app: &mut AppState, sfx: &mut SoundBank) {
         return;
     };
     if !matches!(app.status.wifi, WifiStatus::Connected(_)) {
-        app.status = SystemStatus::read_live();
+        app.status = SystemStatus::read_live(resolve_clock_24h(&app.cfg, &app.paths));
     }
     if !matches!(app.status.wifi, WifiStatus::Connected(_))
         && !has_cached_lookup(&game, spec, &app.paths)

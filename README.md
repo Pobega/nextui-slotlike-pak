@@ -133,6 +133,7 @@ Every PNG and font is optional — Slotlike falls back to its built-in renderer 
 
 - **Theme**: Switch between different themes.
 - **Appearance**: `Theme Default`, `Light`, and `Dark`.
+- **Clock Format**: `NextUI Default` (follows NextUI's `minuisettings.txt` `clock24h` setting), `12-Hour`, and `24-Hour`.
 - **Boot into Slotlike**: Writes a NextUI boot hook to auto-boot into Slotlike. To bypass Slotlike on boot hold **`B`** or **`MENU`** during power on. Changing the setting back to `OFF` removes the hooks.
 - **Sound Effects**: Toggles UI audio cues (`ON` / `OFF`).
 
