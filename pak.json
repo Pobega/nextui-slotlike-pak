@@ -10,7 +10,7 @@
     "tg5050"
   ],
   "launch": "launch.sh",
-  "version": "v2.0.7",
+  "version": "v2.0.8-rc.1",
   "release_filename": "Slotlike.pak.zip",
   "screenshots": [
     "docs/images/hero_card_fan_dark.png",
